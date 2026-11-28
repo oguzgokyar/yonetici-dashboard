@@ -1,13 +1,34 @@
 import React from "react";
 import { getStockTimeline } from "../lib/stock-timeline";
+import {
+  alignTurkishPhonetics,
+  computeSafeSubtitleMarginV,
+  groupTimedWords,
+  resolveCaptionHighlightHex,
+  type StockCaptionColor,
+  type StockCaptionPosition,
+  type StockCaptionStyle,
+} from "../lib/subtitle-timing";
 import { AbsoluteFill, Audio, Img, Sequence, spring, useCurrentFrame, useVideoConfig, Video } from "remotion";
 
 export type StockFrameStyle = "none" | "blur_padding" | "modern_card" | "split_screen" | "minimal_glow";
+
+export type StockFramedSubtitlePreviewProps = {
+  text: string;
+  spokenDurationSeconds: number;
+  style: StockCaptionStyle;
+  color: StockCaptionColor;
+  position: StockCaptionPosition;
+  fontSize: number;
+  wordsPerLine: number;
+  uppercase: boolean;
+};
 
 export type StockFramedVideoProps = {
   videoSrc?: string;
   sourceDurationSeconds?: number;
   outroDurationSeconds?: number;
+  minMainDurationSeconds?: number;
   frameStyle?: StockFrameStyle;
   headline?: string;
   subtitle?: string;
@@ -32,6 +53,11 @@ export type StockFramedVideoProps = {
   musicVolume?: number;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
+  voiceoverSrc?: string;
+  voiceVolume?: number;
+  voiceDelaySeconds?: number;
+  autoDucking?: boolean;
+  subtitleConfig?: StockFramedSubtitlePreviewProps;
 };
 
 export const defaultStockFramedProps: StockFramedVideoProps = {
@@ -59,6 +85,7 @@ export function StockFramedVideo({
   videoSrc,
   sourceDurationSeconds,
   outroDurationSeconds,
+  minMainDurationSeconds,
   frameStyle = "blur_padding",
   headline = "",
   subtitle = "",
@@ -83,11 +110,24 @@ export function StockFramedVideo({
   musicVolume = 0.5,
   trimStartSeconds = 0,
   trimEndSeconds = 0,
+  voiceoverSrc,
+  voiceVolume = 1,
+  voiceDelaySeconds = 0,
+  autoDucking = true,
+  subtitleConfig,
 }: StockFramedVideoProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const timeline = getStockTimeline({ sourceDurationSeconds, fps, trimStartSeconds, trimEndSeconds, hasOutro: Boolean(outroSrc), outroDurationSeconds });
+  const timeline = getStockTimeline({
+    sourceDurationSeconds,
+    fps,
+    trimStartSeconds,
+    trimEndSeconds,
+    hasOutro: Boolean(outroSrc),
+    outroDurationSeconds,
+    minMainDurationSeconds,
+  });
   const startFromFrames = timeline?.trimStartFrames ?? 0;
   const outroDurationFrames = timeline?.outroDurationInFrames ?? 0;
   const mainDuration = timeline?.mainDurationInFrames ?? 0;
@@ -382,9 +422,39 @@ export function StockFramedVideo({
           </div>
         )}
 
+        {/* Live Animated Subtitles inside main stage (never over outro) */}
+        {subtitleConfig && subtitleConfig.style !== "off" && subtitleConfig.text.trim() && (
+          <StockSubtitleOverlay
+            config={subtitleConfig}
+            frame={frame}
+            fps={fps}
+            delaySeconds={voiceoverSrc ? voiceDelaySeconds : 0}
+            accentColor={accentColor}
+            frameStyle={frameStyle}
+            logoPosition={logoPosition}
+            logoSize={logoSize}
+          />
+        )}
+
+        {voiceoverSrc && (
+          <Sequence
+            from={Math.max(0, Math.round(voiceDelaySeconds * fps))}
+            durationInFrames={Math.max(1, mainDuration - Math.max(0, Math.round(voiceDelaySeconds * fps)))}
+          >
+            <Audio src={voiceoverSrc} volume={voiceVolume} />
+          </Sequence>
+        )}
+
       </Sequence>
 
-      {musicSrc && <Audio src={musicSrc} startFrom={Math.max(0, Math.round(musicOffsetSeconds * fps))} volume={musicVolume} loop />}
+      {musicSrc && (
+        <Audio
+          src={musicSrc}
+          startFrom={Math.max(0, Math.round(musicOffsetSeconds * fps))}
+          volume={voiceoverSrc && autoDucking ? musicVolume * 0.35 : musicVolume}
+          loop
+        />
+      )}
 
       {/* Outro Video Sequence at the end */}
       {outroSrc && (
@@ -398,5 +468,129 @@ export function StockFramedVideo({
         </Sequence>
       )}
     </AbsoluteFill>
+  );
+}
+
+function StockSubtitleOverlay({
+  config,
+  frame,
+  fps,
+  delaySeconds,
+  accentColor,
+  frameStyle,
+  logoPosition,
+  logoSize,
+}: {
+  config: StockFramedSubtitlePreviewProps;
+  frame: number;
+  fps: number;
+  delaySeconds: number;
+  accentColor: string;
+  frameStyle: StockFrameStyle;
+  logoPosition: string;
+  logoSize: number;
+}) {
+  const words = alignTurkishPhonetics(config.text, config.spokenDurationSeconds, {
+    delaySeconds,
+    uppercase: config.uppercase,
+  });
+  if (!words.length) return null;
+
+  const chunks = groupTimedWords(words, config.wordsPerLine);
+  const currentMs = (frame / fps) * 1000;
+  const activeChunk = chunks.find((c) => currentMs >= c.startMs && currentMs <= c.endMs);
+  if (!activeChunk) return null;
+
+  const marginV = computeSafeSubtitleMarginV({
+    position: config.position,
+    frameStyle,
+    logoPosition,
+    logoSize,
+    height: 1920,
+  });
+  const highlightHex = resolveCaptionHighlightHex(config.color, accentColor);
+  const fontSize = Math.max(28, Math.min(84, Math.round(config.fontSize || 56)));
+  const isLightHighlight = config.color === "yellow" || config.color === "green" || config.color === "cyan";
+
+  const containerBase: React.CSSProperties = {
+    position: "absolute",
+    left: 64,
+    right: 64,
+    bottom: marginV,
+    zIndex: 42,
+    display: "flex",
+    justifyContent: "center",
+    pointerEvents: "none",
+  };
+
+  if (config.style === "glass_pill") {
+    return (
+      <div style={containerBase}>
+        <div
+          style={{
+            backgroundColor: config.color === "white" ? "rgba(17, 24, 39, 0.88)" : highlightHex,
+            color: isLightHighlight ? "#0a0c14" : "#ffffff",
+            fontFamily: '"Montserrat", "DejaVu Sans", sans-serif',
+            fontWeight: 800,
+            fontSize,
+            lineHeight: 1.18,
+            padding: "12px 30px",
+            borderRadius: 999,
+            boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+            textAlign: "center",
+          }}
+        >
+          {activeChunk.words.map((w) => w.word).join(" ")}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={containerBase}>
+      <div
+        style={{
+          fontFamily: '"Montserrat", "DejaVu Sans", sans-serif',
+          fontWeight: config.style === "editorial_clean" ? 600 : 900,
+          fontSize,
+          lineHeight: 1.2,
+          letterSpacing: config.style === "editorial_clean" ? "0.03em" : "-0.01em",
+          textAlign: "center",
+          backgroundColor: config.style === "bold_headline_bar" ? "rgba(10, 12, 20, 0.78)" : "transparent",
+          padding: config.style === "bold_headline_bar" ? "10px 22px" : "0 8px",
+          borderRadius: config.style === "bold_headline_bar" ? 12 : 0,
+          textShadow:
+            config.style === "editorial_clean"
+              ? "0 3px 12px rgba(0,0,0,0.85)"
+              : "-3px -3px 0 #080a10, 3px -3px 0 #080a10, -3px 3px 0 #080a10, 3px 3px 0 #080a10, 0 6px 16px rgba(0,0,0,0.75)",
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "center",
+          gap: "0.26em",
+        }}
+      >
+        {activeChunk.words.map((w, idx) => {
+          const isCurrent = currentMs >= w.startMs && currentMs <= w.endMs;
+          const isSpoken = currentMs >= w.startMs;
+          let color = "#ffffff";
+          let transform = "scale(1)";
+
+          if (config.style === "reels_pop" && isCurrent) {
+            color = highlightHex;
+            transform = "scale(1.12)";
+          } else if (config.style === "karaoke_glow") {
+            color = isSpoken ? highlightHex : "rgba(255,255,255,0.45)";
+          } else if (config.style === "bold_headline_bar" && idx === activeChunk.words.length - 1) {
+            color = highlightHex;
+          }
+
+          return (
+            <span key={`${w.startMs}-${idx}`} style={{ color, transform, transition: "transform 60ms ease-out", display: "inline-block" }}>
+              {w.word}
+            </span>
+          );
+        })}
+      </div>
+    </div>
   );
 }

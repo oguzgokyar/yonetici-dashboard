@@ -21,6 +21,20 @@ type StockProjectSettingsRow = {
   original_volume: number;
   music_volume: number;
   selected_outro_id: string;
+  tts_voice?: string;
+  tts_speed?: number;
+  tts_emotion?: string;
+  voice_volume?: number;
+  auto_ducking?: number;
+  voice_duration_policy?: string;
+  caption_style?: string;
+  caption_color?: string;
+  caption_position?: string;
+  caption_font_size?: number;
+  caption_words_per_line?: number;
+  caption_uppercase?: number;
+  auto_hook_headline?: number;
+  auto_social_caption?: number;
   updated_at: string;
 };
 
@@ -83,6 +97,20 @@ export async function GET(
           originalVolume: settingsRow.original_volume,
           musicVolume: settingsRow.music_volume,
           selectedOutroId: settingsRow.selected_outro_id,
+          ttsVoice: settingsRow.tts_voice || "Kore",
+          ttsSpeed: typeof settingsRow.tts_speed === "number" ? settingsRow.tts_speed : 1.0,
+          ttsEmotion: settingsRow.tts_emotion || "calm",
+          voiceVolume: typeof settingsRow.voice_volume === "number" ? settingsRow.voice_volume : 1.0,
+          autoDucking: settingsRow.auto_ducking !== 0,
+          voiceDurationPolicy: settingsRow.voice_duration_policy || "fit_voice",
+          captionStyle: settingsRow.caption_style || "reels_pop",
+          captionColor: settingsRow.caption_color || "yellow",
+          captionPosition: settingsRow.caption_position || "bottom",
+          captionFontSize: settingsRow.caption_font_size || 56,
+          captionWordsPerLine: settingsRow.caption_words_per_line || 3,
+          captionUppercase: settingsRow.caption_uppercase !== 0,
+          autoHookHeadline: settingsRow.auto_hook_headline !== 0,
+          autoSocialCaption: settingsRow.auto_social_caption !== 0,
         }
       : null,
     outros: outrosRows.map((o) => ({
@@ -126,6 +154,20 @@ export async function POST(
     originalVolume?: number;
     musicVolume?: number;
     selectedOutroId?: string;
+    ttsVoice?: string;
+    ttsSpeed?: number;
+    ttsEmotion?: string;
+    voiceVolume?: number;
+    autoDucking?: boolean;
+    voiceDurationPolicy?: string;
+    captionStyle?: string;
+    captionColor?: string;
+    captionPosition?: string;
+    captionFontSize?: number;
+    captionWordsPerLine?: number;
+    captionUppercase?: boolean;
+    autoHookHeadline?: boolean;
+    autoSocialCaption?: boolean;
   };
 
   if (body.syncFromBrand) {
@@ -169,6 +211,20 @@ export async function POST(
   const originalVolume = typeof body.originalVolume === "number" ? body.originalVolume : 1.0;
   const musicVolume = typeof body.musicVolume === "number" ? body.musicVolume : 0.4;
   const selectedOutroId = body.selectedOutroId || "";
+  const ttsVoice = body.ttsVoice || "Kore";
+  const ttsSpeed = typeof body.ttsSpeed === "number" ? body.ttsSpeed : 1.0;
+  const ttsEmotion = body.ttsEmotion || "calm";
+  const voiceVolume = typeof body.voiceVolume === "number" ? body.voiceVolume : 1.0;
+  const autoDucking = body.autoDucking === false ? 0 : 1;
+  const voiceDurationPolicy = body.voiceDurationPolicy === "fit_video" ? "fit_video" : "fit_voice";
+  const captionStyle = body.captionStyle || "reels_pop";
+  const captionColor = body.captionColor || "yellow";
+  const captionPosition = body.captionPosition || "bottom";
+  const captionFontSize = typeof body.captionFontSize === "number" ? Math.max(28, Math.min(84, Math.round(body.captionFontSize))) : 56;
+  const captionWordsPerLine = typeof body.captionWordsPerLine === "number" ? Math.max(1, Math.min(6, Math.round(body.captionWordsPerLine))) : 3;
+  const captionUppercase = body.captionUppercase === false ? 0 : 1;
+  const autoHookHeadline = body.autoHookHeadline === false ? 0 : 1;
+  const autoSocialCaption = body.autoSocialCaption === false ? 0 : 1;
 
   if (selectedOutroId) {
     const outro = db.prepare("SELECT id FROM project_outro_videos WHERE id = ? AND project_id = ?")
@@ -190,8 +246,11 @@ export async function POST(
     INSERT INTO stock_project_settings (
       project_id, frame_style, headline_color, subtitle_color, headline_font_size, subtitle_font_size, headline_bg_color,
       logo_position, logo_size, show_brand_name, brand_name_text, brand_name_layout, brand_name_color, selected_overlay_id,
-      music_track, original_volume, music_volume, selected_outro_id, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      music_track, original_volume, music_volume, selected_outro_id,
+      tts_voice, tts_speed, tts_emotion, voice_volume, auto_ducking, voice_duration_policy,
+      caption_style, caption_color, caption_position, caption_font_size, caption_words_per_line, caption_uppercase,
+      auto_hook_headline, auto_social_caption, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET
       frame_style = excluded.frame_style,
       headline_color = excluded.headline_color,
@@ -210,6 +269,20 @@ export async function POST(
       original_volume = excluded.original_volume,
       music_volume = excluded.music_volume,
       selected_outro_id = excluded.selected_outro_id,
+      tts_voice = excluded.tts_voice,
+      tts_speed = excluded.tts_speed,
+      tts_emotion = excluded.tts_emotion,
+      voice_volume = excluded.voice_volume,
+      auto_ducking = excluded.auto_ducking,
+      voice_duration_policy = excluded.voice_duration_policy,
+      caption_style = excluded.caption_style,
+      caption_color = excluded.caption_color,
+      caption_position = excluded.caption_position,
+      caption_font_size = excluded.caption_font_size,
+      caption_words_per_line = excluded.caption_words_per_line,
+      caption_uppercase = excluded.caption_uppercase,
+      auto_hook_headline = excluded.auto_hook_headline,
+      auto_social_caption = excluded.auto_social_caption,
       updated_at = excluded.updated_at
   `).run(
     projectId,
@@ -230,6 +303,20 @@ export async function POST(
     originalVolume,
     musicVolume,
     selectedOutroId,
+    ttsVoice,
+    ttsSpeed,
+    ttsEmotion,
+    voiceVolume,
+    autoDucking,
+    voiceDurationPolicy,
+    captionStyle,
+    captionColor,
+    captionPosition,
+    captionFontSize,
+    captionWordsPerLine,
+    captionUppercase,
+    autoHookHeadline,
+    autoSocialCaption,
     now
   );
 

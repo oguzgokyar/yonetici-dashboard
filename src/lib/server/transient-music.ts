@@ -1,4 +1,5 @@
 import { mkdtemp, open, rm, lstat, rename } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname, isAbsolute } from 'node:path';
 import { request } from 'node:https';
@@ -6,6 +7,13 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
+function resolveMediaBin(name: string): string {
+  for (const p of [`/usr/local/bin/${name}`, `/usr/bin/${name}`]) {
+    if (existsSync(/*turbopackIgnore: true*/ p)) return p;
+  }
+  return name;
+}
 
 export const MAX_MUSIC_BYTES = 25 * 1024 * 1024;
 export const MUSIC_DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -146,7 +154,7 @@ export function buildMusicFilter({ inputIndex, offsetSeconds, durationSeconds, v
 const execFileAsync = promisify(execFile);
 type Probe = { format?: { duration?: string }; streams?: { codec_type?: string; duration?: string }[] };
 async function probeMedia(path: string): Promise<Probe> {
-  const { stdout } = await execFileAsync('/usr/bin/ffprobe', ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_format', '-show_streams', '-of', 'json', path], { timeout: 30_000, maxBuffer: 1024 * 1024 });
+  const { stdout } = await execFileAsync(resolveMediaBin('ffprobe'), ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_format', '-show_streams', '-of', 'json', path], { timeout: 30_000, maxBuffer: 1024 * 1024 });
   return JSON.parse(stdout) as Probe;
 }
 
@@ -157,12 +165,13 @@ export type MixMusicIntoVideoOptions = {
   musicVolume: number;
   originalVolume: number;
   outroIncluded: boolean;
+  duckUnderSpeech?: boolean;
 };
 
 /** Server-internal only: paths must come from the renderer and withTransientMusic,
  * never request input. Mixes the already assembled final video (including outro),
  * then atomically replaces videoPath. No separate outro-duration assumptions. */
-export async function mixMusicIntoVideo({ videoPath, musicPath, offsetSeconds, musicVolume, originalVolume, outroIncluded }: MixMusicIntoVideoOptions): Promise<void> {
+export async function mixMusicIntoVideo({ videoPath, musicPath, offsetSeconds, musicVolume, originalVolume, outroIncluded, duckUnderSpeech }: MixMusicIntoVideoOptions): Promise<void> {
   for (const path of [videoPath, musicPath]) {
     if (!isAbsolute(path) || path.includes('\0') || !(await lstat(path)).isFile()) throw new Error('Mixer requires trusted absolute regular-file paths');
   }
@@ -177,11 +186,15 @@ export async function mixMusicIntoVideo({ videoPath, musicPath, offsetSeconds, m
   if (!music.streams?.some(stream => stream.codec_type === 'audio') || !Number.isFinite(musicDuration) || musicDuration <= 0 || offsetSeconds >= musicDuration) throw new Error('Music offset must be within a valid audio source duration');
   const musicFilter = buildMusicFilter({ inputIndex: 1, offsetSeconds, durationSeconds: duration, volume: musicVolume, fadeSeconds: Math.min(0.2, duration / 2) });
   const hasAudio = video.streams.some(stream => stream.codec_type === 'audio');
-  const filter = hasAudio ? `${musicFilter};[0:a]asetpts=PTS-STARTPTS,volume=${originalVolume}[original];[original][music]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[mixed]` : musicFilter;
+  const filter = hasAudio
+    ? (duckUnderSpeech
+        ? `${musicFilter};[0:a]asetpts=PTS-STARTPTS,volume=${originalVolume},aresample=48000,asplit=2[original][orig_sc];[music]aresample=48000[mus_res];[mus_res][orig_sc]sidechaincompress=threshold=0.02:ratio=6:attack=25:release=350[mus_ducked];[original][mus_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[mixed]`
+        : `${musicFilter};[0:a]asetpts=PTS-STARTPTS,volume=${originalVolume}[original];[original][music]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[mixed]`)
+    : musicFilter;
   const directory = await mkdtemp(join(dirname(videoPath), '.music-mix-'));
   const output = join(directory, `mixed${extname(videoPath) || '.mp4'}`);
   try {
-    await execFileAsync('/usr/bin/ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-protocol_whitelist', 'file,pipe', '-i', videoPath,
+    await execFileAsync(resolveMediaBin('ffmpeg'), ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-protocol_whitelist', 'file,pipe', '-i', videoPath,
       '-stream_loop', '-1', '-protocol_whitelist', 'file,pipe', '-i', musicPath,
       '-filter_complex', filter, '-map', '0:v:0', '-map', hasAudio ? '[mixed]' : '[music]',
       '-t', String(duration), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', output], { timeout: 10 * 60_000, maxBuffer: 1024 * 1024 });

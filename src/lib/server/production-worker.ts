@@ -219,6 +219,18 @@ interface StockJobRequest {
   maxDurationSeconds?: number;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
+  voiceoverId?: string;
+  voiceoverText?: string;
+  ttsVoice?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoice"];
+  ttsEmotion?: Parameters<typeof renderFramedStockVideo>[0]["ttsEmotion"];
+  ttsSpeed?: Parameters<typeof renderFramedStockVideo>[0]["ttsSpeed"];
+  voiceVolume?: number;
+  voiceDelaySeconds?: number;
+  voiceDurationPolicy?: Parameters<typeof renderFramedStockVideo>[0]["voiceDurationPolicy"];
+  autoDucking?: boolean;
+  subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
+  socialCaption?: string;
+  socialHashtags?: string[];
 }
 
 async function processStockVideoJob(job: {
@@ -281,6 +293,18 @@ async function processStockVideoJob(job: {
       maxDurationSeconds: req.maxDurationSeconds,
       trimStartSeconds: req.trimStartSeconds,
       trimEndSeconds: req.trimEndSeconds,
+      voiceoverId: req.voiceoverId,
+      voiceoverText: req.voiceoverText,
+      ttsVoice: req.ttsVoice,
+      ttsEmotion: req.ttsEmotion,
+      ttsSpeed: req.ttsSpeed,
+      voiceVolume: req.voiceVolume,
+      voiceDelaySeconds: req.voiceDelaySeconds,
+      voiceDurationPolicy: req.voiceDurationPolicy,
+      autoDucking: req.autoDucking,
+      subtitleConfig: req.subtitleConfig,
+      socialCaption: req.socialCaption,
+      socialHashtags: req.socialHashtags,
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);

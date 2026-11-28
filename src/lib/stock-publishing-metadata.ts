@@ -82,7 +82,8 @@ export function extractStockPublishingMetadata(
     stringValue(fallbackContext?.title) ||
     stringValue(fallbackContext?.topic);
 
-  const description = stringValue(metadata?.subtitle) ||
+  const description = stringValue(metadata?.socialCaption) ||
+    stringValue(metadata?.subtitle) ||
     stringValue(metadata?.description) ||
     stringValue(metadata?.desc) ||
     stringValue(metadata?.açıklama) ||
@@ -92,6 +93,7 @@ export function extractStockPublishingMetadata(
   const rawTitle = title;
 
   let hashtags = mergeHashtagText(
+    stringList(metadata?.socialHashtags),
     stringList(metadata?.sourceHashtags),
     stringList(metadata?.hashtags),
     stringList(metadata?.keywords),

@@ -41,3 +41,14 @@ test('videos API recognizes stockVideoId and ffmpeg model as stock renders', () 
   assert.ok(videosRoute.includes('requestState.stockVideoId'), 'must detect stockVideoId in request');
   assert.ok(videosRoute.includes('row.model === "ffmpeg-frame-engine"'), 'must detect ffmpeg-frame-engine model');
 });
+
+test('stock studio exposes Gemini TTS voiceover, 5 subtitle styles, and toggleable auto hook/caption generation', () => {
+  const ui = readFileSync(new URL('../src/features/stock/stock-videos-studio.tsx', import.meta.url), 'utf8');
+  assert.ok(ui.includes('autoHookHeadline'), 'must track autoHookHeadline toggle');
+  assert.ok(ui.includes('autoSocialCaption'), 'must track autoSocialCaption toggle');
+  assert.ok(ui.includes('/stock-videos/script'), 'must call /stock-videos/script API');
+  assert.ok(ui.includes('/stock-videos/voiceover'), 'must call /stock-videos/voiceover API');
+  assert.ok(ui.includes('captionStyle'), 'must configure captionStyle');
+  assert.ok(ui.includes('glass_pill') && ui.includes('karaoke_glow'), 'must include stylish subtitle presets');
+  assert.ok(ui.includes('autoDucking'), 'must support autoDucking toggle');
+});

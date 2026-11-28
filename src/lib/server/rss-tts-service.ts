@@ -36,21 +36,20 @@ type ProviderRow = {
 };
 
 const EMOTION_DELIVERY_DIRECTIVES: Record<RssVoiceEmotion, string> = {
-  urgent:
-    "Acil, dinamik ve dikkat çekici bir sıcak haber spikeri tonuyla, net ve vurgulu şekilde Türkçe seslendir",
-  serious:
-    "Ciddi, otoriter ve güven veren bir analist tonuyla Türkçe seslendir",
-  calm:
-    "Sakin, berrak ve merak uyandıran bir belgesel anlatıcısı tonuyla Türkçe seslendir",
-  warm_storyteller:
-    "Sıcak, samimi ve büyüleyici bir masal/hikâye anlatıcısı tonuyla, duygusal duraklamalarla Türkçe seslendir",
-  dramatic:
-    "Derin, sinematik ve duygusal yoğunluğu yüksek bir film anlatıcısı tonuyla Türkçe seslendir",
-  mysterious:
-    "Gizemli, merak tırmandıran ve odaklayıcı bir tonla Türkçe seslendir",
-  excited:
-    "Enerjik, heyecanlı ve ilham veren bir tonla Türkçe seslendir",
+  urgent: "Speak in Turkish in an urgent, dynamic, crisp breaking-news anchor tone",
+  serious: "Speak in Turkish in a serious, authoritative, trustworthy analyst tone",
+  calm: "Speak in Turkish in a calm, clear, intriguing documentary narrator tone",
+  warm_storyteller: "Speak in Turkish in a warm, friendly, captivating storyteller tone with natural pauses",
+  dramatic: "Speak in Turkish in a deep, cinematic, emotionally intense film narrator tone",
+  mysterious: "Speak in Turkish in a mysterious, suspenseful, curiosity-building tone",
+  excited: "Speak in Turkish in an energetic, excited, inspiring tone",
 };
+
+export function buildGeminiTtsPromptText(cleanText: string, emotion?: RssVoiceEmotion): string {
+  const directive = emotion ? EMOTION_DELIVERY_DIRECTIVES[emotion] : undefined;
+  if (!directive) return cleanText;
+  return `${directive}: "${cleanText}"`;
+}
 
 function extractAudioFromGeminiResponse(body: unknown): {
   bytes: Buffer;
@@ -178,7 +177,7 @@ export async function synthesizeGeminiTtsSegment(options: {
         body: JSON.stringify({
           contents: [
             {
-              parts: [{ text: cleanText }],
+              parts: [{ text: buildGeminiTtsPromptText(cleanText, options.emotion) }],
             },
           ],
           generationConfig: {

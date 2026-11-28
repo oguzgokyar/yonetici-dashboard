@@ -45,6 +45,18 @@ export async function POST(
     maxDurationSeconds?: number;
     trimStartSeconds?: number;
     trimEndSeconds?: number;
+    voiceoverId?: string;
+    voiceoverText?: string;
+    ttsVoice?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoice"];
+    ttsEmotion?: Parameters<typeof renderFramedStockVideo>[0]["ttsEmotion"];
+    ttsSpeed?: Parameters<typeof renderFramedStockVideo>[0]["ttsSpeed"];
+    voiceVolume?: number;
+    voiceDelaySeconds?: number;
+    voiceDurationPolicy?: Parameters<typeof renderFramedStockVideo>[0]["voiceDurationPolicy"];
+    autoDucking?: boolean;
+    subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
+    socialCaption?: string;
+    socialHashtags?: string[];
   } | null;
 
   if (!body?.stockVideoId) {
@@ -135,6 +147,18 @@ export async function POST(
         : undefined,
     trimStartSeconds: typeof body.trimStartSeconds === "number" ? body.trimStartSeconds : 0,
     trimEndSeconds: typeof body.trimEndSeconds === "number" ? body.trimEndSeconds : 0,
+    voiceoverId: body.voiceoverId,
+    voiceoverText: body.voiceoverText,
+    ttsVoice: body.ttsVoice,
+    ttsEmotion: body.ttsEmotion,
+    ttsSpeed: body.ttsSpeed,
+    voiceVolume: body.voiceVolume,
+    voiceDelaySeconds: body.voiceDelaySeconds,
+    voiceDurationPolicy: body.voiceDurationPolicy,
+    autoDucking: body.autoDucking,
+    subtitleConfig: body.subtitleConfig,
+    socialCaption: body.socialCaption,
+    socialHashtags: body.socialHashtags,
   };
 
   // Pre-insert queued job so the Production Queue drawer immediately picks it up
@@ -146,8 +170,8 @@ export async function POST(
     projectId,
     `Stok videoya özel çerçeve ve başlık ekleme: ${videoTitle}`,
     JSON.stringify({
+      ...renderOptions,
       sourceStockVideoId: stockRow.id,
-      frameStyle: renderOptions.frameStyle,
       headline: body.headline?.trim() || "",
       subtitle: body.subtitle?.trim() || "",
       renderer: "ffmpeg-frame-engine",

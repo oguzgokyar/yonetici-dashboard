@@ -16,6 +16,7 @@ import {
   KeyRound,
   Layers,
   LoaderCircle,
+  Mic,
   Music,
   Play,
   RefreshCw,
@@ -23,14 +24,31 @@ import {
   Search,
   Send,
   Sparkles,
+  Subtitles,
   Trash2,
   Type,
   Video,
-
+  Volume2,
+  Wand2,
   X,
 } from "lucide-react";
 import { TelegramSendButton } from "@/components/ui/telegram-send-button";
 import { useProjects } from "@/features/projects/projects-context";
+import {
+  GEMINI_TTS_VOICE_OPTIONS,
+  type GeminiTtsVoice,
+  type RssVoiceEmotion,
+  type RssVoiceSpeed,
+} from "@/features/generation/rss-video/types";
+import {
+  estimateSpeechSeconds,
+  recommendedWordBudget,
+  type StockCaptionColor,
+  type StockCaptionPosition,
+  type StockCaptionStyle,
+  type StockVoiceDurationPolicy,
+} from "@/lib/subtitle-timing";
+import type { StockScriptToneStyle } from "@/lib/server/stock-script-generator";
 import { StockFramedVideo, type StockFrameStyle } from "@/remotion/StockFramedVideo";
 import { DriveSettingsModal } from "./drive-settings-modal";
 import { OutroLibraryModal } from "./outro-library-modal";
@@ -96,6 +114,23 @@ const frameStyles: { id: StockFrameStyle; name: string; desc: string }[] = [
     name: "Minimal Işıltı",
     desc: "İnce Parlak",
   },
+];
+
+const captionStyleOptions: { id: StockCaptionStyle; name: string; desc: string }[] = [
+  { id: "reels_pop", name: "Reels Pop", desc: "Kelime büyüme & vurgu" },
+  { id: "glass_pill", name: "Cam Rozet (Pill)", desc: "Yuvarlatılmış renkli kutu" },
+  { id: "karaoke_glow", name: "Karaoke Akış", desc: "Soldan sağa renk dolumu" },
+  { id: "editorial_clean", name: "Sinematik Sade", desc: "Zarif & minimalist" },
+  { id: "bold_headline_bar", name: "Haber Şeridi", desc: "Koyu kutu yüksek kontrast" },
+  { id: "off", name: "Altyazı Kapalı", desc: "Ekrana altyazı basılmaz" },
+];
+
+const captionColorOptions: { id: StockCaptionColor; label: string; hex: string }[] = [
+  { id: "yellow", label: "Sarı", hex: "#FFE600" },
+  { id: "green", label: "Neon Yeşil", hex: "#00FF88" },
+  { id: "cyan", label: "Turkuaz", hex: "#00E5FF" },
+  { id: "white", label: "Beyaz", hex: "#FFFFFF" },
+  { id: "brand", label: "Marka Rengi", hex: "" },
 ];
 
 
@@ -174,6 +209,43 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const [originalVolume, setOriginalVolume] = useState<number>(1);
   const [musicVolume, setMusicVolume] = useState<number>(0.4);
 
+  // Voiceover (Gemini TTS), Subtitle & Auto Hook/Caption states
+  const [voiceoverText, setVoiceoverText] = useState<string>("");
+  const [ttsVoice, setTtsVoice] = useState<GeminiTtsVoice>("Kore");
+  const [ttsEmotion, setTtsEmotion] = useState<RssVoiceEmotion>("calm");
+  const [ttsSpeed, setTtsSpeed] = useState<RssVoiceSpeed>(1.0);
+  const [voiceVolume, setVoiceVolume] = useState<number>(1.0);
+  const [voiceDelaySeconds, setVoiceDelaySeconds] = useState<number>(0);
+  const [voiceDurationPolicy, setVoiceDurationPolicy] = useState<StockVoiceDurationPolicy>("fit_voice");
+  const [autoDucking, setAutoDucking] = useState<boolean>(true);
+  const [generatingVoiceover, setGeneratingVoiceover] = useState<boolean>(false);
+  const [generatedVoiceover, setGeneratedVoiceover] = useState<{
+    id: string;
+    url: string;
+    durationSeconds: number;
+    sourceText: string;
+    voice: GeminiTtsVoice;
+    emotion: RssVoiceEmotion;
+    speed: RssVoiceSpeed;
+  } | null>(null);
+
+  const [captionStyle, setCaptionStyle] = useState<StockCaptionStyle>("reels_pop");
+  const [captionColor, setCaptionColor] = useState<StockCaptionColor>("yellow");
+  const [captionPosition, setCaptionPosition] = useState<StockCaptionPosition>("bottom");
+  const [captionFontSize, setCaptionFontSize] = useState<number>(56);
+  const [captionWordsPerLine, setCaptionWordsPerLine] = useState<number>(3);
+  const [captionUppercase, setCaptionUppercase] = useState<boolean>(true);
+  const [customSubtitleText, setCustomSubtitleText] = useState<string>("");
+
+  const [autoHookHeadline, setAutoHookHeadline] = useState<boolean>(true);
+  const [autoSocialCaption, setAutoSocialCaption] = useState<boolean>(true);
+  const [aiTopicHint, setAiTopicHint] = useState<string>("");
+  const [aiToneStyle, setAiToneStyle] = useState<StockScriptToneStyle>("hook_info");
+  const [useVisionAnalysis, setUseVisionAnalysis] = useState<boolean>(false);
+  const [generatingScript, setGeneratingScript] = useState<boolean>(false);
+  const [socialCaption, setSocialCaption] = useState<string>("");
+  const [socialHashtagsText, setSocialHashtagsText] = useState<string>("");
+
   // Outro states
   const [outros, setOutros] = useState<OutroItem[]>([]);
   const [selectedOutroId, setSelectedOutroId] = useState<string>("");
@@ -220,6 +292,11 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     setTrimStartSeconds(0);
     setTrimEndSeconds(0);
     setMusicSelection(null);
+    setVoiceoverText("");
+    setGeneratedVoiceover(null);
+    setCustomSubtitleText("");
+    setSocialCaption("");
+    setSocialHashtagsText("");
     setOpenCustomizerSection("");
   }, []);
   const [failedThumbnails, setFailedThumbnails] = useState<Record<string, string>>({});
@@ -304,6 +381,20 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           if (typeof s.originalVolume === "number") setOriginalVolume(s.originalVolume);
           if (typeof s.musicVolume === "number") setMusicVolume(s.musicVolume);
           if (s.selectedOutroId) setSelectedOutroId(s.selectedOutroId);
+          if (s.ttsVoice) setTtsVoice(s.ttsVoice);
+          if (typeof s.ttsSpeed === "number") setTtsSpeed(s.ttsSpeed);
+          if (s.ttsEmotion) setTtsEmotion(s.ttsEmotion);
+          if (typeof s.voiceVolume === "number") setVoiceVolume(s.voiceVolume);
+          if (typeof s.autoDucking === "boolean") setAutoDucking(s.autoDucking);
+          if (s.voiceDurationPolicy) setVoiceDurationPolicy(s.voiceDurationPolicy);
+          if (s.captionStyle) setCaptionStyle(s.captionStyle);
+          if (s.captionColor) setCaptionColor(s.captionColor);
+          if (s.captionPosition) setCaptionPosition(s.captionPosition);
+          if (typeof s.captionFontSize === "number") setCaptionFontSize(s.captionFontSize);
+          if (typeof s.captionWordsPerLine === "number") setCaptionWordsPerLine(s.captionWordsPerLine);
+          if (typeof s.captionUppercase === "boolean") setCaptionUppercase(s.captionUppercase);
+          if (typeof s.autoHookHeadline === "boolean") setAutoHookHeadline(s.autoHookHeadline);
+          if (typeof s.autoSocialCaption === "boolean") setAutoSocialCaption(s.autoSocialCaption);
         }
       }
 
@@ -347,6 +438,20 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           originalVolume,
           musicVolume,
           selectedOutroId,
+          ttsVoice,
+          ttsSpeed,
+          ttsEmotion,
+          voiceVolume,
+          autoDucking,
+          voiceDurationPolicy,
+          captionStyle,
+          captionColor,
+          captionPosition,
+          captionFontSize,
+          captionWordsPerLine,
+          captionUppercase,
+          autoHookHeadline,
+          autoSocialCaption,
         }),
       });
       if (res.ok) {
@@ -485,11 +590,43 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const effectiveSourceDuration = sourceMetadata.duration || selectedVideo?.durationSeconds || 15;
   const effectiveOutroDuration = outroMetadata.duration || selectedOutro?.durationSeconds || (selectedOutro ? 3.5 : 0);
   const mainTimeline = getStockTimeline({ sourceDurationSeconds: effectiveSourceDuration, trimStartSeconds, trimEndSeconds });
+  const activeVoiceover =
+    generatedVoiceover &&
+    generatedVoiceover.sourceText === voiceoverText.trim() &&
+    generatedVoiceover.voice === ttsVoice &&
+    generatedVoiceover.emotion === ttsEmotion &&
+    generatedVoiceover.speed === ttsSpeed
+      ? generatedVoiceover
+      : null;
+
+  const minMainDurationForVoice =
+    activeVoiceover && voiceDurationPolicy === "fit_voice"
+      ? activeVoiceover.durationSeconds + voiceDelaySeconds + 0.25
+      : undefined;
+
   const timeline = getStockTimeline({
-    sourceDurationSeconds: effectiveSourceDuration, trimStartSeconds, trimEndSeconds,
-    hasOutro: Boolean(selectedOutroId && selectedOutro), outroDurationSeconds: effectiveOutroDuration,
+    sourceDurationSeconds: effectiveSourceDuration,
+    trimStartSeconds,
+    trimEndSeconds,
+    hasOutro: Boolean(selectedOutroId && selectedOutro),
+    outroDurationSeconds: effectiveOutroDuration,
+    minMainDurationSeconds: minMainDurationForVoice,
   });
   const durationLabel = (duration: number | undefined) => duration === undefined ? "Süre bekleniyor" : `${duration.toFixed(2)}s`;
+
+  const effectiveSubtitleText = (customSubtitleText.trim() || voiceoverText.trim());
+  const estimatedVoiceSeconds = estimateSpeechSeconds(voiceoverText, ttsSpeed);
+  const wordBudgetForVideo = recommendedWordBudget(mainTimeline?.mainDurationSeconds || effectiveSourceDuration, ttsSpeed);
+  const currentVoiceWordCount = voiceoverText.trim() ? voiceoverText.trim().split(/\s+/).filter(Boolean).length : 0;
+  const parsedSocialHashtags = useMemo(
+    () =>
+      socialHashtagsText
+        .split(/[\s,]+/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((t) => (t.startsWith("#") ? t : `#${t}`)),
+    [socialHashtagsText]
+  );
 
   // Filtered and sorted stock videos (newest first)
   const filteredVideos = useMemo(() => {
@@ -558,6 +695,90 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     setDriveModalOpen(true);
   }
 
+  async function handleGenerateScript() {
+    if (!selectedVideo) return;
+    setGeneratingScript(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/stock-videos/script`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stockVideoId: selectedVideo.id,
+          durationSeconds: mainTimeline?.mainDurationSeconds || effectiveSourceDuration,
+          trimStartSeconds: mainTimeline?.trimStartSeconds || 0,
+          trimEndSeconds: mainTimeline?.trimEndSeconds || 0,
+          voiceSpeed: ttsSpeed,
+          toneStyle: aiToneStyle,
+          userHint: aiTopicHint.trim() || undefined,
+          existingHeadline: headline.trim() || undefined,
+          existingSubtitle: subtitle.trim() || undefined,
+          autoHookHeadline,
+          autoSocialCaption,
+          useVisionAnalysis,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "AI metin üretilemedi.");
+      }
+      setVoiceoverText(data.voiceoverText || "");
+      setGeneratedVoiceover(null);
+      if (autoHookHeadline) {
+        if (data.hookHeadline) setHeadline(data.hookHeadline);
+        if (data.hookSubtitle) setSubtitle(data.hookSubtitle);
+      }
+      if (autoSocialCaption) {
+        if (data.socialDescription !== undefined) setSocialCaption(data.socialDescription || "");
+        if (Array.isArray(data.hashtags)) setSocialHashtagsText(data.hashtags.join(" "));
+      }
+      setFeedback("✓ AI senaryo hazırlandı. İsterseniz düzenleyip 'Ses Üret & Önizle'ye basın.");
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGeneratingScript(false);
+    }
+  }
+
+  async function handleSynthesizeVoiceover() {
+    if (!voiceoverText.trim()) {
+      setFeedback("Önce seslendirme metni yazın veya AI ile hazırlayın.");
+      return;
+    }
+    setGeneratingVoiceover(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/stock-videos/voiceover`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: voiceoverText,
+          voice: ttsVoice,
+          emotion: ttsEmotion,
+          speed: ttsSpeed,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Gemini TTS sesi üretilemedi.");
+      }
+      setGeneratedVoiceover({
+        id: data.voiceoverId,
+        url: data.audioUrl,
+        durationSeconds: data.durationSeconds,
+        sourceText: voiceoverText.trim(),
+        voice: ttsVoice,
+        emotion: ttsEmotion,
+        speed: ttsSpeed,
+      });
+      setFeedback(`✓ Gemini TTS sesi hazır (${Number(data.durationSeconds).toFixed(1)} sn · ${data.modelUsed}). Oynatıcıdan önizleyebilirsiniz.`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGeneratingVoiceover(false);
+    }
+  }
+
   // Render framed video (Supports instant background queueing)
   async function handleRender() {
     if (!selectedVideo) return;
@@ -594,7 +815,28 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           musicVolume: musicSelection || musicTrack !== "none" ? musicVolume : 0,
           trimStartSeconds: timeline?.trimStartSeconds || 0,
           trimEndSeconds: timeline?.trimEndSeconds || 0,
-          maxDurationSeconds: timeline?.mainDurationSeconds,
+          maxDurationSeconds: mainTimeline?.mainDurationSeconds,
+          voiceoverId: activeVoiceover?.id || undefined,
+          voiceoverText: voiceoverText.trim() || undefined,
+          ttsVoice,
+          ttsEmotion,
+          ttsSpeed,
+          voiceVolume,
+          voiceDelaySeconds,
+          voiceDurationPolicy,
+          autoDucking,
+          subtitleConfig: {
+            enabled: captionStyle !== "off",
+            text: customSubtitleText.trim() || undefined,
+            style: captionStyle,
+            color: captionColor,
+            position: captionPosition,
+            fontSize: captionFontSize,
+            wordsPerLine: captionWordsPerLine,
+            uppercase: captionUppercase,
+          },
+          socialCaption: autoSocialCaption ? (socialCaption.trim() || undefined) : undefined,
+          socialHashtags: autoSocialCaption && parsedSocialHashtags.length ? parsedSocialHashtags : undefined,
         }),
       });
 
@@ -1108,12 +1350,13 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
               <div className="remotion-stage-wrap">
                 <div className="remotion-player-box">
                   {timeline ? <Player
-                    key={`${projectId}:${selectedVideo.id}:${selectedVideo.streamUrl}:${selectedOutroId}:${timeline.trimStartFrames}:${timeline.trimEndFrames}`}
+                    key={`${projectId}:${selectedVideo.id}:${selectedVideo.streamUrl}:${selectedOutroId}:${timeline.trimStartFrames}:${timeline.trimEndFrames}:${timeline.mainDurationInFrames}:${activeVoiceover?.id || "novo"}`}
                     component={StockFramedVideo}
                     inputProps={{
                       videoSrc: selectedVideo.streamUrl,
                       sourceDurationSeconds: sourceMetadata.duration,
                       outroDurationSeconds: outroMetadata.duration,
+                      minMainDurationSeconds: minMainDurationForVoice,
                       frameStyle,
                       headline,
                       subtitle,
@@ -1138,6 +1381,22 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       musicVolume: musicSelection || musicTrack !== "none" ? musicVolume : 0,
                       trimStartSeconds: timeline.trimStartSeconds,
                       trimEndSeconds: timeline.trimEndSeconds,
+                      voiceoverSrc: activeVoiceover?.url,
+                      voiceVolume,
+                      voiceDelaySeconds,
+                      autoDucking,
+                      subtitleConfig: effectiveSubtitleText
+                        ? {
+                            text: effectiveSubtitleText,
+                            spokenDurationSeconds: activeVoiceover?.durationSeconds || estimatedVoiceSeconds || timeline.mainDurationSeconds,
+                            style: captionStyle,
+                            color: captionColor,
+                            position: captionPosition,
+                            fontSize: captionFontSize,
+                            wordsPerLine: captionWordsPerLine,
+                            uppercase: captionUppercase,
+                          }
+                        : undefined,
                     }}
                     durationInFrames={timeline.durationInFrames}
                     compositionWidth={1080}
@@ -1425,9 +1684,310 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                 </StockAccordionSection>
 
                 <StockAccordionSection
+                  id="voiceover"
+                  title="Seslendirme & AI Metin"
+                  summary={
+                    activeVoiceover
+                      ? `Hazır (${activeVoiceover.durationSeconds.toFixed(1)}s · ${ttsVoice})`
+                      : voiceoverText.trim()
+                        ? `${currentVoiceWordCount} kelime (~${estimatedVoiceSeconds.toFixed(1)}s) · Önizleme bekliyor`
+                        : "Dış ses eklenmedi"
+                  }
+                  icon={<Mic size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <div className="stock-ai-toggle-bar">
+                    <label className={`stock-toggle-chip ${autoHookHeadline ? "active" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={autoHookHeadline}
+                        onChange={(e) => setAutoHookHeadline(e.target.checked)}
+                      />
+                      <span>Otomatik Kanca Başlık</span>
+                    </label>
+                    <label className={`stock-toggle-chip ${autoSocialCaption ? "active" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={autoSocialCaption}
+                        onChange={(e) => setAutoSocialCaption(e.target.checked)}
+                      />
+                      <span>Otomatik Açıklama</span>
+                    </label>
+                    <label className={`stock-toggle-chip ${useVisionAnalysis ? "active" : ""}`} title="Videodan 3 kare alıp sahneye uygun metin yazar">
+                      <input
+                        type="checkbox"
+                        checked={useVisionAnalysis}
+                        onChange={(e) => setUseVisionAnalysis(e.target.checked)}
+                      />
+                      <span>Videoyu Görerek Yaz</span>
+                    </label>
+                  </div>
+
+                  <div className="stock-ai-gen-row">
+                    <input
+                      type="text"
+                      className="custom-input"
+                      placeholder="Kısa konu/not (opsiyonel)"
+                      value={aiTopicHint}
+                      onChange={(e) => setAiTopicHint(e.target.value)}
+                    />
+                    <select
+                      className="custom-input stock-compact-select"
+                      value={aiToneStyle}
+                      onChange={(e) => setAiToneStyle(e.target.value as StockScriptToneStyle)}
+                      title="Senaryo Akış Tarzı"
+                    >
+                      <option value="hook_info">Kanca + Bilgi</option>
+                      <option value="problem_solution">Sorun → Çözüm</option>
+                      <option value="story">Samimi Hikâye</option>
+                      <option value="punchy_cta">Kısa &amp; Vurucu</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="button secondary stock-ai-btn"
+                      onClick={() => void handleGenerateScript()}
+                      disabled={generatingScript}
+                    >
+                      {generatingScript ? <LoaderCircle className="spin" size={14} /> : <Wand2 size={14} />}
+                      <span>{generatingScript ? "Yazılıyor..." : "AI ile Hazırla"}</span>
+                    </button>
+                  </div>
+
+                  <div className="stock-vo-textarea-wrap">
+                    <textarea
+                      className="custom-input stock-vo-textarea"
+                      rows={3}
+                      placeholder="Gemini TTS ile seslendirilecek Türkçe metni yazın veya yukarıdan AI ile ürettirin..."
+                      value={voiceoverText}
+                      onChange={(e) => setVoiceoverText(e.target.value)}
+                    />
+                    <div className="stock-vo-budget-bar">
+                      <span>
+                        {currentVoiceWordCount} kelime (Önerilen: ~{wordBudgetForVideo} kelime) · Tahmini {estimatedVoiceSeconds.toFixed(1)}s
+                      </span>
+                      <span>Video: {durationLabel(mainTimeline?.mainDurationSeconds)}</span>
+                    </div>
+                  </div>
+
+                  <div className="stock-vo-grid">
+                    <label className="stock-field-col">
+                      <small>Gemini TTS Sesi</small>
+                      <select
+                        className="custom-input"
+                        value={ttsVoice}
+                        onChange={(e) => setTtsVoice(e.target.value as GeminiTtsVoice)}
+                      >
+                        {GEMINI_TTS_VOICE_OPTIONS.map((v) => (
+                          <option key={v.id} value={v.id}>{v.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="stock-field-col">
+                      <small>Duygu Tonu</small>
+                      <select
+                        className="custom-input"
+                        value={ttsEmotion}
+                        onChange={(e) => setTtsEmotion(e.target.value as RssVoiceEmotion)}
+                      >
+                        <option value="calm">Berrak &amp; Belgesel</option>
+                        <option value="excited">Enerjik &amp; Reels</option>
+                        <option value="warm_storyteller">Sıcak Hikâye</option>
+                        <option value="urgent">Hızlı &amp; Haber</option>
+                        <option value="dramatic">Derin &amp; Sinematik</option>
+                        <option value="mysterious">Gizemli</option>
+                        <option value="serious">Otoriter</option>
+                      </select>
+                    </label>
+                    <label className="stock-field-col">
+                      <small>Hız</small>
+                      <select
+                        className="custom-input"
+                        value={String(ttsSpeed)}
+                        onChange={(e) => setTtsSpeed(parseFloat(e.target.value) as RssVoiceSpeed)}
+                      >
+                        <option value="0.9">0.9x Dingin</option>
+                        <option value="1">1.0x Doğal</option>
+                        <option value="1.15">1.15x Dinamik</option>
+                      </select>
+                    </label>
+                    <label className="stock-field-col">
+                      <small>Süre Uyumu</small>
+                      <select
+                        className="custom-input"
+                        value={voiceDurationPolicy}
+                        onChange={(e) => setVoiceDurationPolicy(e.target.value as StockVoiceDurationPolicy)}
+                      >
+                        <option value="fit_voice">Sese Göre Uzat</option>
+                        <option value="fit_video">Videoyu Koru</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="stock-vo-actions-row">
+                    <button
+                      type="button"
+                      className="button primary"
+                      style={{ height: "34px", fontSize: "11px" }}
+                      onClick={() => void handleSynthesizeVoiceover()}
+                      disabled={generatingVoiceover || !voiceoverText.trim()}
+                    >
+                      {generatingVoiceover ? <LoaderCircle className="spin" size={14} /> : <Volume2 size={14} />}
+                      <span>{generatingVoiceover ? "Ses Üretiliyor..." : activeVoiceover ? "Sesi Güncelle / Yenile" : "Ses Üret & Önizle"}</span>
+                    </button>
+                    {activeVoiceover && (
+                      <span className="stock-vo-ready-pill">
+                        <Check size={12} /> {activeVoiceover.durationSeconds.toFixed(1)}s hazır
+                      </span>
+                    )}
+                    {voiceoverText.trim() && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        style={{ height: "34px", fontSize: "11px", marginLeft: "auto" }}
+                        onClick={() => {
+                          setVoiceoverText("");
+                          setGeneratedVoiceover(null);
+                        }}
+                      >
+                        Temizle
+                      </button>
+                    )}
+                  </div>
+
+                  {autoSocialCaption && (
+                    <div className="stock-social-caption-box">
+                      <small>Otomatik Paylaşım Açıklaması &amp; Etiketler (Planla ekranına aktarılır)</small>
+                      <textarea
+                        className="custom-input"
+                        rows={2}
+                        placeholder="Sosyal medya paylaşım açıklaması..."
+                        value={socialCaption}
+                        onChange={(e) => setSocialCaption(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="custom-input"
+                        placeholder="#Etiket1 #Etiket2 ..."
+                        value={socialHashtagsText}
+                        onChange={(e) => setSocialHashtagsText(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </StockAccordionSection>
+
+                <StockAccordionSection
+                  id="subtitles"
+                  title="Altyazı Stili"
+                  summary={
+                    captionStyle === "off"
+                      ? "Altyazı kapalı"
+                      : `${captionStyleOptions.find((s) => s.id === captionStyle)?.name || captionStyle} · ${captionFontSize}px`
+                  }
+                  icon={<Subtitles size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <div className="frame-style-grid-2x2">
+                    {captionStyleOptions.map((st) => (
+                      <button
+                        type="button"
+                        key={st.id}
+                        className={`frame-style-btn-compact ${captionStyle === st.id ? "selected" : ""}`}
+                        onClick={() => setCaptionStyle(st.id)}
+                      >
+                        <span className="frame-style-btn-text">
+                          <strong>{st.name}</strong>
+                          <small>{st.desc}</small>
+                        </span>
+                        {captionStyle === st.id && <Check size={13} />}
+                      </button>
+                    ))}
+                  </div>
+
+                  {captionStyle !== "off" && (
+                    <>
+                      <div className="stock-color-presets wide" style={{ flexWrap: "wrap" }}>
+                        {captionColorOptions.map((c) => (
+                          <button
+                            type="button"
+                            key={c.id}
+                            className={`stock-bg-chip ${captionColor === c.id ? "active" : ""}`}
+                            onClick={() => setCaptionColor(c.id)}
+                          >
+                            <span
+                              className="stock-caption-dot"
+                              style={{ background: c.id === "brand" ? brandColor : c.hex }}
+                            />
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="stock-vo-grid">
+                        <label className="stock-field-col">
+                          <small>Konum (Safe Zone)</small>
+                          <select
+                            className="custom-input"
+                            value={captionPosition}
+                            onChange={(e) => setCaptionPosition(e.target.value as StockCaptionPosition)}
+                          >
+                            <option value="bottom">Alt Güvenli (Önerilen)</option>
+                            <option value="mid_low">Orta-Alt</option>
+                            <option value="center">Tam Orta</option>
+                            <option value="top_mid">Üst-Orta</option>
+                          </select>
+                        </label>
+                        <label className="stock-field-col">
+                          <small>Boyut: {captionFontSize}px</small>
+                          <input
+                            type="range"
+                            min="36"
+                            max="76"
+                            step="2"
+                            value={captionFontSize}
+                            onChange={(e) => setCaptionFontSize(Number(e.target.value))}
+                          />
+                        </label>
+                        <label className="stock-field-col">
+                          <small>Satır Kelimesi</small>
+                          <select
+                            className="custom-input"
+                            value={String(captionWordsPerLine)}
+                            onChange={(e) => setCaptionWordsPerLine(Number(e.target.value))}
+                          >
+                            <option value="2">2 Kelime (Hızlı)</option>
+                            <option value="3">3 Kelime (Dengeli)</option>
+                            <option value="4">4 Kelime (Geniş)</option>
+                          </select>
+                        </label>
+                        <div className="stock-field-col" style={{ justifyContent: "flex-end" }}>
+                          <label className={`stock-toggle-chip ${captionUppercase ? "active" : ""}`}>
+                            <input
+                              type="checkbox"
+                              checked={captionUppercase}
+                              onChange={(e) => setCaptionUppercase(e.target.checked)}
+                            />
+                            <span>BÜYÜK HARF</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <input
+                        type="text"
+                        className="custom-input"
+                        placeholder="Özel altyazı metni (boşsa seslendirme metnini kullanır)"
+                        value={customSubtitleText}
+                        onChange={(e) => setCustomSubtitleText(e.target.value)}
+                      />
+                    </>
+                  )}
+                </StockAccordionSection>
+
+                <StockAccordionSection
                   id="audio"
-                  title="Ses"
-                  summary={musicSelection?.track.title || `Video %${Math.round(originalVolume * 100)} · Müzik ${musicTrack === "none" ? "Kapalı" : `%${Math.round(musicVolume * 100)}`}`}
+                  title="Ses & Müzik Miksajı"
+                  summary={musicSelection?.track.title || `Video %${Math.round(originalVolume * 100)} · Dış Ses %${Math.round(voiceVolume * 100)} · Müzik ${musicTrack === "none" ? "Kapalı" : `%${Math.round(musicVolume * 100)}`}`}
                   icon={<Music size={15} />}
                   openSection={openCustomizerSection}
                   onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
@@ -1439,7 +1999,26 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                   {musicSelection && <p>{musicSelection.track.title} · Başlangıç {musicSelection.offsetSeconds.toFixed(1)} sn · Geçici render</p>}
                   <div className="slider-row">
                     <div className="slider-item"><small>Video sesi %{Math.round(originalVolume * 100)}</small><input type="range" min="0" max="1" step="0.05" value={originalVolume} onChange={(event) => setOriginalVolume(Number(event.target.value))} /></div>
+                    <div className="slider-item"><small>Dış ses %{Math.round(voiceVolume * 100)}</small><input type="range" min="0" max="1.5" step="0.05" value={voiceVolume} onChange={(event) => setVoiceVolume(Number(event.target.value))} /></div>
                     {(musicSelection || musicTrack !== "none") && <div className="slider-item"><small>Müzik %{Math.round(musicVolume * 100)}</small><input type="range" min="0" max="1" step="0.05" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} /></div>}
+                  </div>
+                  <div className="stock-vo-delay-row">
+                    <label className={`stock-toggle-chip ${autoDucking ? "active" : ""}`}>
+                      <input type="checkbox" checked={autoDucking} onChange={(e) => setAutoDucking(e.target.checked)} />
+                      <span>Konuşurken müziği otomatik kıs (Auto-Ducking)</span>
+                    </label>
+                    <label className="stock-delay-input">
+                      <small>Dış ses gecikmesi (sn)</small>
+                      <input
+                        type="number"
+                        min="0"
+                        max="3"
+                        step="0.1"
+                        className="custom-input"
+                        value={voiceDelaySeconds}
+                        onChange={(e) => setVoiceDelaySeconds(Math.max(0, Math.min(3, Number(e.target.value) || 0)))}
+                      />
+                    </label>
                   </div>
                 </StockAccordionSection>
 

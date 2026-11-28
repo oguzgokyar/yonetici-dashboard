@@ -53,3 +53,10 @@ test('unknown source durations never fabricate a playable timeline', async () =>
     assert.equal(await timeline({ sourceDurationSeconds, fps: 30 }), null);
   }
 });
+
+test('minMainDurationSeconds extends mainDurationInFrames when voiceover exceeds trimmed video', async () => {
+  const result = await timeline({ sourceDurationSeconds: 5, fps: 30, minMainDurationSeconds: 7.5 });
+  assert.equal(result.mainDurationInFrames, 225);
+  assert.equal(result.mainDurationSeconds, 7.5);
+  assert.equal(result.durationInFrames, 225);
+});

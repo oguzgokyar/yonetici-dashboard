@@ -1,0 +1,245 @@
+import { execFile } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { brandConceptInstruction, type BrandConcept } from "../brand-concept.ts";
+import { cleanTextForTts, recommendedWordBudget } from "../subtitle-timing.ts";
+
+const execFileAsync = promisify(execFile);
+
+export type StockScriptToneStyle = "hook_info" | "problem_solution" | "story" | "punchy_cta";
+
+export interface StockScriptPromptInput {
+  brand: Record<string, string>;
+  brandConcept: Partial<BrandConcept>;
+  videoName: string;
+  videoMeta?: {
+    rawTitle?: string;
+    rawDescription?: string;
+    keywords?: string[];
+  };
+  existingHeadline?: string;
+  existingSubtitle?: string;
+  userHint?: string;
+  visualSummary?: string;
+  durationSeconds: number;
+  voiceSpeed: number;
+  toneStyle: StockScriptToneStyle;
+  autoHookHeadline: boolean;
+  autoSocialCaption: boolean;
+}
+
+export interface GeneratedStockScriptResult {
+  voiceoverText: string;
+  hookHeadline?: string;
+  hookSubtitle?: string;
+  socialDescription?: string;
+  hashtags?: string[];
+  visualSummary?: string;
+  wordBudget: number;
+}
+
+const TONE_DIRECTIVES: Record<StockScriptToneStyle, string> = {
+  hook_info: "İlk 2 saniyede merak uyandıran kanca at, ardından somut 1 bilgi/fayda ver ve kısa CTA ile bitir.",
+  problem_solution: "İzleyicinin yaşadığı net bir sorunu hatırlat, videodaki çözümü göster ve eyleme çağır.",
+  story: "Samimi, akıcı ve sıcak bir hikâye anlatıcısı diliyle sahneyi marka değerine bağla.",
+  punchy_cta: "Çok kısa, ritmik ve enerjik cümlelerle doğrudan dikkat çekip aksiyona yönlendir.",
+};
+
+export function buildStockScriptPrompt(input: StockScriptPromptInput): string {
+  const budget = recommendedWordBudget(input.durationSeconds, input.voiceSpeed);
+  const minWords = Math.max(6, Math.round(budget * 0.78));
+
+  const jsonShapeParts = [
+    `  "voiceoverText": "Sadece okunacak temiz Türkçe konuşma metni (${minWords}-${budget} kelime arası, emoji/hashtag/markdown YOK)"`,
+  ];
+
+  const taskRules = [
+    `1. "voiceoverText": Yaklaşık ${input.durationSeconds.toFixed(1)} saniyelik videoya ${input.voiceSpeed}x hızda tam sığacak şekilde ${minWords}-${budget} kelime arasında doğal Türkçe konuşma metni yaz. Emoji, #hashtag, parantez içi sahne notu, URL veya markdown (*, #, \`) KESİNLİKLE koyma.`,
+  ];
+
+  let stepIdx = 2;
+  if (input.autoHookHeadline) {
+    jsonShapeParts.push(
+      `  "hookHeadline": "Video üstü çarpıcı Kanca Başlık (3-6 kelime, emoji yok)"`,
+      `  "hookSubtitle": "Kanca alt satırı (4-8 kelime, opsiyonel kısa destek)"`
+    );
+    taskRules.push(
+      `${stepIdx++}. "hookHeadline" & "hookSubtitle": Videonun en üstündeki kartta görünecek, ilk 1 saniyede kaydırmayı durduran kısa Kanca Başlık (3-6 kelime) ve kısa alt satır (4-8 kelime) üret.`
+    );
+  }
+
+  if (input.autoSocialCaption) {
+    jsonShapeParts.push(
+      `  "socialDescription": "Instagram/TikTok/YouTube uyumlu akıcı Türkçe paylaşım açıklaması (2-4 cümle + CTA)"`,
+      `  "hashtags": ["#Etiket1", "#Etiket2", "#Etiket3", "#Etiket4", "#Etiket5"]`
+    );
+    taskRules.push(
+      `${stepIdx++}. "socialDescription" & "hashtags": Seslendirme metniyle uyumlu, okunabilir, kaydetmeye/yorum yapmaya yönlendiren sosyal medya açıklaması ve 4-6 alakalı Türkçe hashtag üret.`
+    );
+  }
+
+  const contextLines = [
+    `Video Dosyası: ${input.videoName}`,
+    input.videoMeta?.rawTitle ? `Kaynak Başlık: ${input.videoMeta.rawTitle}` : "",
+    input.videoMeta?.rawDescription ? `Kaynak Açıklama: ${input.videoMeta.rawDescription}` : "",
+    input.videoMeta?.keywords?.length ? `Anahtar Kelimeler: ${input.videoMeta.keywords.join(", ")}` : "",
+    input.existingHeadline ? `Mevcut Video Başlığı: ${input.existingHeadline}` : "",
+    input.existingSubtitle ? `Mevcut Alt Başlık: ${input.existingSubtitle}` : "",
+    input.visualSummary ? `Videodaki Görsel Sahne Özeti: ${input.visualSummary}` : "",
+    input.userHint?.trim() ? `Kullanıcı Notu / Konusu: ${input.userHint.trim()}` : "",
+  ].filter(Boolean);
+
+  return `MARKA KİMLİĞİ:
+Marka Adı: ${input.brand.brandName || "Belirtilmedi"}
+Sektör: ${input.brand.industry || "Belirtilmedi"}
+Hedef Kitle: ${input.brand.audience || "Genel kitle"}
+İletişim Tonu: ${input.brand.tone || "Profesyonel ve samimi"}
+Varsayılan CTA: ${input.brand.defaultCta || "Detaylı bilgi için profilimize göz atın"}
+${brandConceptInstruction(input.brandConcept)}
+
+VİDEO VE SAHNE BAĞLAMI:
+${contextLines.join("\n")}
+
+ANLATIM YAKLAŞIMI: ${TONE_DIRECTIVES[input.toneStyle] || TONE_DIRECTIVES.hook_info}
+
+GÖREV KURALLARI:
+${taskRules.join("\n")}
+
+Sadece geçerli JSON döndür:
+{
+${jsonShapeParts.join(",\n")}
+}`;
+}
+
+export function sanitizeGeneratedStockScript(
+  raw: {
+    voiceoverText?: string;
+    hookHeadline?: string;
+    hookSubtitle?: string;
+    socialDescription?: string;
+    hashtags?: string[] | string;
+  },
+  flags: { autoHookHeadline: boolean; autoSocialCaption: boolean; wordBudget?: number; visualSummary?: string }
+): GeneratedStockScriptResult {
+  const voiceoverText = cleanTextForTts(String(raw.voiceoverText || ""));
+  if (!voiceoverText) {
+    throw new Error("AI seslendirme metni üretemedi.");
+  }
+
+  const cleanLine = (val: unknown) =>
+    typeof val === "string" ? val.replace(/[*_`~]/g, "").replace(/\s+/g, " ").trim() : "";
+
+  let hashtags: string[] | undefined;
+  if (flags.autoSocialCaption) {
+    const rawList = Array.isArray(raw.hashtags)
+      ? raw.hashtags
+      : typeof raw.hashtags === "string"
+        ? raw.hashtags.split(/[\s,]+/)
+        : [];
+    const seen = new Set<string>();
+    const normalized: string[] = [];
+    for (const item of rawList) {
+      const clean = String(item || "").trim().replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "");
+      if (!clean) continue;
+      const tag = `#${clean}`;
+      const lower = tag.toLocaleLowerCase("tr-TR");
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        normalized.push(tag);
+      }
+    }
+    hashtags = normalized.slice(0, 8);
+  }
+
+  return {
+    voiceoverText,
+    hookHeadline: flags.autoHookHeadline ? cleanLine(raw.hookHeadline) || undefined : undefined,
+    hookSubtitle: flags.autoHookHeadline ? cleanLine(raw.hookSubtitle) || undefined : undefined,
+    socialDescription: flags.autoSocialCaption ? cleanLine(raw.socialDescription) || undefined : undefined,
+    hashtags: flags.autoSocialCaption ? hashtags : undefined,
+    visualSummary: flags.visualSummary,
+    wordBudget: flags.wordBudget ?? 30,
+  };
+}
+
+export async function analyzeStockVideoKeyframes(options: {
+  localVideoPath: string;
+  durationSeconds: number;
+  trimStartSeconds?: number;
+  trimEndSeconds?: number;
+}): Promise<string> {
+  const { getDatabase } = await import("./database.ts");
+  const { decryptSecret } = await import("./secrets.ts");
+
+  const db = getDatabase();
+  const provider = db
+    .prepare("SELECT base_url, encrypted_api_key, text_model FROM ai_provider_configs WHERE provider = 'cliproxy' AND enabled = 1")
+    .get() as { base_url?: string; encrypted_api_key?: string; text_model?: string } | undefined;
+
+  if (!provider?.base_url || !provider.encrypted_api_key || !provider.text_model) {
+    return "";
+  }
+
+  const apiKey = decryptSecret(provider.encrypted_api_key);
+  const baseUrl = provider.base_url.replace(/\/+$/, "");
+  const start = Math.max(0, options.trimStartSeconds || 0);
+  const usableDur = Math.max(1, options.durationSeconds - start - Math.max(0, options.trimEndSeconds || 0));
+  const stamps = [0.15, 0.5, 0.85].map((r) => Number((start + usableDur * r).toFixed(2)));
+
+  const tempDir = path.join(process.cwd(), ".data", "temp-renders", `vis-${crypto.randomUUID()}`);
+  fs.mkdirSync(tempDir, { recursive: true });
+
+  try {
+    const ffmpegBin = ["/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => fs.existsSync(p)) || "ffmpeg";
+    const imageParts: Array<{ type: "image_url"; image_url: { url: string } }> = [];
+    for (let i = 0; i < stamps.length; i++) {
+      const framePath = path.join(tempDir, `f_${i}.jpg`);
+      await execFileAsync(
+        ffmpegBin,
+        ["-y", "-ss", String(stamps[i]), "-i", options.localVideoPath, "-vframes", "1", "-vf", "scale=480:-1", "-q:v", "5", framePath],
+        { timeout: 15_000 }
+      ).catch(() => null);
+      if (fs.existsSync(framePath)) {
+        const b64 = fs.readFileSync(framePath).toString("base64");
+        imageParts.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } });
+      }
+    }
+    if (!imageParts.length) return "";
+
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: provider.text_model,
+        temperature: 0.2,
+        max_tokens: 220,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Bu 3 video karesinde ne görünüyor? Ortam, nesneler ve eylemi Türkçe olarak en fazla 2 kısa cümleyle özetle.",
+              },
+              ...imageParts,
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+
+    if (!response.ok) return "";
+    const json = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    return (json.choices?.[0]?.message?.content || "").replace(/\s+/g, " ").trim();
+  } catch {
+    return "";
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}

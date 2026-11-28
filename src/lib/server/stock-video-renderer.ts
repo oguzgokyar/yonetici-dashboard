@@ -12,8 +12,32 @@ import { ensureCachedVideo } from "@/lib/server/google-drive";
 import type { MusicSelection } from "@/lib/music-discovery";
 import { resolveEmbeddableMusic } from "@/lib/server/music-discovery";
 import { withTransientMusic, mixMusicIntoVideo } from "@/lib/server/transient-music";
+import { writeStockAssFile } from "@/lib/server/stock-ass-subtitles";
+import { getOrCreateStockVoiceover, resolveVoiceoverFilePath } from "@/lib/server/stock-voiceover-cache";
+import { probeAudioDurationSeconds } from "@/lib/server/rss-tts-service";
+import type { StockSubtitleConfig, StockVoiceDurationPolicy } from "@/lib/subtitle-timing";
+import type { GeminiTtsVoice, RssVoiceEmotion, RssVoiceSpeed } from "@/features/generation/rss-video/types";
 
 const execFileAsync = promisify(execFile);
+
+function resolveMediaBin(name: "ffmpeg" | "ffprobe"): string {
+  for (const p of [`/usr/local/bin/${name}`, `/usr/bin/${name}`]) {
+    if (fs.existsSync(/*turbopackIgnore: true*/ p)) return p;
+  }
+  return name;
+}
+
+function escapeFfmpegFilterPath(filePath: string): string {
+  return path
+    .resolve(filePath)
+    .replace(/\\/g, "\\\\")
+    .replace(/:/g, "\\:")
+    .replace(/'/g, "\\'")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
 
 export type FrameStyle = "none" | "blur_padding" | "modern_card" | "split_screen" | "minimal_glow";
 
@@ -46,6 +70,18 @@ export type RenderStockVideoOptions = {
   maxDurationSeconds?: number;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
+  voiceoverId?: string;
+  voiceoverText?: string;
+  ttsVoice?: GeminiTtsVoice;
+  ttsEmotion?: RssVoiceEmotion;
+  ttsSpeed?: RssVoiceSpeed;
+  voiceVolume?: number;
+  voiceDelaySeconds?: number;
+  voiceDurationPolicy?: StockVoiceDurationPolicy;
+  autoDucking?: boolean;
+  subtitleConfig?: Partial<StockSubtitleConfig>;
+  socialCaption?: string;
+  socialHashtags?: string[];
 };
 
 export type RenderedStockVideoResult = {
@@ -172,7 +208,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
 
   // Probe failures are fatal: stale database metadata must never substitute for the file.
   const probeVideo = async (file: string) => {
-    const result = await execFileAsync("/usr/bin/ffprobe", [
+    const result = await execFileAsync(resolveMediaBin("ffprobe"), [
       "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration", "-of", "json", file,
     ]);
     return parseStockVideoProbe(JSON.parse(result.stdout));
@@ -573,6 +609,52 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     musicInputIdx = filterStreamIdx++;
   }
 
+  // Optional Gemini TTS Voiceover resolution
+  let voiceoverPath = "";
+  let voiceDurationSeconds = 0;
+  const voiceDelaySeconds = typeof options.voiceDelaySeconds === "number" && Number.isFinite(options.voiceDelaySeconds)
+    ? Math.max(0, Math.min(5, options.voiceDelaySeconds))
+    : 0;
+  const voiceVol = typeof options.voiceVolume === "number" && Number.isFinite(options.voiceVolume)
+    ? Math.max(0, Math.min(2, options.voiceVolume))
+    : 1.0;
+
+  if (options.voiceoverId) {
+    const cachedPath = resolveVoiceoverFilePath(options.voiceoverId);
+    if (cachedPath) {
+      voiceoverPath = cachedPath;
+    }
+  }
+  if (!voiceoverPath && options.voiceoverText && options.voiceoverText.trim()) {
+    const voRes = await getOrCreateStockVoiceover({
+      projectId: options.projectId,
+      text: options.voiceoverText,
+      voice: options.ttsVoice || "Kore",
+      emotion: options.ttsEmotion || "calm",
+      speed: options.ttsSpeed || 1.0,
+    });
+    voiceoverPath = voRes.audioPath;
+  }
+
+  let voiceInputIdx = -1;
+  if (voiceoverPath && fs.existsSync(/*turbopackIgnore: true*/ voiceoverPath)) {
+    voiceDurationSeconds = await probeAudioDurationSeconds(voiceoverPath);
+    inputs.push("-i", voiceoverPath);
+    voiceInputIdx = filterStreamIdx++;
+  }
+
+  const maxDuration = options.maxDurationSeconds;
+  const baseDuration = typeof maxDuration === "number" && Number.isFinite(maxDuration) && maxDuration > 0
+    ? Math.min(trimDuration, Math.max(1, Math.floor(maxDuration * timeline.fps)) / timeline.fps)
+    : trimDuration;
+
+  const voiceDurationPolicy: StockVoiceDurationPolicy = options.voiceDurationPolicy || "fit_voice";
+  const voiceTotalSpan = voiceInputIdx >= 0 ? voiceDelaySeconds + voiceDurationSeconds + 0.25 : 0;
+  const effectiveDuration = voiceInputIdx >= 0 && voiceDurationPolicy === "fit_voice" && voiceTotalSpan > baseDuration
+    ? Math.ceil(voiceTotalSpan * timeline.fps) / timeline.fps
+    : baseDuration;
+  const padDuration = Math.max(0, effectiveDuration - baseDuration);
+
   // Compose video filters
   const filterParts: string[] = [];
   let currentVideoOut = "v_frame";
@@ -626,29 +708,105 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     currentVideoOut = nextOut;
   }
 
-  // Audio filtering
-  const audioMapArgs: string[] = [];
-  if (musicInputIdx >= 0 && musicVol > 0) {
-    if (hasSourceAudio && originalVol > 0) {
-      filterParts.push(
-        `[0:a]volume=${originalVol}[a_orig]`,
-        `[${musicInputIdx}:a]volume=${musicVol}[a_music]`,
-        "[a_orig][a_music]amix=inputs=2:duration=first[out_a]"
-      );
-      audioMapArgs.push("-map", "[out_a]");
-    } else {
-      filterParts.push(`[${musicInputIdx}:a]volume=${musicVol}[out_a]`);
-      audioMapArgs.push("-map", "[out_a]");
-    }
-  } else if (hasSourceAudio) {
-    filterParts.push(`[0:a:0]volume=${originalVol},apad[out_a]`);
-    audioMapArgs.push("-map", "[out_a]");
+  // Extend last frame cleanly if voiceover is longer than source video
+  if (padDuration > 0.01) {
+    const nextOut = "v_padded";
+    filterParts.push(`[${currentVideoOut}]tpad=stop_mode=clone:stop_duration=${padDuration.toFixed(3)}[${nextOut}]`);
+    currentVideoOut = nextOut;
   }
 
-  const maxDuration = options.maxDurationSeconds;
-  const effectiveDuration = typeof maxDuration === "number" && Number.isFinite(maxDuration) && maxDuration > 0
-    ? Math.min(trimDuration, Math.max(1, Math.floor(maxDuration * timeline.fps)) / timeline.fps)
-    : trimDuration;
+  // Burn animated ASS subtitles BEFORE outro concatenation
+  let assTempPath = "";
+  const subConf = options.subtitleConfig;
+  const subtitleContent = (subConf?.text ?? options.voiceoverText ?? "").trim();
+  if (subConf?.enabled !== false && subConf?.style && subConf.style !== "off" && subtitleContent) {
+    assTempPath = path.join(tempDir, `${renderId}_subs.ass`);
+    const spokenDur = voiceDurationSeconds > 0 ? voiceDurationSeconds : effectiveDuration;
+    const written = writeStockAssFile(assTempPath, {
+      text: subtitleContent,
+      spokenDurationSeconds: spokenDur,
+      delaySeconds: voiceInputIdx >= 0 ? voiceDelaySeconds : 0,
+      style: subConf.style,
+      color: subConf.color || "yellow",
+      brandColor: accentColor,
+      position: subConf.position || "bottom",
+      fontSize: subConf.fontSize ?? 56,
+      wordsPerLine: subConf.wordsPerLine ?? 3,
+      uppercase: subConf.uppercase,
+      frameStyle,
+      logoPosition,
+      logoSize,
+    });
+    if (written && fs.existsSync(assTempPath)) {
+      const fontsDir = path.join(projectDir, "public", "fonts");
+      const fontsArg = fs.existsSync(/*turbopackIgnore: true*/ fontsDir)
+        ? `:fontsdir='${escapeFfmpegFilterPath(fontsDir)}'`
+        : "";
+      const nextOut = "v_sub";
+      filterParts.push(`[${currentVideoOut}]ass=filename='${escapeFfmpegFilterPath(assTempPath)}'${fontsArg}[${nextOut}]`);
+      currentVideoOut = nextOut;
+    } else {
+      assTempPath = "";
+    }
+  }
+
+  // Audio filtering (Original + Voiceover + Optional Local Music with Auto-Ducking)
+  const audioMapArgs: string[] = [];
+  const rawOriginalVol = typeof options.originalVolume === "number" ? options.originalVolume : 1.0;
+  const useVoice = voiceInputIdx >= 0 && voiceVol > 0;
+  const useLocalMusic = musicInputIdx >= 0 && musicVol > 0;
+  const useAutoDucking = options.autoDucking !== false;
+
+  if (!useVoice && !useLocalMusic && hasSourceAudio) {
+    // Preserve single-gain direct path when only source audio exists
+    filterParts.push(`[0:a:0]volume=${originalVol},apad[out_a]`);
+    audioMapArgs.push("-map", "[out_a]");
+  } else {
+    let speechOrOrigLabel = "";
+    if (useVoice) {
+      const delayMs = Math.round(voiceDelaySeconds * 1000);
+      filterParts.push(
+        `[${voiceInputIdx}:a]adelay=${delayMs}|${delayMs},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,volume=${voiceVol},apad,atrim=duration=${effectiveDuration}[a_voice]`
+      );
+      if (hasSourceAudio && rawOriginalVol > 0) {
+        const effOrigVol = transientMusicPath ? rawOriginalVol : originalVol;
+        filterParts.push(
+          `[0:a:0]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,volume=${effOrigVol},apad,atrim=duration=${effectiveDuration}[a_orig]`,
+          "[a_orig][a_voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a_speech_base]"
+        );
+        speechOrOrigLabel = "a_speech_base";
+      } else {
+        speechOrOrigLabel = "a_voice";
+      }
+    } else if (hasSourceAudio && originalVol > 0) {
+      filterParts.push(
+        `[0:a:0]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,volume=${originalVol},apad,atrim=duration=${effectiveDuration}[a_orig]`
+      );
+      speechOrOrigLabel = "a_orig";
+    }
+
+    if (useLocalMusic) {
+      filterParts.push(
+        `[${musicInputIdx}:a]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,volume=${musicVol}[a_music]`
+      );
+      if (speechOrOrigLabel) {
+        if (useVoice && useAutoDucking) {
+          filterParts.push(
+            `[${speechOrOrigLabel}]asplit=2[a_sp_mix][a_sp_sc]`,
+            "[a_music][a_sp_sc]sidechaincompress=threshold=0.02:ratio=6:attack=25:release=350[a_music_ducked]",
+            "[a_sp_mix][a_music_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out_a]"
+          );
+        } else {
+          filterParts.push(`[${speechOrOrigLabel}][a_music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[out_a]`);
+        }
+        audioMapArgs.push("-map", "[out_a]");
+      } else {
+        audioMapArgs.push("-map", "[a_music]");
+      }
+    } else if (speechOrOrigLabel) {
+      audioMapArgs.push("-map", `[${speechOrOrigLabel}]`);
+    }
+  }
 
   if (hasOutro && audioMapArgs.length === 0) {
     const silentAudioIdx = filterStreamIdx++;
@@ -737,7 +895,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   }
 
   try {
-    await execFileAsync("/usr/bin/ffmpeg", ffmpegArgs, {
+    await execFileAsync(resolveMediaBin("ffmpeg"), ffmpegArgs, {
       cwd: projectDir,
       maxBuffer: 32 * 1024 * 1024,
       timeout: 180000,
@@ -773,7 +931,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
           "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", outputLocation,
         ];
-        await execFileAsync("/usr/bin/ffmpeg", concatArgs, { cwd: projectDir, timeout: 180000 });
+        await execFileAsync(resolveMediaBin("ffmpeg"), concatArgs, { cwd: projectDir, timeout: 180000 });
       } finally {
         if (fs.existsSync(mainStageOutput)) {
           fs.rmSync(mainStageOutput, { force: true });
@@ -795,8 +953,9 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
         musicPath: transientMusicPath,
         offsetSeconds: options.musicSelection.offsetSeconds,
         musicVolume: musicVol,
-        originalVolume: typeof options.originalVolume === "number" ? options.originalVolume : 1,
+        originalVolume: voiceoverPath ? 1 : (typeof options.originalVolume === "number" ? options.originalVolume : 1),
         outroIncluded: hasOutro,
+        duckUnderSpeech: Boolean(voiceoverPath && options.autoDucking !== false),
       });
     }
     const finalDuration = (await probeVideo(outputLocation)).durationSeconds;
@@ -807,6 +966,9 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
       headline: titleText,
       subtitle: subText,
       sourceStockVideoId: stockRow.id,
+      ...(options.voiceoverText?.trim() ? { voiceoverText: options.voiceoverText.trim() } : {}),
+      ...(options.socialCaption?.trim() ? { socialCaption: options.socialCaption.trim() } : {}),
+      ...(Array.isArray(options.socialHashtags) && options.socialHashtags.length ? { socialHashtags: options.socialHashtags } : {}),
       ...(options.musicSelection ? { music: { provider: options.musicSelection.track.provider, trackId: options.musicSelection.track.id, title: options.musicSelection.track.title, offsetSeconds: options.musicSelection.offsetSeconds, attribution: options.musicSelection.track.attribution || "", storage: "transient" } } : {}),
     };
 
@@ -857,6 +1019,9 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     }
     if (logoPngPath && fs.existsSync(logoPngPath)) {
       fs.rmSync(logoPngPath, { force: true });
+    }
+    if (assTempPath && fs.existsSync(assTempPath)) {
+      fs.rmSync(assTempPath, { force: true });
     }
   }
 }

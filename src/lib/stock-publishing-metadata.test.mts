@@ -59,3 +59,16 @@ test("derives fallback hashtags when metadata has no tags", () => {
   assert.ok(result.hashtags.includes("#robotik"));
   assert.ok(result.hashtags.includes("#kodlama"));
 });
+
+test("prioritizes generated socialCaption and socialHashtags when present", () => {
+  const result = extractStockPublishingMetadata({
+    headline: "Kanca Başlık",
+    subtitle: "Video içi alt başlık",
+    socialCaption: "Bu video için özel üretilmiş sosyal medya açıklaması.",
+    socialHashtags: ["MarkaMotoru", "#ReelsTR"],
+  });
+
+  assert.equal(result.title, "Kanca Başlık");
+  assert.equal(result.description, "Bu video için özel üretilmiş sosyal medya açıklaması.");
+  assert.equal(result.hashtags, "#MarkaMotoru #ReelsTR");
+});

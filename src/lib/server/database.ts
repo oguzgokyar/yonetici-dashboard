@@ -464,6 +464,20 @@ export function getDatabase() {
     if (!settingsColumns.some((c) => c.name === "selected_overlay_id")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN selected_overlay_id TEXT NOT NULL DEFAULT '';");
     if (!settingsColumns.some((c) => c.name === "headline_font_size")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN headline_font_size INTEGER NOT NULL DEFAULT 34;");
     if (!settingsColumns.some((c) => c.name === "subtitle_font_size")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN subtitle_font_size INTEGER NOT NULL DEFAULT 20;");
+    if (!settingsColumns.some((c) => c.name === "tts_voice")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN tts_voice TEXT NOT NULL DEFAULT 'Kore';");
+    if (!settingsColumns.some((c) => c.name === "tts_speed")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN tts_speed REAL NOT NULL DEFAULT 1.0;");
+    if (!settingsColumns.some((c) => c.name === "tts_emotion")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN tts_emotion TEXT NOT NULL DEFAULT 'calm';");
+    if (!settingsColumns.some((c) => c.name === "voice_volume")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN voice_volume REAL NOT NULL DEFAULT 1.0;");
+    if (!settingsColumns.some((c) => c.name === "auto_ducking")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_ducking INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "voice_duration_policy")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN voice_duration_policy TEXT NOT NULL DEFAULT 'fit_voice';");
+    if (!settingsColumns.some((c) => c.name === "caption_style")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_style TEXT NOT NULL DEFAULT 'reels_pop';");
+    if (!settingsColumns.some((c) => c.name === "caption_color")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_color TEXT NOT NULL DEFAULT 'yellow';");
+    if (!settingsColumns.some((c) => c.name === "caption_position")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_position TEXT NOT NULL DEFAULT 'bottom';");
+    if (!settingsColumns.some((c) => c.name === "caption_font_size")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_font_size INTEGER NOT NULL DEFAULT 56;");
+    if (!settingsColumns.some((c) => c.name === "caption_words_per_line")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_words_per_line INTEGER NOT NULL DEFAULT 3;");
+    if (!settingsColumns.some((c) => c.name === "caption_uppercase")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_uppercase INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "auto_hook_headline")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_hook_headline INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "auto_social_caption")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_social_caption INTEGER NOT NULL DEFAULT 1;");
   }
 
   // Ensure project_frame_overlays table exists
