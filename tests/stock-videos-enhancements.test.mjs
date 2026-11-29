@@ -107,3 +107,9 @@ test('video preview stage includes one-click AI Önizle button with busy and rea
   assert.ok(ui.includes('aiPreviewPhase'), 'must track aiPreviewPhase state');
   assert.ok(ui.includes('AI Önizle'), 'must render AI Önizle button in preview section');
 });
+
+test('stock studio omits redundant feedback and root indicator strips between header and grid', () => {
+  const ui = readFileSync(new URL('../src/features/stock/stock-videos-studio.tsx', import.meta.url), 'utf8');
+  assert.ok(!ui.includes('stock-root-indicator-bar'), 'must not render redundant root folder banner');
+  assert.ok(!ui.includes('generation-notice'), 'must not render top feedback notice banner');
+});

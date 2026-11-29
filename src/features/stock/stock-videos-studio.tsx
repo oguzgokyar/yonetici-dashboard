@@ -11,7 +11,6 @@ import {
   Clapperboard,
   Download,
   Film,
-  FolderOpen,
   FolderSync,
   KeyRound,
   Layers,
@@ -281,7 +280,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   // Render & action states
   const [rendering, setRendering] = useState(false);
   const [lastRendered, setLastRendered] = useState<RenderedItem | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Drive and editor dialogs
   const [driveModalOpen, setDriveModalOpen] = useState(false);
@@ -438,7 +436,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       }
     } catch {
       if (request !== loadRequestRef.current) return;
-      setFeedback("Stok videolar ve ayarlar yüklenirken bir hata oluştu.");
     } finally {
       if (request === loadRequestRef.current) setLoading(false);
     }
@@ -506,7 +503,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingOutro(true);
-    setFeedback(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -523,9 +519,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       setOutros((prev) => [data.outro, ...prev]);
       setSelectedOutroId(data.outro.id);
       setOutroModalOpen(true);
-      setFeedback("Yeni outro videosu başarıyla yüklendi ve seçildi.");
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setUploadingOutro(false);
     }
@@ -553,9 +548,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       setOverlays((prev) => [data.overlay, ...prev]);
       setSelectedOverlayId(data.overlay.id);
       setOverlayModalOpen(true);
-      setFeedback("Özel çerçeve katmanı başarıyla yüklendi ve seçildi.");
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setUploadingOverlay(false);
       if (e.target) e.target.value = "";
@@ -569,9 +563,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       });
       setOverlays((prev) => prev.filter((o) => o.id !== id));
       if (selectedOverlayId === id) setSelectedOverlayId("");
-      setFeedback("Özel çerçeve katmanı silindi.");
     } catch {
-      setFeedback("Çerçeve silinirken bir hata oluştu.");
+      // ignore
     }
   }
 
@@ -594,7 +587,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       if (res.ok) {
         setRenderedVideos((prev) => prev.filter((v) => v.id !== id));
         if (lastRendered?.id === id) setLastRendered(null);
-        setFeedback("Video başarıyla silindi.");
       }
     } catch {
       // ignore
@@ -609,10 +601,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     const oauthResult = searchParams.get("driveOAuth");
-    const oauthMessage = searchParams.get("message");
     if (!oauthResult) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFeedback(oauthMessage || (oauthResult === "success" ? "Google Drive hesabı bağlandı." : "Google Drive hesabı bağlanamadı."));
     setDriveModalTab("accounts");
     setDriveModalOpen(true);
   }, [searchParams]);
@@ -711,7 +701,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   // Sync with Google Drive
   async function handleSync() {
     setSyncing(true);
-    setFeedback(null);
     try {
       const res = await fetch(`/api/projects/${projectId}/stock-videos`, {
         method: "POST",
@@ -720,10 +709,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.message || "Senkronizasyon başarısız.");
-      setFeedback(`${data.syncedCount || 0} adet stok video Google Drive'dan güncellendi.`);
       await loadData();
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setSyncing(false);
     }
@@ -737,7 +725,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   async function handleGenerateScript() {
     if (!selectedVideo) return;
     setGeneratingScript(true);
-    setFeedback(null);
     try {
       const res = await fetch(`/api/projects/${projectId}/stock-videos/script`, {
         method: "POST",
@@ -781,9 +768,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         if (data.socialDescription !== undefined) setSocialCaption(data.socialDescription || "");
         if (Array.isArray(data.hashtags)) setSocialHashtagsText(data.hashtags.join(" "));
       }
-      setFeedback("✓ AI senaryo hazırlandı. İsterseniz düzenleyip 'Ses Üret & Önizle'ye basın.");
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setGeneratingScript(false);
     }
@@ -791,11 +777,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   async function handleSynthesizeVoiceover() {
     if (!voiceoverText.trim()) {
-      setFeedback("Önce seslendirme metni yazın veya AI ile hazırlayın.");
       return;
     }
     setGeneratingVoiceover(true);
-    setFeedback(null);
     try {
       const res = await fetch(`/api/projects/${projectId}/stock-videos/voiceover`, {
         method: "POST",
@@ -822,10 +806,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         emotion: ttsEmotion,
         speed: ttsSpeed,
       });
-      const voiceLabel = ttsVoice === "random" && data.voiceUsed ? `Rastgele → ${data.voiceUsed}` : (data.voiceUsed || ttsVoice);
-      setFeedback(`✓ Gemini TTS sesi hazır (${Number(data.durationSeconds).toFixed(1)} sn · ${voiceLabel} · ${data.modelUsed}). Oynatıcıdan önizleyebilirsiniz.`);
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setGeneratingVoiceover(false);
     }
@@ -833,7 +815,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   async function handleAiPreview() {
     if (!selectedVideo || !timeline) return;
-    setFeedback(null);
     setAiPreviewPhase("scripting");
     setAiPreviewDetail("1/2 · AI metin, kanca ve açıklama hazırlanıyor...");
     try {
@@ -916,7 +897,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       const voiceLabel = ttsVoice === "random" && voData.voiceUsed ? `Rastgele → ${voData.voiceUsed}` : (voData.voiceUsed || ttsVoice);
       setAiPreviewPhase("ready");
       setAiPreviewDetail(`✓ Hazır · ${Number(voData.durationSeconds).toFixed(1)}s (${voiceLabel})`);
-      setFeedback(`✓ AI Önizleme tamamlandı (${Number(voData.durationSeconds).toFixed(1)} sn · ${voiceLabel}). Videoyu oynatıp kontrol edebilirsiniz.`);
 
       if (typeof window !== "undefined") {
         window.setTimeout(() => {
@@ -930,7 +910,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       const msg = err instanceof Error ? err.message : String(err);
       setAiPreviewPhase("error");
       setAiPreviewDetail(msg);
-      setFeedback(msg);
     }
   }
 
@@ -938,7 +917,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   async function handleRender() {
     if (!selectedVideo) return;
     setRendering(true);
-    setFeedback(null);
     try {
       const res = await fetch(`/api/projects/${projectId}/stock-videos/render`, {
         method: "POST",
@@ -1012,8 +990,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         throw new Error(data.message || "Render işlemi başlatılamadı.");
       }
 
-      setFeedback("✓ Video render görevi üretim sırasına eklendi! Sağ üstteki panelden izleyebilir ve hemen yeni bir video seçebilirsiniz.");
-
       // Open Production Queue Drawer immediately
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("production-queue-updated", { detail: { openDrawer: true } }));
@@ -1021,8 +997,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
       // Refresh rendered videos list after a few seconds
       setTimeout(() => { void loadData(); }, 3500);
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : String(err));
+    } catch {
+      // ignore
     } finally {
       setRendering(false);
     }
@@ -1088,43 +1064,6 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           </button>
         </div>
       </header>
-
-      {/* Feedback notice */}
-      {feedback && (
-        <div className="generation-notice" style={{ margin: "14px 0" }}>
-          <Sparkles size={15} />
-          <span>{feedback}</span>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setFeedback(null)}
-            style={{ marginLeft: "auto", width: 22, height: 22 }}
-          >
-            <X size={13} />
-          </button>
-        </div>
-      )}
-
-      {/* Active Root Folder Banner */}
-      {config?.rootFolderName && (
-        <div className="stock-root-indicator-bar">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <FolderOpen size={16} color="var(--primary)" />
-            <span>
-              Aktif Ana Dizin: <strong>{config.rootFolderName}</strong>
-              {config.includeSubfolders !== false && <small> (Tüm alt dizinler taranıyor)</small>}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="text-btn"
-            style={{ fontSize: "11px", color: "var(--primary)", cursor: "pointer", background: "none", border: "none" }}
-            onClick={() => openDriveSettings("folders")}
-          >
-            Dizini Değiştir
-          </button>
-        </div>
-      )}
 
       {/* Main Studio Columns */}
       <div className="stock-layout-grid">
@@ -2418,8 +2357,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           config={config}
           initialTab={driveModalTab}
           onClose={() => setDriveModalOpen(false)}
-          onConfigured={async (message: string, syncAfterSave?: boolean) => {
-            setFeedback(message);
+          onConfigured={async (_message: string, syncAfterSave?: boolean) => {
             await loadData();
             if (syncAfterSave) setTimeout(() => void handleSync(), 100);
           }}
