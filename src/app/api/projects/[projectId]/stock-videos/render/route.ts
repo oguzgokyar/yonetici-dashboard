@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { renderFramedStockVideo, type FrameStyle } from "@/lib/server/stock-video-renderer";
 import { getDatabase } from "@/lib/server/database";
 import { runInFifoQueue, triggerProductionWorker } from "@/lib/server/production-worker";
+import { resolveStockRenderWithPinnedSettings } from "@/lib/server/stock-pinned-settings";
 import type { MusicSelection } from "@/lib/music-discovery";
 import { validateMusicSelection } from "@/lib/music-discovery";
 import { MusicDiscoveryError } from "@/lib/server/music-discovery";
@@ -69,6 +70,7 @@ export async function POST(
     commentTriggerEnabled?: boolean;
     useVisionAnalysis?: boolean;
     aiTopicHint?: string;
+    usePinnedSettings?: boolean;
   } | null;
 
   if (!body?.stockVideoId) {
@@ -125,64 +127,65 @@ export async function POST(
 
   const jobId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const videoTitle = body.headline?.trim() || `Stok Video - ${stockRow.name}`;
+  const resolvedBody = resolveStockRenderWithPinnedSettings(db, projectId, body);
+  const videoTitle = resolvedBody.headline?.trim() || `Stok Video - ${stockRow.name}`;
 
   const renderOptions = {
     jobId,
     projectId,
     stockVideoId: body.stockVideoId,
-    frameStyle: body.frameStyle || "blur_padding",
-    headline: body.headline,
-    subtitle: body.subtitle,
-    headlineColor: body.headlineColor,
-    subtitleColor: body.subtitleColor,
-    headlineFontSize: body.headlineFontSize,
-    subtitleFontSize: body.subtitleFontSize,
-    headlineBgColor: body.headlineBgColor,
-    accentColor: body.accentColor,
-    logoUrl: body.logoUrl,
-    logoPosition: body.logoPosition,
-    logoSize: body.logoSize,
-    showBrandName: body.showBrandName,
-    brandNameText: body.brandNameText,
-    brandNameLayout: body.brandNameLayout,
-    brandNameColor: body.brandNameColor,
-    customOverlayId: body.customOverlayId,
-    outroId: body.outroId,
-    musicTrack: body.musicTrack,
-    musicSelection: body.musicSelection,
-    originalVolume: body.originalVolume,
-    musicVolume: body.musicVolume,
+    frameStyle: (resolvedBody.frameStyle || "blur_padding") as FrameStyle,
+    headline: resolvedBody.headline,
+    subtitle: resolvedBody.subtitle,
+    headlineColor: resolvedBody.headlineColor,
+    subtitleColor: resolvedBody.subtitleColor,
+    headlineFontSize: resolvedBody.headlineFontSize,
+    subtitleFontSize: resolvedBody.subtitleFontSize,
+    headlineBgColor: resolvedBody.headlineBgColor,
+    accentColor: resolvedBody.accentColor,
+    logoUrl: resolvedBody.logoUrl,
+    logoPosition: resolvedBody.logoPosition,
+    logoSize: resolvedBody.logoSize,
+    showBrandName: resolvedBody.showBrandName,
+    brandNameText: resolvedBody.brandNameText,
+    brandNameLayout: resolvedBody.brandNameLayout,
+    brandNameColor: resolvedBody.brandNameColor,
+    customOverlayId: resolvedBody.customOverlayId,
+    outroId: resolvedBody.outroId,
+    musicTrack: resolvedBody.musicTrack,
+    musicSelection: resolvedBody.musicSelection,
+    originalVolume: resolvedBody.originalVolume,
+    musicVolume: resolvedBody.musicVolume,
     maxDurationSeconds:
-      typeof body.maxDurationSeconds === "number" && body.maxDurationSeconds > 0
-        ? body.maxDurationSeconds
+      typeof resolvedBody.maxDurationSeconds === "number" && resolvedBody.maxDurationSeconds > 0
+        ? resolvedBody.maxDurationSeconds
         : undefined,
-    trimStartSeconds: typeof body.trimStartSeconds === "number" ? body.trimStartSeconds : 0,
-    trimEndSeconds: typeof body.trimEndSeconds === "number" ? body.trimEndSeconds : 0,
-    voiceoverId: body.voiceoverId,
-    voiceoverText: body.voiceoverText,
-    ttsVoice: body.ttsVoice,
-    ttsVoiceUsed: body.ttsVoiceUsed,
-    ttsEmotion: body.ttsEmotion,
-    ttsSpeed: body.ttsSpeed,
-    voiceVolume: body.voiceVolume,
-    voiceDelaySeconds: body.voiceDelaySeconds,
-    voiceDurationPolicy: body.voiceDurationPolicy,
-    autoDucking: body.autoDucking,
-    patternInterruptZoom: body.patternInterruptZoom,
-    subtitleConfig: body.subtitleConfig,
-    socialCaption: body.socialCaption,
-    socialHashtags: body.socialHashtags,
-    autoAiScript: body.autoAiScript,
-    autoHookHeadline: body.autoHookHeadline,
-    autoSocialCaption: body.autoSocialCaption,
-    includeBrandCta: body.includeBrandCta,
-    aiToneStyle: body.aiToneStyle,
-    engagementGoal: body.engagementGoal,
-    hookFormula: body.hookFormula,
-    commentTriggerEnabled: body.commentTriggerEnabled,
-    useVisionAnalysis: body.useVisionAnalysis,
-    aiTopicHint: body.aiTopicHint,
+    trimStartSeconds: typeof resolvedBody.trimStartSeconds === "number" ? resolvedBody.trimStartSeconds : 0,
+    trimEndSeconds: typeof resolvedBody.trimEndSeconds === "number" ? resolvedBody.trimEndSeconds : 0,
+    voiceoverId: resolvedBody.voiceoverId,
+    voiceoverText: resolvedBody.voiceoverText,
+    ttsVoice: resolvedBody.ttsVoice,
+    ttsVoiceUsed: resolvedBody.ttsVoiceUsed,
+    ttsEmotion: resolvedBody.ttsEmotion,
+    ttsSpeed: resolvedBody.ttsSpeed,
+    voiceVolume: resolvedBody.voiceVolume,
+    voiceDelaySeconds: resolvedBody.voiceDelaySeconds,
+    voiceDurationPolicy: resolvedBody.voiceDurationPolicy,
+    autoDucking: resolvedBody.autoDucking,
+    patternInterruptZoom: resolvedBody.patternInterruptZoom,
+    subtitleConfig: resolvedBody.subtitleConfig as Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"],
+    socialCaption: resolvedBody.socialCaption,
+    socialHashtags: resolvedBody.socialHashtags,
+    autoAiScript: resolvedBody.autoAiScript,
+    autoHookHeadline: resolvedBody.autoHookHeadline,
+    autoSocialCaption: resolvedBody.autoSocialCaption,
+    includeBrandCta: resolvedBody.includeBrandCta,
+    aiToneStyle: resolvedBody.aiToneStyle,
+    engagementGoal: resolvedBody.engagementGoal,
+    hookFormula: resolvedBody.hookFormula,
+    commentTriggerEnabled: resolvedBody.commentTriggerEnabled,
+    useVisionAnalysis: resolvedBody.useVisionAnalysis,
+    aiTopicHint: resolvedBody.aiTopicHint,
   };
 
   // Pre-insert queued job so the Production Queue drawer immediately picks it up

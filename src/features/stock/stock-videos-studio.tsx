@@ -58,7 +58,10 @@ import { OverlayLibraryModal } from "./overlay-library-modal";
 import { StockAccordionSection } from "./stock-accordion-section";
 import { MusicDiscoveryModal } from "./music-discovery-modal";
 import { getStockTimeline } from "@/lib/stock-timeline";
-import { buildStockCardAiProducePayload } from "@/lib/stock-card-produce";
+import {
+  buildStockCardAiProducePayload,
+  type StockPinnedSettingsSnapshot,
+} from "@/lib/stock-card-produce";
 import type { MusicSelection } from "@/lib/music-discovery";
 import type { DriveConfig, OutroItem, OverlayItem } from "./types";
 
@@ -277,6 +280,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   // Settings persistence
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedNotice, setSettingsSavedNotice] = useState(false);
+  const [pinnedSettings, setPinnedSettings] = useState<StockPinnedSettingsSnapshot | null>(null);
 
   // Render & action states
   const [rendering, setRendering] = useState(false);
@@ -393,6 +397,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         if (request !== loadRequestRef.current) return;
         if (sData.outros) setOutros(sData.outros);
         if (sData.overlays) setOverlays(sData.overlays);
+        if (sData.settings) {
+          setPinnedSettings(sData.settings as StockPinnedSettingsSnapshot);
+        }
         if (hydrateSettings && sData.settings) {
           hydratedProjectRef.current = projectId;
           const s = sData.settings;
@@ -457,10 +464,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   async function handleSaveSettings() {
     setSavingSettings(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/stock-videos/settings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const settingsBody = {
           frameStyle,
           headlineColor,
           subtitleColor,
@@ -501,9 +505,14 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           commentTriggerEnabled,
           patternInterruptZoom,
           autoAiScript,
-        }),
+      };
+      const res = await fetch(`/api/projects/${projectId}/stock-videos/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsBody),
       });
       if (res.ok) {
+        setPinnedSettings(settingsBody);
         setSettingsSavedNotice(true);
         setTimeout(() => setSettingsSavedNotice(false), 2500);
       }
@@ -1042,7 +1051,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         commentTriggerEnabled,
         useVisionAnalysis,
         aiTopicHint,
-      });
+      }, pinnedSettings);
 
       const res = await fetch(`/api/projects/${projectId}/stock-videos/render`, {
         method: "POST",

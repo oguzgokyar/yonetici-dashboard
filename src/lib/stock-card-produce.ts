@@ -68,73 +68,118 @@ export interface StockCardProduceStudioState {
   aiTopicHint?: string;
 }
 
+export interface StockPinnedSettingsSnapshot {
+  frameStyle?: string;
+  headlineColor?: string;
+  subtitleColor?: string;
+  headlineFontSize?: number;
+  subtitleFontSize?: number;
+  headlineBgColor?: string;
+  logoPosition?: "top_left" | "top_right" | "bottom_left" | "bottom_right" | "bottom_center" | "none";
+  logoSize?: number;
+  showBrandName?: boolean;
+  brandNameText?: string;
+  brandNameLayout?: "row" | "stack";
+  brandNameColor?: string;
+  selectedOverlayId?: string;
+  musicTrack?: string;
+  originalVolume?: number;
+  musicVolume?: number;
+  selectedOutroId?: string;
+  ttsVoice?: StockTtsVoice;
+  ttsSpeed?: number;
+  ttsEmotion?: string;
+  voiceVolume?: number;
+  voiceDelaySeconds?: number;
+  autoDucking?: boolean;
+  voiceDurationPolicy?: StockVoiceDurationPolicy;
+  captionStyle?: StockCaptionStyle;
+  captionColor?: StockCaptionColor;
+  captionPosition?: StockCaptionPosition;
+  captionFontSize?: number;
+  captionWordsPerLine?: number;
+  captionUppercase?: boolean;
+  includeBrandCta?: boolean;
+  aiToneStyle?: string;
+  useVisionAnalysis?: boolean;
+  engagementGoal?: StockEngagementGoal;
+  hookFormula?: StockHookFormula;
+  commentTriggerEnabled?: boolean;
+  patternInterruptZoom?: boolean;
+}
+
 export function buildStockCardAiProducePayload(
   targetVideoId: string,
-  state: StockCardProduceStudioState
+  state: StockCardProduceStudioState,
+  pinnedSettings?: StockPinnedSettingsSnapshot | null
 ) {
   const isCurrent = Boolean(state.selectedVideoId && state.selectedVideoId === targetVideoId);
-  const hasMusic = Boolean(state.musicSelection || (state.musicTrack && state.musicTrack !== "none"));
+  const p = pinnedSettings || undefined;
+  const resolvedMusicTrack = p?.musicTrack !== undefined ? p.musicTrack : state.musicTrack;
+  const hasMusic = Boolean(state.musicSelection || (resolvedMusicTrack && resolvedMusicTrack !== "none"));
+  const resolvedCaptionStyle = p?.captionStyle ?? state.subtitleConfig.style;
 
   return {
     async: true as const,
+    usePinnedSettings: true as const,
     stockVideoId: targetVideoId,
-    frameStyle: state.frameStyle,
+    frameStyle: p?.frameStyle ?? state.frameStyle,
     headline: isCurrent && state.headline.trim() ? state.headline.trim() : undefined,
     subtitle: isCurrent && state.subtitle.trim() ? state.subtitle.trim() : undefined,
-    headlineColor: state.headlineColor,
-    subtitleColor: state.subtitleColor,
-    headlineFontSize: state.headlineFontSize,
-    subtitleFontSize: state.subtitleFontSize,
-    headlineBgColor: state.headlineBgColor,
+    headlineColor: p?.headlineColor ?? state.headlineColor,
+    subtitleColor: p?.subtitleColor ?? state.subtitleColor,
+    headlineFontSize: p?.headlineFontSize ?? state.headlineFontSize,
+    subtitleFontSize: p?.subtitleFontSize ?? state.subtitleFontSize,
+    headlineBgColor: p?.headlineBgColor ?? state.headlineBgColor,
     accentColor: state.accentColor,
     logoUrl: state.logoUrl,
-    logoPosition: state.logoPosition,
-    logoSize: state.logoSize,
-    showBrandName: state.showBrandName,
-    brandNameText: state.brandNameText,
-    brandNameLayout: state.brandNameLayout,
-    brandNameColor: state.brandNameColor,
-    customOverlayId: state.customOverlayId || undefined,
-    outroId: state.outroId || undefined,
-    musicTrack: state.musicTrack && state.musicTrack !== "none" ? state.musicTrack : undefined,
+    logoPosition: p?.logoPosition ?? state.logoPosition,
+    logoSize: p?.logoSize ?? state.logoSize,
+    showBrandName: p?.showBrandName ?? state.showBrandName,
+    brandNameText: p?.brandNameText ?? state.brandNameText,
+    brandNameLayout: p?.brandNameLayout ?? state.brandNameLayout,
+    brandNameColor: p?.brandNameColor ?? state.brandNameColor,
+    customOverlayId: (p?.selectedOverlayId !== undefined ? p.selectedOverlayId : state.customOverlayId) || undefined,
+    outroId: (p?.selectedOutroId !== undefined ? p.selectedOutroId : state.outroId) || undefined,
+    musicTrack: resolvedMusicTrack && resolvedMusicTrack !== "none" ? resolvedMusicTrack : undefined,
     musicSelection: state.musicSelection || undefined,
-    originalVolume: state.originalVolume,
-    musicVolume: hasMusic ? state.musicVolume : 0,
+    originalVolume: p?.originalVolume ?? state.originalVolume,
+    musicVolume: hasMusic ? (p?.musicVolume ?? state.musicVolume) : 0,
     trimStartSeconds: isCurrent ? state.trimStartSeconds || 0 : 0,
     trimEndSeconds: isCurrent ? state.trimEndSeconds || 0 : 0,
     maxDurationSeconds: isCurrent ? state.maxDurationSeconds : undefined,
     voiceoverId: isCurrent ? state.voiceoverId || undefined : undefined,
     voiceoverText: isCurrent && state.voiceoverText?.trim() ? state.voiceoverText.trim() : undefined,
-    ttsVoice: state.ttsVoice,
+    ttsVoice: p?.ttsVoice ?? state.ttsVoice,
     ttsVoiceUsed: isCurrent ? state.ttsVoiceUsed || undefined : undefined,
-    ttsEmotion: state.ttsEmotion,
-    ttsSpeed: state.ttsSpeed,
-    voiceVolume: state.voiceVolume,
-    voiceDelaySeconds: state.voiceDelaySeconds,
-    voiceDurationPolicy: state.voiceDurationPolicy,
-    autoDucking: state.autoDucking,
-    patternInterruptZoom: state.patternInterruptZoom,
+    ttsEmotion: p?.ttsEmotion ?? state.ttsEmotion,
+    ttsSpeed: p?.ttsSpeed ?? state.ttsSpeed,
+    voiceVolume: p?.voiceVolume ?? state.voiceVolume,
+    voiceDelaySeconds: p?.voiceDelaySeconds ?? state.voiceDelaySeconds,
+    voiceDurationPolicy: p?.voiceDurationPolicy ?? state.voiceDurationPolicy,
+    autoDucking: p?.autoDucking ?? state.autoDucking,
+    patternInterruptZoom: p?.patternInterruptZoom ?? state.patternInterruptZoom,
     subtitleConfig: {
-      enabled: state.subtitleConfig.enabled,
+      enabled: resolvedCaptionStyle !== "off",
       text: isCurrent && state.subtitleConfig.text?.trim() ? state.subtitleConfig.text.trim() : undefined,
-      style: state.subtitleConfig.style,
-      color: state.subtitleConfig.color,
-      position: state.subtitleConfig.position,
-      fontSize: state.subtitleConfig.fontSize,
-      wordsPerLine: state.subtitleConfig.wordsPerLine,
-      uppercase: state.subtitleConfig.uppercase,
+      style: resolvedCaptionStyle,
+      color: p?.captionColor ?? state.subtitleConfig.color,
+      position: p?.captionPosition ?? state.subtitleConfig.position,
+      fontSize: p?.captionFontSize ?? state.subtitleConfig.fontSize,
+      wordsPerLine: p?.captionWordsPerLine ?? state.subtitleConfig.wordsPerLine,
+      uppercase: p?.captionUppercase ?? state.subtitleConfig.uppercase,
     },
     socialCaption: isCurrent && state.socialCaption?.trim() ? state.socialCaption.trim() : undefined,
     socialHashtags: isCurrent && state.socialHashtags?.length ? state.socialHashtags : undefined,
     autoAiScript: true,
     autoHookHeadline: true,
     autoSocialCaption: true,
-    includeBrandCta: state.includeBrandCta,
-    aiToneStyle: state.aiToneStyle,
-    engagementGoal: state.engagementGoal,
-    hookFormula: state.hookFormula,
-    commentTriggerEnabled: state.commentTriggerEnabled,
-    useVisionAnalysis: state.useVisionAnalysis,
+    includeBrandCta: p?.includeBrandCta ?? state.includeBrandCta,
+    aiToneStyle: p?.aiToneStyle ?? state.aiToneStyle,
+    engagementGoal: p?.engagementGoal ?? state.engagementGoal,
+    hookFormula: p?.hookFormula ?? state.hookFormula,
+    commentTriggerEnabled: p?.commentTriggerEnabled ?? state.commentTriggerEnabled,
+    useVisionAnalysis: p?.useVisionAnalysis ?? state.useVisionAnalysis,
     aiTopicHint: isCurrent && state.aiTopicHint?.trim() ? state.aiTopicHint.trim() : undefined,
   };
 }

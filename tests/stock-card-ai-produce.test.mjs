@@ -127,4 +127,131 @@ test('stock archive cards replace Özelleştir button with AI Üret and render l
   assert.ok(ui.includes('handleAiProduceCard'), 'must define handleAiProduceCard handler');
   assert.ok(ui.includes('stockQueueJobs'), 'must track active production-queue jobs in stock studio');
   assert.ok(ui.includes('stock-card-processing-overlay'), 'must render processing overlay on active stock cards');
+  assert.ok(ui.includes('pinnedSettings'), 'must track pinnedSettings from Firma Ayarlarını Sabitle');
+});
+
+test('resolveStockRenderWithPinnedSettings applies all pinned company settings and brand assets on server', async () => {
+  const pinnedModUrl = new URL('../src/lib/server/stock-pinned-settings.ts', import.meta.url);
+  assert.ok(existsSync(pinnedModUrl), 'stock-pinned-settings.ts must exist');
+  const { resolveStockRenderWithPinnedSettings } = await import(pinnedModUrl.href);
+
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE projects (id TEXT PRIMARY KEY, brand_json TEXT);
+    CREATE TABLE stock_project_settings (
+      project_id TEXT PRIMARY KEY,
+      frame_style TEXT,
+      headline_color TEXT,
+      subtitle_color TEXT,
+      headline_font_size INTEGER,
+      subtitle_font_size INTEGER,
+      headline_bg_color TEXT,
+      logo_position TEXT,
+      logo_size INTEGER,
+      show_brand_name INTEGER,
+      brand_name_text TEXT,
+      brand_name_layout TEXT,
+      brand_name_color TEXT,
+      selected_overlay_id TEXT,
+      music_track TEXT,
+      original_volume REAL,
+      music_volume REAL,
+      selected_outro_id TEXT,
+      tts_voice TEXT,
+      tts_speed REAL,
+      tts_emotion TEXT,
+      voice_volume REAL,
+      auto_ducking INTEGER,
+      voice_duration_policy TEXT,
+      caption_style TEXT,
+      caption_color TEXT,
+      caption_position TEXT,
+      caption_font_size INTEGER,
+      caption_words_per_line INTEGER,
+      caption_uppercase INTEGER,
+      auto_hook_headline INTEGER,
+      auto_social_caption INTEGER,
+      voice_delay_seconds REAL,
+      ai_tone_style TEXT,
+      use_vision_analysis INTEGER,
+      include_brand_cta INTEGER,
+      engagement_goal TEXT,
+      hook_formula TEXT,
+      comment_trigger_enabled INTEGER,
+      pattern_interrupt_zoom INTEGER,
+      auto_ai_script INTEGER
+    );
+  `);
+
+  db.prepare('INSERT INTO projects (id, brand_json) VALUES (?, ?)').run(
+    'p1',
+    JSON.stringify({ primaryColor: '#ff5500', logo: '/uploads/brand-logo.png', brandName: 'Atölye Hanem' })
+  );
+  db.prepare(`
+    INSERT INTO stock_project_settings VALUES (
+      'p1', 'modern_card', '#fef08a', '#93c5fd', 42, 24, '#111827',
+      'bottom_center', 150, 1, 'Özel Marka', 'stack', '#f97316',
+      'ov-pinned', '/audio/pinned.mp3', 0.6, 0.25, 'outro-pinned',
+      'random', 1.15, 'excited', 1.2, 1, 'fit_voice',
+      'karaoke_glow', 'cyan', 'mid_low', 62, 2, 0,
+      1, 1, 0.4, 'story', 1, 1, 'saves', 'contrarian', 1, 1, 1
+    )
+  `).run();
+
+  try {
+    const resolved = resolveStockRenderWithPinnedSettings(db, 'p1', {
+      async: true,
+      stockVideoId: 'vid-1',
+      usePinnedSettings: true,
+      // Simulate stale/default client fields that should be overridden by pinned company settings
+      frameStyle: 'none',
+      ttsVoice: 'Kore',
+      autoAiScript: true,
+      autoHookHeadline: true,
+      autoSocialCaption: true,
+    });
+
+    assert.equal(resolved.frameStyle, 'modern_card');
+    assert.equal(resolved.headlineColor, '#fef08a');
+    assert.equal(resolved.subtitleColor, '#93c5fd');
+    assert.equal(resolved.headlineFontSize, 42);
+    assert.equal(resolved.subtitleFontSize, 24);
+    assert.equal(resolved.headlineBgColor, '#111827');
+    assert.equal(resolved.accentColor, '#ff5500');
+    assert.equal(resolved.logoUrl, '/uploads/brand-logo.png');
+    assert.equal(resolved.logoPosition, 'bottom_center');
+    assert.equal(resolved.logoSize, 150);
+    assert.equal(resolved.showBrandName, true);
+    assert.equal(resolved.brandNameText, 'Özel Marka');
+    assert.equal(resolved.brandNameLayout, 'stack');
+    assert.equal(resolved.brandNameColor, '#f97316');
+    assert.equal(resolved.customOverlayId, 'ov-pinned');
+    assert.equal(resolved.musicTrack, '/audio/pinned.mp3');
+    assert.equal(resolved.originalVolume, 0.6);
+    assert.equal(resolved.musicVolume, 0.25);
+    assert.equal(resolved.outroId, 'outro-pinned');
+    assert.equal(resolved.ttsVoice, 'random');
+    assert.equal(resolved.ttsSpeed, 1.15);
+    assert.equal(resolved.ttsEmotion, 'excited');
+    assert.equal(resolved.voiceVolume, 1.2);
+    assert.equal(resolved.voiceDelaySeconds, 0.4);
+    assert.equal(resolved.autoDucking, true);
+    assert.equal(resolved.voiceDurationPolicy, 'fit_voice');
+    assert.equal(resolved.subtitleConfig?.style, 'karaoke_glow');
+    assert.equal(resolved.subtitleConfig?.color, 'cyan');
+    assert.equal(resolved.subtitleConfig?.position, 'mid_low');
+    assert.equal(resolved.subtitleConfig?.fontSize, 62);
+    assert.equal(resolved.subtitleConfig?.wordsPerLine, 2);
+    assert.equal(resolved.subtitleConfig?.uppercase, false);
+    assert.equal(resolved.aiToneStyle, 'story');
+    assert.equal(resolved.useVisionAnalysis, true);
+    assert.equal(resolved.includeBrandCta, true);
+    assert.equal(resolved.engagementGoal, 'saves');
+    assert.equal(resolved.hookFormula, 'contrarian');
+    assert.equal(resolved.commentTriggerEnabled, true);
+    assert.equal(resolved.patternInterruptZoom, true);
+  } finally {
+    db.close();
+  }
 });
