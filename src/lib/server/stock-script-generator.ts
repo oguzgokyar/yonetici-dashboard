@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { brandConceptInstruction, type BrandConcept } from "../brand-concept.ts";
 import {
@@ -37,6 +38,7 @@ export interface StockScriptPromptInput {
   engagementGoal?: StockEngagementGoal;
   hookFormula?: StockHookFormula;
   commentTriggerEnabled?: boolean;
+  commentCtaIndex?: number;
 }
 
 export interface GeneratedStockScriptResult {
@@ -46,7 +48,122 @@ export interface GeneratedStockScriptResult {
   socialDescription?: string;
   hashtags?: string[];
   visualSummary?: string;
+  commentCtaType?: string;
   wordBudget: number;
+}
+
+export interface StockCommentCtaPattern {
+  id: string;
+  label: string;
+  instruction: string;
+}
+
+export const STOCK_COMMENT_CTA_PATTERNS: readonly StockCommentCtaPattern[] = [
+  {
+    id: "binary_debate",
+    label: "Taraf Seçtirme (A mı B mi?)",
+    instruction:
+      "Videodaki konu üzerinden izleyiciyi iki net seçenek arasında taraf seçmeye çağır (ör. 'Sence ilk yöntem mi yoksa ikinci yol mu daha mantıklı, yorumda tarafını yaz').",
+  },
+  {
+    id: "unpopular_opinion",
+    label: "Katılım / Karşıt Fikir",
+    instruction:
+      "Net ve hafif iddialı bir çıkarım bırakıp izleyicinin katılıp katılmadığını sor (ör. 'Bence en doğrusu bu, katılanlar evet desin itirazı olan nedenini yorumda paylaşsın').",
+  },
+  {
+    id: "personal_experience",
+    label: "Kendi Hikâyeni Anlat",
+    instruction:
+      "İzleyicinin kendi deneyiminden veya günlük hayatından kısa bir anı anlatmasını tetikle (ör. 'Senin başına buna benzer en garip olay neydi, yorumda anlat').",
+  },
+  {
+    id: "missing_piece",
+    label: "Eksik Detayı Tamamlatma",
+    instruction:
+      "İzleyicinin konuya kendi püf noktasını veya eksik kalan detayı eklemesini iste (ör. 'Sence burada gözden kaçan en önemli detay ne, yorumda tamamla').",
+  },
+  {
+    id: "guess_outcome",
+    label: "Sonuç / Devam Tahmini",
+    instruction:
+      "İzleyiciden bir sonraki adımı veya sonucu tahmin etmesini iste (ör. 'Sence bunun devamında ne olmuştur, tahminini yoruma yaz bakalım kim bilecek').",
+  },
+  {
+    id: "tag_someone",
+    label: "Tanıdığını Etiketle",
+    instruction:
+      "Bu durumu birebir yaşayan veya görmesi gereken bir arkadaşını yorumda anmasını iste (ör. 'Aklına ilk gelen arkadaşını yorumda etiketle veya baş harfini bırak').",
+  },
+  {
+    id: "one_word_reaction",
+    label: "Tek Kelime İlk Tepki",
+    instruction:
+      "Çok düşük eforlu, tek kelimelik ilk izlenimini iste (ör. 'Bunu görünce aklına gelen ilk kelimeyi tek sözcükle yoruma bırak').",
+  },
+  {
+    id: "try_intent",
+    label: "Deneme / Uygulama Niyeti",
+    instruction:
+      "İzleyicinin bunu ilk fırsatta nerede veya nasıl kullanacağını sor (ör. 'İlk denemende bunu tam olarak nerede kullanırdın, yorumda fikrini yaz').",
+  },
+  {
+    id: "honest_confession",
+    label: "Samimi İtiraf / Empati",
+    instruction:
+      "İzleyiciyi gülümseten ortak bir alışkanlığı veya küçük hatayı samimiyetle itiraf ettir (ör. 'Dürüst ol, en az bir kere aynı hatayı sen de yaptın mı, yorumda itiraf et').",
+  },
+  {
+    id: "next_episode_vote",
+    label: "Sonraki İçerik İsteği",
+    instruction:
+      "Bir sonraki videoda tam olarak neyin test edilmesini veya anlatılmasını istediğini sor (ör. 'Bir sonraki videoda hangisini denememizi istersin, yorumlarda sıradakini seç').",
+  },
+  {
+    id: "effort_or_time_guess",
+    label: "Süre / Emek Tahmini",
+    instruction:
+      "Sahnedeki işin ne kadar sürede veya kaç denemede ortaya çıktığını tahmin ettir (ör. 'Sence bunun hazırlanması kaç dakika sürmüştür, tahminini yoruma yaz').",
+  },
+  {
+    id: "signal_keyword",
+    label: "Hızlı Kelime Sinyali",
+    instruction:
+      "Uzun yazmak istemeyen izleyicileri de sohbete katmak için tek bir kısa sözcükle tepki istet (ör. 'Sonuna kadar izlediysen yorumlara sadece tamam yaz, sayımızı görelim').",
+  },
+];
+
+export function consumeNextCommentCtaIndex(
+  db: DatabaseSync,
+  projectId: string
+): number {
+  const total = STOCK_COMMENT_CTA_PATTERNS.length;
+  if (!total) return 0;
+  try {
+    const row = db
+      .prepare("SELECT comment_cta_cursor FROM stock_project_settings WHERE project_id = ?")
+      .get(projectId) as { comment_cta_cursor?: number } | undefined;
+
+    const now = new Date().toISOString();
+    if (!row) {
+      try {
+        db.prepare(
+          "INSERT OR IGNORE INTO stock_project_settings (project_id, comment_cta_cursor, updated_at) VALUES (?, ?, ?)"
+        ).run(projectId, 1 % total, now);
+      } catch {}
+      return 0;
+    }
+
+    const current =
+      typeof row.comment_cta_cursor === "number" && Number.isFinite(row.comment_cta_cursor) && row.comment_cta_cursor >= 0
+        ? Math.floor(row.comment_cta_cursor) % total
+        : 0;
+    const next = (current + 1) % total;
+    db.prepare("UPDATE stock_project_settings SET comment_cta_cursor = ? WHERE project_id = ?").run(next, projectId);
+    return current;
+  } catch {
+    return 0;
+  }
 }
 
 const TONE_DIRECTIVES: Record<StockScriptToneStyle, string> = {
@@ -65,7 +182,7 @@ const HOOK_FORMULA_DIRECTIVES: Record<StockHookFormula, string> = {
 
 const ENGAGEMENT_GOAL_DIRECTIVES: Record<StockEngagementGoal, string> = {
   balanced: "İzleyiciyi sonuna kadar tutan net değer akışı kur ve doğal bir etkileşim kapanışı yap.",
-  comments: "Algoritma kuralı (1 yorum = 10 beğeni): Son cümlede izleyiciyi ikiye bölen veya 1-10 arası puanlama isteyen kısa bir açık soru sor.",
+  comments: "Algoritma kuralı (1 yorum = 10 beğeni): Son cümlede izleyiciyi doğal şekilde yorum bırakmaya iten güçlü bir sohbet kancası kullan.",
   saves: "Kaydetme mıknatısı: Son cümlede değer odaklı doğal bir kaydetme nedeni ver (ör. 'Lazım olduğunda aramamak için kaydet').",
   shares: "Paylaşma mıknatısı: Son cümlede izleyiciyi bunu bilmesi gereken bir arkadaşına göndermeye teşvik et.",
 };
@@ -77,6 +194,10 @@ export function buildStockScriptPrompt(input: StockScriptPromptInput): string {
   const engagementGoal: StockEngagementGoal = input.engagementGoal || "comments";
   const hookFormula: StockHookFormula = input.hookFormula || "auto";
   const commentTrigger = input.commentTriggerEnabled !== false;
+  const rawCtaIdx = typeof input.commentCtaIndex === "number" && Number.isFinite(input.commentCtaIndex)
+    ? Math.abs(Math.floor(input.commentCtaIndex)) % STOCK_COMMENT_CTA_PATTERNS.length
+    : 0;
+  const commentPattern = STOCK_COMMENT_CTA_PATTERNS[rawCtaIdx] || STOCK_COMMENT_CTA_PATTERNS[0];
 
   const jsonShapeParts = [
     `  "voiceoverText": "Sadece okunacak temiz Türkçe konuşma metni (${minWords}-${budget} kelime arası, emoji/hashtag/markdown YOK)"`,
@@ -133,8 +254,8 @@ Konu Alanı: ${input.brand.industry || "Genel"} · Dil Tonu: ${input.brand.tone 
   const engagementSection = [
     `KANCA FORMÜLÜ: ${HOOK_FORMULA_DIRECTIVES[hookFormula] || HOOK_FORMULA_DIRECTIVES.auto}`,
     `ETKİLEŞİM HEDEFİ: ${ENGAGEMENT_GOAL_DIRECTIVES[engagementGoal] || ENGAGEMENT_GOAL_DIRECTIVES.comments}`,
-    commentTrigger && engagementGoal !== "comments"
-      ? "EK KURAL: Kapanışta izleyicinin fikrini veya puanını soran markadan bağımsız kısa bir sohbet sorusu ekle."
+    engagementGoal === "comments" || commentTrigger
+      ? `BU VİDEOYA ÖZEL YORUM KAPANIŞ YÖNERGESİ [${commentPattern.id} - ${commentPattern.label}]: ${commentPattern.instruction}\nÖNEMLİ ÇEŞİTLİLİK KURALI: Her videoda aynı kalıbı tekrar etme; "1'den 10'a puanla" veya "1-10 puan ver" klişesini KESİNLİKLE KULLANMA. Yukarıdaki yorum yönergesini videonun kendi konusuna doğal, samimi ve akıcı tek bir kapanış cümlesi olarak yedir.`
       : "",
   ].filter(Boolean).join("\n");
 
@@ -223,6 +344,7 @@ export interface GenerateStockScriptForVideoInput {
   engagementGoal?: StockEngagementGoal;
   hookFormula?: StockHookFormula;
   commentTriggerEnabled?: boolean;
+  commentCtaIndex?: number;
   useVisionAnalysis?: boolean;
   preloadedLocalPath?: string;
   preloadedDurationSeconds?: number;
@@ -365,6 +487,13 @@ export async function generateStockScriptForVideo(
     ? (input.hookFormula as StockHookFormula)
     : "auto";
   const commentTriggerEnabled = input.commentTriggerEnabled !== false;
+  const commentCtaIndex =
+    typeof input.commentCtaIndex === "number" && Number.isFinite(input.commentCtaIndex)
+      ? Math.abs(Math.floor(input.commentCtaIndex)) % STOCK_COMMENT_CTA_PATTERNS.length
+      : engagementGoal === "comments" || commentTriggerEnabled
+        ? consumeNextCommentCtaIndex(db, input.projectId)
+        : 0;
+  const selectedCommentPattern = STOCK_COMMENT_CTA_PATTERNS[commentCtaIndex];
   const toneStyle: StockScriptToneStyle = ["hook_info", "problem_solution", "story", "punchy_cta"].includes(input.toneStyle || "")
     ? (input.toneStyle as StockScriptToneStyle)
     : "hook_info";
@@ -391,6 +520,7 @@ export async function generateStockScriptForVideo(
     engagementGoal,
     hookFormula,
     commentTriggerEnabled,
+    commentCtaIndex,
   });
 
   const { content } = await completeText(
@@ -406,12 +536,17 @@ export async function generateStockScriptForVideo(
     hashtags?: string[] | string;
   }>(content);
 
-  return sanitizeGeneratedStockScript(parsed, {
+  const sanitized = sanitizeGeneratedStockScript(parsed, {
     autoHookHeadline,
     autoSocialCaption,
     wordBudget: recommendedWordBudget(durationSeconds, voiceSpeed),
     visualSummary: visualSummary || undefined,
   });
+
+  return {
+    ...sanitized,
+    commentCtaType: engagementGoal === "comments" || commentTriggerEnabled ? selectedCommentPattern?.id : undefined,
+  };
 }
 
 export async function analyzeStockVideoKeyframes(options: {

@@ -487,6 +487,7 @@ export function getDatabase() {
     if (!settingsColumns.some((c) => c.name === "comment_trigger_enabled")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN comment_trigger_enabled INTEGER NOT NULL DEFAULT 1;");
     if (!settingsColumns.some((c) => c.name === "pattern_interrupt_zoom")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN pattern_interrupt_zoom INTEGER NOT NULL DEFAULT 0;");
     if (!settingsColumns.some((c) => c.name === "auto_ai_script")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_ai_script INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "comment_cta_cursor")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN comment_cta_cursor INTEGER NOT NULL DEFAULT 0;");
   }
 
   // Ensure project_frame_overlays table exists

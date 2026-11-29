@@ -58,6 +58,7 @@ import { OverlayLibraryModal } from "./overlay-library-modal";
 import { StockAccordionSection } from "./stock-accordion-section";
 import { MusicDiscoveryModal } from "./music-discovery-modal";
 import { getStockTimeline } from "@/lib/stock-timeline";
+import { buildStockCardAiProducePayload } from "@/lib/stock-card-produce";
 import type { MusicSelection } from "@/lib/music-discovery";
 import type { DriveConfig, OutroItem, OverlayItem } from "./types";
 
@@ -280,6 +281,18 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   // Render & action states
   const [rendering, setRendering] = useState(false);
   const [lastRendered, setLastRendered] = useState<RenderedItem | null>(null);
+  const [stockQueueJobs, setStockQueueJobs] = useState<
+    Array<{
+      id: string;
+      sourceStockVideoId?: string;
+      status: string;
+      progressPercent: number;
+      progressDetail: string;
+      phase: string;
+    }>
+  >([]);
+  const [submittingCardIds, setSubmittingCardIds] = useState<Record<string, boolean>>({});
+  const [optimisticQueuedMap, setOptimisticQueuedMap] = useState<Record<string, string>>({});
 
   // Drive and editor dialogs
   const [driveModalOpen, setDriveModalOpen] = useState(false);
@@ -607,6 +620,56 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     setDriveModalOpen(true);
   }, [searchParams]);
 
+  const activeQueueIdsRef = useRef<Set<string>>(new Set());
+  const syncStockQueue = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/production-queue`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ok) return;
+
+      const activeStockJobs = (data.queue || []).filter(
+        (j: { sourceStockVideoId?: string }) => Boolean(j.sourceStockVideoId)
+      );
+      const nextActiveIds = new Set<string>(activeStockJobs.map((j: { id: string }) => j.id));
+      const finishedJob = Array.from(activeQueueIdsRef.current).some((prevId) => !nextActiveIds.has(prevId));
+      activeQueueIdsRef.current = nextActiveIds;
+
+      setStockQueueJobs(activeStockJobs);
+
+      const completedIds = new Set<string>((data.completed || []).map((j: { id: string }) => j.id));
+      setOptimisticQueuedMap((prev) => {
+        const entries = Object.entries(prev).filter(([, jobId]) => !nextActiveIds.has(jobId) && !completedIds.has(jobId));
+        return entries.length === Object.keys(prev).length ? prev : Object.fromEntries(entries);
+      });
+
+      if (finishedJob) {
+        void loadData();
+      }
+    } catch {
+      // ignore transient queue polling error
+    }
+  }, [projectId, loadData]);
+
+  useEffect(() => {
+    void syncStockQueue();
+    const handleQueueUpdate = () => {
+      void syncStockQueue();
+    };
+    window.addEventListener("production-queue-updated", handleQueueUpdate);
+    return () => window.removeEventListener("production-queue-updated", handleQueueUpdate);
+  }, [syncStockQueue]);
+
+  useEffect(() => {
+    if (stockQueueJobs.length === 0 && Object.keys(optimisticQueuedMap).length === 0) return;
+    const timer = window.setInterval(() => {
+      void syncStockQueue();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [stockQueueJobs.length, optimisticQueuedMap, syncStockQueue]);
+
   // Selected video object (from stock library or studio videos)
   const selectedVideo = useMemo(
     () => videos.find((v) => v.id === selectedVideoId) || studioVideos.find((v) => v.id === selectedVideoId) || null,
@@ -913,6 +976,102 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     }
   }
 
+  // Card-level quick AI Produce (can be triggered on multiple cards in parallel; worker executes FIFO)
+  async function handleAiProduceCard(item: StockVideoItem) {
+    if (submittingCardIds[item.id]) return;
+    const alreadyQueued =
+      stockQueueJobs.some((j) => j.sourceStockVideoId === item.id) || Boolean(optimisticQueuedMap[item.id]);
+    if (alreadyQueued) return;
+
+    setSubmittingCardIds((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      const payload = buildStockCardAiProducePayload(item.id, {
+        selectedVideoId,
+        frameStyle,
+        headline,
+        subtitle,
+        headlineColor,
+        subtitleColor,
+        headlineFontSize,
+        subtitleFontSize,
+        headlineBgColor,
+        accentColor: brandColor,
+        logoUrl: brandLogo,
+        logoPosition,
+        logoSize,
+        showBrandName,
+        brandNameText,
+        brandNameLayout,
+        brandNameColor,
+        customOverlayId: selectedOverlayId || undefined,
+        outroId: selectedOutroId || undefined,
+        musicTrack,
+        musicSelection,
+        originalVolume,
+        musicVolume,
+        trimStartSeconds: timeline?.trimStartSeconds || 0,
+        trimEndSeconds: timeline?.trimEndSeconds || 0,
+        maxDurationSeconds: mainTimeline?.mainDurationSeconds,
+        voiceoverId: activeVoiceover?.id,
+        voiceoverText,
+        ttsVoice,
+        ttsVoiceUsed: activeVoiceover?.voiceUsed,
+        ttsEmotion,
+        ttsSpeed,
+        voiceVolume,
+        voiceDelaySeconds,
+        voiceDurationPolicy,
+        autoDucking,
+        patternInterruptZoom,
+        subtitleConfig: {
+          enabled: captionStyle !== "off",
+          text: customSubtitleText.trim() || undefined,
+          style: captionStyle,
+          color: captionColor,
+          position: captionPosition,
+          fontSize: captionFontSize,
+          wordsPerLine: captionWordsPerLine,
+          uppercase: captionUppercase,
+        },
+        socialCaption,
+        socialHashtags: parsedSocialHashtags,
+        includeBrandCta,
+        aiToneStyle,
+        engagementGoal,
+        hookFormula,
+        commentTriggerEnabled,
+        useVisionAnalysis,
+        aiTopicHint,
+      });
+
+      const res = await fetch(`/api/projects/${projectId}/stock-videos/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "AI video üretimi sıraya eklenemedi.");
+      }
+
+      if (data.jobId) {
+        setOptimisticQueuedMap((prev) => ({ ...prev, [item.id]: String(data.jobId) }));
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("production-queue-updated", { detail: { openDrawer: false } }));
+      }
+      void syncStockQueue();
+    } catch {
+      // ignore
+    } finally {
+      setSubmittingCardIds((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    }
+  }
+
   // Render framed video (Supports instant background queueing)
   async function handleRender() {
     if (!selectedVideo) return;
@@ -1142,6 +1301,13 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                   <div className="stock-video-grid">
                     {paginatedVideos.map((item) => {
                       const isSelected = selectedVideo?.id === item.id;
+                      const activeJob = stockQueueJobs.find((j) => j.sourceStockVideoId === item.id);
+                      const isSubmittingCard = Boolean(submittingCardIds[item.id]);
+                      const isOptimisticQueued = Boolean(optimisticQueuedMap[item.id]);
+                      const isCardBusy = Boolean(isSubmittingCard || activeJob || isOptimisticQueued);
+                      const queuePos = activeJob && activeJob.status === "queued"
+                        ? stockQueueJobs.filter((j) => j.status === "queued").findIndex((j) => j.id === activeJob.id) + 1
+                        : 0;
                       const mins = Math.floor(item.durationSeconds / 60);
                       const secs = item.durationSeconds % 60;
                       const durationLabel = item.durationSeconds > 0 ? `${mins > 0 ? `${mins}m ` : ""}${secs.toFixed(1)}s` : "Süre bilinmiyor";
@@ -1149,7 +1315,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       return (
                         <article
                           key={item.id}
-                          className={`stock-video-card ${isSelected ? "selected" : ""}`}
+                          className={`stock-video-card ${isSelected ? "selected" : ""} ${isCardBusy ? "processing" : ""}`}
                           onClick={() => selectVideo(item.id)}
                         >
                           <div className="stock-thumb-wrap">
@@ -1174,6 +1340,21 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                                 <Check size={12} />
                               </span>
                             )}
+                            {isCardBusy && (
+                              <div className="stock-card-processing-overlay" role="status" aria-live="polite">
+                                <LoaderCircle className="spin" size={22} />
+                                <span>
+                                  {isSubmittingCard
+                                    ? "Gönderiliyor..."
+                                    : activeJob && activeJob.status !== "queued"
+                                      ? `İşlemde · %${activeJob.progressPercent}`
+                                      : `Sırada${queuePos > 0 ? ` (#${queuePos})` : ""}`}
+                                </span>
+                                <small>
+                                  {activeJob?.progressDetail || "AI başlık, ses & altyazı kuyruğunda"}
+                                </small>
+                              </div>
+                            )}
                           </div>
 
                           <div className="stock-card-content">
@@ -1197,17 +1378,27 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                                 <span>Doğrudan Paylaş</span>
                               </Link>
 
-                              {/* 2. Customize & Edit */}
+                              {/* 2. One-click AI Produce (Title, Caption, Voiceover, Subtitles + Render) */}
                               <button
                                 type="button"
-                                className={`stock-btn-edit ${isSelected ? "active" : ""}`}
+                                className="stock-btn-ai-produce"
+                                disabled={isCardBusy}
+                                title="AI başlık, seslendirme, altyazı ve açıklama üretip videoyu sıraya ekler"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  selectVideo(item.id);
+                                  void handleAiProduceCard(item);
                                 }}
                               >
-                                <Sparkles size={12} />
-                                <span>Özelleştir</span>
+                                {isCardBusy ? <LoaderCircle className="spin" size={12} /> : <Wand2 size={12} />}
+                                <span>
+                                  {isSubmittingCard
+                                    ? "Ekleniyor..."
+                                    : activeJob && activeJob.status !== "queued"
+                                      ? "İşlemde..."
+                                      : isCardBusy
+                                        ? "Sırada"
+                                        : "AI Üret"}
+                                </span>
                               </button>
                             </div>
                           </div>

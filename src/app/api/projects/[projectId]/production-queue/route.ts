@@ -23,6 +23,7 @@ export interface ProductionQueueItem {
   canvaEditUrl?: string | null;
   itemCount?: number;
   isDirectMcp?: boolean;
+  sourceStockVideoId?: string;
 }
 
 type RequestData = { contentType?: string; prompt?: string; renderer?: string; sourceStockVideoId?: string };
@@ -117,7 +118,7 @@ export async function GET(
     FROM generation_jobs
     WHERE project_id = ? AND status IN ('queued', 'dispatching', 'running', 'rendering', 'exporting', 'uploading')
       AND type IN ('canva', 'image', 'video', 'video-layer', 'google-vids')
-    ORDER BY created_at ASC
+    ORDER BY created_at ASC, rowid ASC
   `).all(projectId) as unknown as DbJobRow[];
 
   // 2. Fetch completed/failed jobs (Limit 10)
@@ -220,6 +221,7 @@ export async function GET(
       canvaEditUrl: pkg?.canva_edit_url || null,
       itemCount: pkg?.item_count || (res.assets?.length ?? 1),
       isDirectMcp,
+      sourceStockVideoId: req.sourceStockVideoId || undefined,
     };
   }
 

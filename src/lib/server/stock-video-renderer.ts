@@ -254,6 +254,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   let effectiveVoiceoverText = (options.voiceoverText || "").trim();
   let effectiveSocialCaption = (options.socialCaption || "").trim();
   let effectiveSocialHashtags = Array.isArray(options.socialHashtags) ? options.socialHashtags : [];
+  let generatedCommentCtaType: string | undefined;
 
   if (
     shouldRunAutoScriptOnRender({
@@ -320,6 +321,9 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     }
     if (options.autoSocialCaption !== false && !effectiveSocialHashtags.length && generated.hashtags?.length) {
       effectiveSocialHashtags = generated.hashtags;
+    }
+    if (generated.commentCtaType) {
+      generatedCommentCtaType = generated.commentCtaType;
     }
   }
 
@@ -1073,6 +1077,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
       subtitle: subText,
       sourceStockVideoId: stockRow.id,
       ...(ttsVoiceUsed ? { ttsVoiceUsed } : {}),
+      ...(generatedCommentCtaType ? { commentCtaType: generatedCommentCtaType } : {}),
       ...(effectiveVoiceoverText ? { voiceoverText: effectiveVoiceoverText } : {}),
       ...(effectiveSocialCaption ? { socialCaption: effectiveSocialCaption } : {}),
       ...(effectiveSocialHashtags.length ? { socialHashtags: effectiveSocialHashtags } : {}),

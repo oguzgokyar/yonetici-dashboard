@@ -143,7 +143,7 @@ export function triggerProductionWorker(): void {
           SELECT id, project_id, type, provider, model, prompt, request_json, created_at
           FROM generation_jobs
           WHERE status = 'queued' AND type IN ('video', 'google-vids')
-          ORDER BY created_at ASC
+          ORDER BY created_at ASC, rowid ASC
           LIMIT 1
         `).get() as {
           id: string;

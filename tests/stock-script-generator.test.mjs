@@ -151,3 +151,65 @@ test('shouldRunAutoScriptOnRender skips AI when autoAiScript is false or active 
     'must not double-spend LLM tokens when all active fields are already filled'
   );
 });
+
+test('STOCK_COMMENT_CTA_PATTERNS provides >=10 diverse non-rating triggers and cycles sequentially via DB cursor', async () => {
+  const mod = await import(genUrl.href);
+  assert.ok(Array.isArray(mod.STOCK_COMMENT_CTA_PATTERNS), 'must export STOCK_COMMENT_CTA_PATTERNS');
+  assert.ok(mod.STOCK_COMMENT_CTA_PATTERNS.length >= 10, `expected >= 10 patterns, got ${mod.STOCK_COMMENT_CTA_PATTERNS.length}`);
+  assert.equal(typeof mod.consumeNextCommentCtaIndex, 'function', 'must export consumeNextCommentCtaIndex');
+
+  const ids = new Set(mod.STOCK_COMMENT_CTA_PATTERNS.map((p) => p.id));
+  assert.equal(ids.size, mod.STOCK_COMMENT_CTA_PATTERNS.length, 'every comment pattern id must be unique');
+
+  // Verify buildStockScriptPrompt rotates directives and removes repetitive 1-10 rating prompt
+  const prompts = [0, 1, 2, 5, 9].map((idx) =>
+    mod.buildStockScriptPrompt({
+      brand: { industry: 'Eğitim', tone: 'Samimi' },
+      brandConcept: {},
+      videoName: 'deney.mp4',
+      durationSeconds: 15,
+      voiceSpeed: 1.0,
+      toneStyle: 'hook_info',
+      autoHookHeadline: false,
+      autoSocialCaption: false,
+      includeBrandCta: false,
+      engagementGoal: 'comments',
+      commentTriggerEnabled: true,
+      commentCtaIndex: idx,
+    })
+  );
+
+  for (const p of prompts) {
+    assert.ok(!p.includes('1-10 arası puanlama'), 'must NOT prompt for repetitive 1-10 rating');
+    assert.ok(p.includes('ÇEŞİTLİLİK KURALI'), 'must enforce diversity rule');
+  }
+  assert.equal(new Set(prompts).size, 5, 'different commentCtaIndex values must produce distinct prompts');
+
+  // Verify round-robin sequential cursor on SQLite
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE projects (id TEXT PRIMARY KEY);
+    CREATE TABLE stock_project_settings (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+      comment_cta_cursor INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO projects (id) VALUES ('p1');
+  `);
+
+  try {
+    const count = mod.STOCK_COMMENT_CTA_PATTERNS.length;
+    const sequence = [];
+    for (let i = 0; i < count + 2; i++) {
+      sequence.push(mod.consumeNextCommentCtaIndex(db, 'p1'));
+    }
+    assert.deepEqual(
+      sequence,
+      [...Array.from({ length: count }, (_, i) => i), 0, 1],
+      'must cycle sequentially 0..N-1 then wrap to 0, 1'
+    );
+  } finally {
+    db.close();
+  }
+});
