@@ -1461,6 +1461,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                     component={StockFramedVideo}
                     inputProps={{
                       videoSrc: selectedVideo.streamUrl,
+                      posterSrc: selectedVideo.thumbnailUrl,
                       sourceDurationSeconds: sourceMetadata.duration,
                       outroDurationSeconds: outroMetadata.duration,
                       minMainDurationSeconds: minMainDurationForVoice,

@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import sharp from "sharp";
 
 export const MAX_POSTER_BYTES = 2 * 1024 * 1024;
@@ -17,6 +19,7 @@ type PosterDependencies = {
   timeoutMs?: number;
   ttlMs?: number;
   maxEntries?: number;
+  diskCacheDir?: string;
 };
 type Poster = { bytes: Buffer; mime: string; expires: number; etag: string; fallback: boolean };
 const FALLBACK = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><rect width="320" height="180" fill="#18202b"/><path d="M142 52v48l42-24z" fill="#94a3b8"/><text x="160" y="140" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#94a3b8">Poster unavailable</text></svg>');
@@ -122,6 +125,33 @@ export function createStockVideoPoster(deps: PosterDependencies) {
     catch { return makePoster(key, FALLBACK, true); }
     finally { clearTimeout(timer); controller.abort(); }
   };
+  const diskCacheFile = (driveFileId: string) => {
+    if (!deps.diskCacheDir) return null;
+    const safeId = driveFileId.replace(/[^a-zA-Z0-9._-]/g, "_");
+    return path.join(deps.diskCacheDir, `${safeId}.webp`);
+  };
+  const readDiskPoster = async (video: PosterVideo, key: string): Promise<Poster | null> => {
+    const filePath = diskCacheFile(video.drive_file_id);
+    if (!filePath) return null;
+    try {
+      const bytes = await fs.promises.readFile(filePath);
+      if (bytes.length > 0) {
+        return makePoster(key, bytes, false);
+      }
+    } catch {}
+    return null;
+  };
+  const writeDiskPoster = async (video: PosterVideo, poster: Poster): Promise<void> => {
+    if (poster.fallback || !deps.diskCacheDir) return;
+    const filePath = diskCacheFile(video.drive_file_id);
+    if (!filePath) return;
+    try {
+      await fs.promises.mkdir(deps.diskCacheDir, { recursive: true });
+      const tempPath = `${filePath}.${crypto.randomUUID()}.tmp`;
+      await fs.promises.writeFile(tempPath, poster.bytes);
+      await fs.promises.rename(tempPath, filePath);
+    } catch {}
+  };
   return async (request: Request, projectId: string, id: string): Promise<Response> => {
     // Scope lookup precedes cache access, including conditional HTTP responses.
     const video = await deps.findVideo(projectId, id);
@@ -131,12 +161,24 @@ export function createStockVideoPoster(deps: PosterDependencies) {
     if (poster && poster.expires > now()) { cache.delete(key); cache.set(key, poster); }
     else {
       cache.delete(key);
-      let job = pending.get(key);
-      if (!job && pending.size < 8) {
-        job = generate(video, key).then(result => { remember(key, result); return result; }).finally(() => pending.delete(key));
-        pending.set(key, job);
+      const fromDisk = await readDiskPoster(video, key);
+      if (fromDisk) {
+        remember(key, fromDisk);
+        poster = fromDisk;
+      } else {
+        let job = pending.get(key);
+        if (!job && pending.size < 8) {
+          job = generate(video, key)
+            .then(async (result) => {
+              remember(key, result);
+              await writeDiskPoster(video, result);
+              return result;
+            })
+            .finally(() => pending.delete(key));
+          pending.set(key, job);
+        }
+        poster = job ? await job : makePoster(key, FALLBACK, true);
       }
-      poster = job ? await job : makePoster(key, FALLBACK, true);
     }
     const headers = {
       "Content-Type": poster.mime,

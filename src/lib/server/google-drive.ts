@@ -1,4 +1,5 @@
 import "server-only";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -8,6 +9,12 @@ import { decryptSecret, encryptSecret } from "@/lib/server/secrets";
 import { buildDirectChildFolderQuery, chunkFolderIds } from "@/lib/stock-drive-architecture";
 
 const CACHE_DIR = path.join(process.cwd(), ".data", "stock-cache");
+const accessTokenCache = new Map<string, { token: string; expiresAt: number }>();
+const inFlightVideoDownloads = new Map<string, Promise<{ localPath: string; isNewDownload: boolean }>>();
+
+export function invalidateDriveTokenCache(projectId?: string) {
+  accessTokenCache.delete(projectId || "__system__");
+}
 
 export type TokenData = {
   access_token: string;
@@ -164,6 +171,12 @@ async function refreshGoogleAccessToken(tokenData: TokenData): Promise<{ tokenDa
  * Get valid access token for a project or globally
  */
 export async function getValidAccessToken(projectId?: string): Promise<string> {
+  const cacheKey = projectId || "__system__";
+  const cached = accessTokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() + 30_000) {
+    return cached.token;
+  }
+
   const db = getDatabase();
 
   // 1. If projectId provided, resolve the project's selected global Drive account
@@ -183,12 +196,23 @@ export async function getValidAccessToken(projectId?: string): Promise<string> {
         const tokenData = JSON.parse(decryptedStr) as TokenData;
         let accessToken = tokenData.access_token;
 
-        // Test if current access token is valid
-        const testRes = await fetch("https://www.googleapis.com/drive/v3/about?fields=user", {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }).catch(() => null);
+        if (accessToken && typeof tokenData.expiry_date === "number" && tokenData.expiry_date > Date.now() + 60_000) {
+          accessTokenCache.set(cacheKey, { token: accessToken, expiresAt: tokenData.expiry_date });
+          return accessToken;
+        }
+
+        // Test if current access token is valid (only when expiry_date is absent/near expiry)
+        const testRes = accessToken
+          ? await fetch("https://www.googleapis.com/drive/v3/about?fields=user", {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            }).catch(() => null)
+          : null;
 
         if (testRes && testRes.ok) {
+          accessTokenCache.set(cacheKey, {
+            token: accessToken,
+            expiresAt: tokenData.expiry_date && tokenData.expiry_date > Date.now() ? tokenData.expiry_date : Date.now() + 300_000,
+          });
           return accessToken;
         }
 
@@ -203,6 +227,10 @@ export async function getValidAccessToken(projectId?: string): Promise<string> {
           "UPDATE drive_accounts SET encrypted_token_json = ?, status = 'active', last_validated_at = ?, last_error = NULL, updated_at = ? WHERE id = ?"
         ).run(newEncrypted, validatedAt, validatedAt, accountRow.id);
 
+        accessTokenCache.set(cacheKey, {
+          token: accessToken,
+          expiresAt: refreshed.tokenData.expiry_date || Date.now() + 3_300_000,
+        });
         return accessToken;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -217,16 +245,31 @@ export async function getValidAccessToken(projectId?: string): Promise<string> {
   const tokenData = readSystemTokenData();
   const accessToken = tokenData.access_token;
 
-  const testRes = await fetch("https://www.googleapis.com/drive/v3/about?fields=user", {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  }).catch(() => null);
+  if (accessToken && typeof tokenData.expiry_date === "number" && tokenData.expiry_date > Date.now() + 60_000) {
+    accessTokenCache.set(cacheKey, { token: accessToken, expiresAt: tokenData.expiry_date });
+    return accessToken;
+  }
+
+  const testRes = accessToken
+    ? await fetch("https://www.googleapis.com/drive/v3/about?fields=user", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }).catch(() => null)
+    : null;
 
   if (testRes && testRes.ok) {
+    accessTokenCache.set(cacheKey, {
+      token: accessToken,
+      expiresAt: tokenData.expiry_date && tokenData.expiry_date > Date.now() ? tokenData.expiry_date : Date.now() + 300_000,
+    });
     return accessToken;
   }
 
   const refreshed = await refreshGoogleAccessToken(tokenData);
   writeSystemTokenData(refreshed.tokenData);
+  accessTokenCache.set(cacheKey, {
+    token: refreshed.accessToken,
+    expiresAt: refreshed.tokenData.expiry_date || Date.now() + 3_300_000,
+  });
   return refreshed.accessToken;
 }
 
@@ -414,41 +457,132 @@ export async function listDriveVideos(
   return { files, nextPageToken: finalNextPageToken };
 }
 
+export function getCachedVideoPath(fileId: string): string | null {
+  const localPath = path.join(CACHE_DIR, `${fileId}.mp4`);
+  if (fs.existsSync(/*turbopackIgnore: true*/ localPath)) {
+    const stat = fs.statSync(/*turbopackIgnore: true*/ localPath);
+    if (stat.size > 1000) {
+      return localPath;
+    }
+  }
+  return null;
+}
+
 /**
- * Ensure video file is downloaded and cached locally on server disk
+ * Ensure video file is downloaded and cached locally on server disk (single-flight per fileId)
  */
 export async function ensureCachedVideo(
   fileId: string,
   projectId?: string
 ): Promise<{ localPath: string; isNewDownload: boolean }> {
-  fs.mkdirSync(CACHE_DIR, { recursive: true });
-  const localPath = path.join(CACHE_DIR, `${fileId}.mp4`);
-
-  if (fs.existsSync(localPath)) {
-    const stat = fs.statSync(localPath);
-    if (stat.size > 1000) {
-      return { localPath, isNewDownload: false };
-    }
+  const readyPath = getCachedVideoPath(fileId);
+  if (readyPath) {
+    return { localPath: readyPath, isNewDownload: false };
   }
 
-  const accessToken = await getValidAccessToken(projectId);
-  const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+  const existingJob = inFlightVideoDownloads.get(fileId);
+  if (existingJob) {
+    return existingJob;
+  }
 
-  const res = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+  const downloadPromise = (async () => {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    const localPath = path.join(CACHE_DIR, `${fileId}.mp4`);
+
+    const recheck = getCachedVideoPath(fileId);
+    if (recheck) {
+      return { localPath: recheck, isNewDownload: false };
+    }
+
+    let accessToken = await getValidAccessToken(projectId);
+    const downloadUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
+
+    let res = await fetch(downloadUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.status === 401) {
+      await res.body?.cancel().catch(() => {});
+      invalidateDriveTokenCache(projectId);
+      accessToken = await getValidAccessToken(projectId);
+      res = await fetch(downloadUrl, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+    }
+
+    if (!res.ok || !res.body) {
+      throw new Error(`Drive videosu indirilemedi (${res.status}): ${await res.text()}`);
+    }
+
+    const tempPath = `${localPath}.${process.pid}.${crypto.randomUUID()}.downloading`;
+    const fileStream = fs.createWriteStream(tempPath);
+    try {
+      // @ts-expect-error Node.js Readable from Web stream
+      await pipeline(Readable.fromWeb(res.body), fileStream);
+      fs.renameSync(tempPath, localPath);
+      return { localPath, isNewDownload: true };
+    } catch (err) {
+      try {
+        if (fs.existsSync(/*turbopackIgnore: true*/ tempPath)) {
+          fs.rmSync(tempPath, { force: true });
+        }
+      } catch {}
+      throw err;
+    }
+  })().finally(() => {
+    inFlightVideoDownloads.delete(fileId);
   });
 
-  if (!res.ok || !res.body) {
-    throw new Error(`Drive videosu indirilemedi (${res.status}): ${await res.text()}`);
+  inFlightVideoDownloads.set(fileId, downloadPromise);
+  return downloadPromise;
+}
+
+export function triggerBackgroundVideoCache(
+  fileId: string,
+  projectId?: string,
+  onCached?: (localPath: string) => void
+): void {
+  const ready = getCachedVideoPath(fileId);
+  if (ready) {
+    onCached?.(ready);
+    return;
+  }
+  void ensureCachedVideo(fileId, projectId)
+    .then((res) => {
+      onCached?.(res.localPath);
+    })
+    .catch(() => {});
+}
+
+export async function proxyDriveVideoRange(options: {
+  fileId: string;
+  projectId?: string;
+  rangeHeader?: string | null;
+  signal?: AbortSignal;
+}): Promise<Response> {
+  const downloadUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(options.fileId)}?alt=media`;
+  const buildHeaders = (token: string): Record<string, string> => {
+    const h: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (options.rangeHeader) h.Range = options.rangeHeader;
+    return h;
+  };
+
+  let accessToken = await getValidAccessToken(options.projectId);
+  let res = await fetch(downloadUrl, {
+    headers: buildHeaders(accessToken),
+    signal: options.signal,
+    cache: "no-store",
+  });
+
+  if (res.status === 401) {
+    await res.body?.cancel().catch(() => {});
+    invalidateDriveTokenCache(options.projectId);
+    accessToken = await getValidAccessToken(options.projectId);
+    res = await fetch(downloadUrl, {
+      headers: buildHeaders(accessToken),
+      signal: options.signal,
+      cache: "no-store",
+    });
   }
 
-  const tempPath = `${localPath}.downloading`;
-  const fileStream = fs.createWriteStream(tempPath);
-  const webStream = res.body;
-
-  // @ts-expect-error Node.js Readable from Web stream
-  await pipeline(Readable.fromWeb(webStream), fileStream);
-  fs.renameSync(tempPath, localPath);
-
-  return { localPath, isNewDownload: true };
+  return res;
 }

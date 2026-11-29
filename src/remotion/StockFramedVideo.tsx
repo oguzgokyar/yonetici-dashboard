@@ -26,6 +26,7 @@ export type StockFramedSubtitlePreviewProps = {
 
 export type StockFramedVideoProps = {
   videoSrc?: string;
+  posterSrc?: string;
   sourceDurationSeconds?: number;
   outroDurationSeconds?: number;
   minMainDurationSeconds?: number;
@@ -84,6 +85,7 @@ export const defaultStockFramedProps: StockFramedVideoProps = {
 
 export function StockFramedVideo({
   videoSrc,
+  posterSrc,
   sourceDurationSeconds,
   outroDurationSeconds,
   minMainDurationSeconds,
@@ -234,11 +236,15 @@ export function StockFramedVideo({
         <AbsoluteFill style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
           {frameStyle === "none" && videoSrc && (
             <AbsoluteFill style={{ width: "100%", height: "100%", overflow: "hidden" }}>
+              {posterSrc && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              )}
               <Video
                 src={videoSrc}
                 startFrom={startFromFrames}
                 volume={originalVolume}
-                style={fgVideoStyle}
+                style={{ ...fgVideoStyle, position: "relative", zIndex: 1 }}
               />
             </AbsoluteFill>
           )}
@@ -255,12 +261,16 @@ export function StockFramedVideo({
                 position: "relative",
               }}
             >
+              {posterSrc && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              )}
               {videoSrc && (
                 <Video
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={fgVideoStyle}
+                  style={{ ...fgVideoStyle, position: "relative", zIndex: 1 }}
                 />
               )}
             </div>
@@ -278,12 +288,16 @@ export function StockFramedVideo({
                 position: "relative",
               }}
             >
+              {posterSrc && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              )}
               {videoSrc && (
                 <Video
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={fgVideoStyle}
+                  style={{ ...fgVideoStyle, position: "relative", zIndex: 1 }}
                 />
               )}
             </div>
@@ -301,12 +315,16 @@ export function StockFramedVideo({
                 position: "relative",
               }}
             >
+              {posterSrc && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              )}
               {videoSrc && (
                 <Video
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={fgVideoStyle}
+                  style={{ ...fgVideoStyle, position: "relative", zIndex: 1 }}
                 />
               )}
             </div>
@@ -324,12 +342,16 @@ export function StockFramedVideo({
                 position: "relative",
               }}
             >
+              {posterSrc && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              )}
               {videoSrc && (
                 <Video
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={fgVideoStyle}
+                  style={{ ...fgVideoStyle, position: "relative", zIndex: 1 }}
                 />
               )}
             </div>
