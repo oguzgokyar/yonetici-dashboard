@@ -59,6 +59,16 @@ export async function POST(
     subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
     socialCaption?: string;
     socialHashtags?: string[];
+    autoAiScript?: boolean;
+    autoHookHeadline?: boolean;
+    autoSocialCaption?: boolean;
+    includeBrandCta?: boolean;
+    aiToneStyle?: Parameters<typeof renderFramedStockVideo>[0]["aiToneStyle"];
+    engagementGoal?: Parameters<typeof renderFramedStockVideo>[0]["engagementGoal"];
+    hookFormula?: Parameters<typeof renderFramedStockVideo>[0]["hookFormula"];
+    commentTriggerEnabled?: boolean;
+    useVisionAnalysis?: boolean;
+    aiTopicHint?: string;
   } | null;
 
   if (!body?.stockVideoId) {
@@ -163,6 +173,16 @@ export async function POST(
     subtitleConfig: body.subtitleConfig,
     socialCaption: body.socialCaption,
     socialHashtags: body.socialHashtags,
+    autoAiScript: body.autoAiScript,
+    autoHookHeadline: body.autoHookHeadline,
+    autoSocialCaption: body.autoSocialCaption,
+    includeBrandCta: body.includeBrandCta,
+    aiToneStyle: body.aiToneStyle,
+    engagementGoal: body.engagementGoal,
+    hookFormula: body.hookFormula,
+    commentTriggerEnabled: body.commentTriggerEnabled,
+    useVisionAnalysis: body.useVisionAnalysis,
+    aiTopicHint: body.aiTopicHint,
   };
 
   // Pre-insert queued job so the Production Queue drawer immediately picks it up

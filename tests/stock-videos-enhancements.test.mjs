@@ -63,7 +63,7 @@ test('Firma Ayarlarını Sabitle persists every customizer template setting with
     'ttsVoice', 'ttsSpeed', 'ttsEmotion', 'voiceVolume', 'voiceDelaySeconds', 'autoDucking', 'voiceDurationPolicy',
     'captionStyle', 'captionColor', 'captionPosition', 'captionFontSize', 'captionWordsPerLine', 'captionUppercase',
     'autoHookHeadline', 'autoSocialCaption', 'includeBrandCta', 'aiToneStyle', 'useVisionAnalysis',
-    'engagementGoal', 'hookFormula', 'commentTriggerEnabled', 'patternInterruptZoom',
+    'engagementGoal', 'hookFormula', 'commentTriggerEnabled', 'patternInterruptZoom', 'autoAiScript',
   ];
 
   const saveFnMatch = ui.match(/async function handleSaveSettings\(\)[\s\S]*?setSavingSettings\(false\);/);
@@ -75,4 +75,35 @@ test('Firma Ayarlarını Sabitle persists every customizer template setting with
   assert.ok(ui.includes('typeof s.brandNameText === "string"'), 'empty brandNameText must hydrate cleanly');
   assert.ok(ui.includes('typeof s.selectedOverlayId === "string"'), 'empty selectedOverlayId must hydrate cleanly');
   assert.ok(ui.includes('typeof s.selectedOutroId === "string"'), 'empty selectedOutroId must hydrate cleanly');
+});
+
+test('stock studio supports autoAiScript on render, places voiceover accordion first, and cleans auto headlines on video switch', () => {
+  const ui = readFileSync(new URL('../src/features/stock/stock-videos-studio.tsx', import.meta.url), 'utf8');
+  const renderMatch = ui.match(/async function handleRender\(\)[\s\S]*?setRendering\(false\);/);
+  assert.ok(renderMatch, 'handleRender must exist');
+  for (const field of [
+    'autoAiScript',
+    'autoHookHeadline',
+    'autoSocialCaption',
+    'includeBrandCta',
+    'aiToneStyle',
+    'engagementGoal',
+    'hookFormula',
+    'commentTriggerEnabled',
+    'useVisionAnalysis',
+    'aiTopicHint',
+  ]) {
+    assert.ok(renderMatch[0].includes(field), `handleRender must forward ${field}`);
+  }
+  assert.ok(ui.includes('isAutoFilledHeadlineRef'), 'must track auto-filled headline vs manual headline');
+  const voiceIdx = ui.indexOf('id="voiceover"');
+  const frameIdx = ui.indexOf('id="frame"');
+  assert.ok(voiceIdx !== -1 && frameIdx !== -1 && voiceIdx < frameIdx, 'voiceover accordion must appear before frame accordion');
+});
+
+test('video preview stage includes one-click AI Önizle button with busy and ready indicators', () => {
+  const ui = readFileSync(new URL('../src/features/stock/stock-videos-studio.tsx', import.meta.url), 'utf8');
+  assert.ok(ui.includes('handleAiPreview'), 'must define handleAiPreview handler');
+  assert.ok(ui.includes('aiPreviewPhase'), 'must track aiPreviewPhase state');
+  assert.ok(ui.includes('AI Önizle'), 'must render AI Önizle button in preview section');
 });

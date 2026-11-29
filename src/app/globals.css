@@ -235,8 +235,19 @@ button { cursor:pointer; }
 
 .customizer-body{display:flex;flex-direction:column;gap:16px}
 .remotion-stage-wrap{position:relative;background:#0d0e16;border-radius:16px;padding:12px;overflow:hidden;display:flex;flex-direction:column;align-items:center}
-.remotion-player-box{width:min(240px,100%);aspect-ratio:9/16;border-radius:12px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,0.5)}
+.remotion-player-box{position:relative;width:min(240px,100%);aspect-ratio:9/16;border-radius:12px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,0.5)}
+.remotion-ai-busy-overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;background:rgba(13,14,22,0.78);backdrop-filter:blur(4px);color:#fff;font-size:11px;font-weight:700;line-height:1.4}
+.remotion-ai-busy-overlay small{font-size:10px;font-weight:500;color:#cbd5e1}
 .remotion-meta-bar{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:10px;padding:0 6px;font-size:10px;color:#85879a}
+.remotion-preview-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
+.remotion-ai-preview-btn{height:32px;font-size:11px;padding:0 12px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.remotion-ai-status-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.2}
+.remotion-ai-status-badge.busy{background:rgba(109,93,252,0.22);color:#c4b5fd;border:1px solid rgba(139,92,246,0.38)}
+.remotion-ai-status-badge.ready{background:rgba(34,197,94,0.18);color:#86efac;border:1px solid rgba(34,197,94,0.35)}
+.remotion-ai-status-badge.error{background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.35)}
+.stock-auto-ai-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid #e3e4ee;background:#fafafe;font-size:11px;margin-bottom:6px;flex-wrap:wrap}
+.stock-auto-ai-banner.active{border-color:#cfc7ff;background:#f5f3ff}
+.stock-auto-ai-banner small{display:block;font-size:10px;color:var(--muted);margin-top:2px}
 
 .customizer-controls{display:flex;flex-direction:column;gap:14px}
 .editor-group{display:flex;flex-direction:column;gap:7px}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Player } from "@remotion/player";
+import { Player, type PlayerRef } from "@remotion/player";
 import {
   BookmarkCheck,
   Check,
@@ -242,6 +242,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const [captionUppercase, setCaptionUppercase] = useState<boolean>(true);
   const [customSubtitleText, setCustomSubtitleText] = useState<string>("");
 
+  const [autoAiScript, setAutoAiScript] = useState<boolean>(true);
   const [autoHookHeadline, setAutoHookHeadline] = useState<boolean>(true);
   const [autoSocialCaption, setAutoSocialCaption] = useState<boolean>(true);
   const [includeBrandCta, setIncludeBrandCta] = useState<boolean>(false);
@@ -252,6 +253,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const [aiToneStyle, setAiToneStyle] = useState<StockScriptToneStyle>("hook_info");
   const [useVisionAnalysis, setUseVisionAnalysis] = useState<boolean>(false);
   const [generatingScript, setGeneratingScript] = useState<boolean>(false);
+  const [aiPreviewPhase, setAiPreviewPhase] = useState<"idle" | "scripting" | "voicing" | "ready" | "error">("idle");
+  const [aiPreviewDetail, setAiPreviewDetail] = useState<string>("");
   const [socialCaption, setSocialCaption] = useState<string>("");
   const [socialHashtagsText, setSocialHashtagsText] = useState<string>("");
 
@@ -294,6 +297,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const loadRequestRef = useRef(0);
   const hydratedProjectRef = useRef<string | null>(null);
   const selectedVideoRef = useRef("");
+  const playerRef = useRef<PlayerRef | null>(null);
+  const isAutoFilledHeadlineRef = useRef<boolean>(false);
   const selectVideo = useCallback((id: string) => {
     if (selectedVideoRef.current === id) return;
     selectedVideoRef.current = id;
@@ -306,6 +311,13 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     setCustomSubtitleText("");
     setSocialCaption("");
     setSocialHashtagsText("");
+    setAiPreviewPhase("idle");
+    setAiPreviewDetail("");
+    if (isAutoFilledHeadlineRef.current) {
+      setHeadline("");
+      setSubtitle("");
+      isAutoFilledHeadlineRef.current = false;
+    }
     setOpenCustomizerSection("");
   }, []);
   const [failedThumbnails, setFailedThumbnails] = useState<Record<string, string>>({});
@@ -412,6 +424,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           if (s.hookFormula) setHookFormula(s.hookFormula);
           if (typeof s.commentTriggerEnabled === "boolean") setCommentTriggerEnabled(s.commentTriggerEnabled);
           if (typeof s.patternInterruptZoom === "boolean") setPatternInterruptZoom(s.patternInterruptZoom);
+          if (typeof s.autoAiScript === "boolean") setAutoAiScript(s.autoAiScript);
         }
       }
 
@@ -477,6 +490,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           hookFormula,
           commentTriggerEnabled,
           patternInterruptZoom,
+          autoAiScript,
         }),
       });
       if (res.ok) {
@@ -754,8 +768,14 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       setVoiceoverText(data.voiceoverText || "");
       setGeneratedVoiceover(null);
       if (autoHookHeadline) {
-        if (data.hookHeadline) setHeadline(data.hookHeadline);
-        if (data.hookSubtitle) setSubtitle(data.hookSubtitle);
+        if (data.hookHeadline) {
+          setHeadline(data.hookHeadline);
+          isAutoFilledHeadlineRef.current = true;
+        }
+        if (data.hookSubtitle) {
+          setSubtitle(data.hookSubtitle);
+          isAutoFilledHeadlineRef.current = true;
+        }
       }
       if (autoSocialCaption) {
         if (data.socialDescription !== undefined) setSocialCaption(data.socialDescription || "");
@@ -808,6 +828,109 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
       setFeedback(err instanceof Error ? err.message : String(err));
     } finally {
       setGeneratingVoiceover(false);
+    }
+  }
+
+  async function handleAiPreview() {
+    if (!selectedVideo || !timeline) return;
+    setFeedback(null);
+    setAiPreviewPhase("scripting");
+    setAiPreviewDetail("1/2 · AI metin, kanca ve açıklama hazırlanıyor...");
+    try {
+      const scriptRes = await fetch(`/api/projects/${projectId}/stock-videos/script`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stockVideoId: selectedVideo.id,
+          durationSeconds: mainTimeline?.mainDurationSeconds || effectiveSourceDuration,
+          trimStartSeconds: mainTimeline?.trimStartSeconds || 0,
+          trimEndSeconds: mainTimeline?.trimEndSeconds || 0,
+          voiceSpeed: ttsSpeed,
+          toneStyle: aiToneStyle,
+          userHint: aiTopicHint.trim() || undefined,
+          existingHeadline: headline.trim() || undefined,
+          existingSubtitle: subtitle.trim() || undefined,
+          autoHookHeadline,
+          autoSocialCaption,
+          includeBrandCta,
+          engagementGoal,
+          hookFormula,
+          commentTriggerEnabled,
+          useVisionAnalysis,
+        }),
+      });
+      const scriptData = await scriptRes.json();
+      if (!scriptRes.ok || !scriptData.ok || !scriptData.voiceoverText) {
+        throw new Error(scriptData.message || "AI seslendirme metni üretilemedi.");
+      }
+
+      const producedText = String(scriptData.voiceoverText).trim();
+      setVoiceoverText(producedText);
+      setCustomSubtitleText("");
+      setGeneratedVoiceover(null);
+      if (autoHookHeadline) {
+        if (scriptData.hookHeadline) {
+          setHeadline(scriptData.hookHeadline);
+          isAutoFilledHeadlineRef.current = true;
+        }
+        if (scriptData.hookSubtitle) {
+          setSubtitle(scriptData.hookSubtitle);
+          isAutoFilledHeadlineRef.current = true;
+        }
+      }
+      if (autoSocialCaption) {
+        if (scriptData.socialDescription !== undefined) setSocialCaption(scriptData.socialDescription || "");
+        if (Array.isArray(scriptData.hashtags)) setSocialHashtagsText(scriptData.hashtags.join(" "));
+      }
+
+      setAiPreviewPhase("voicing");
+      setAiPreviewDetail("2/2 · Gemini TTS seslendirme üretiliyor...");
+
+      const voRes = await fetch(`/api/projects/${projectId}/stock-videos/voiceover`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: producedText,
+          voice: ttsVoice,
+          excludeVoice: ttsVoice === "random" ? generatedVoiceover?.voiceUsed : undefined,
+          emotion: ttsEmotion,
+          speed: ttsSpeed,
+        }),
+      });
+      const voData = await voRes.json();
+      if (!voRes.ok || !voData.ok) {
+        throw new Error(voData.message || "Gemini TTS sesi üretilemedi.");
+      }
+
+      setGeneratedVoiceover({
+        id: voData.voiceoverId,
+        url: voData.audioUrl,
+        durationSeconds: voData.durationSeconds,
+        sourceText: producedText,
+        voice: ttsVoice,
+        voiceUsed: voData.voiceUsed,
+        emotion: ttsEmotion,
+        speed: ttsSpeed,
+      });
+
+      const voiceLabel = ttsVoice === "random" && voData.voiceUsed ? `Rastgele → ${voData.voiceUsed}` : (voData.voiceUsed || ttsVoice);
+      setAiPreviewPhase("ready");
+      setAiPreviewDetail(`✓ Hazır · ${Number(voData.durationSeconds).toFixed(1)}s (${voiceLabel})`);
+      setFeedback(`✓ AI Önizleme tamamlandı (${Number(voData.durationSeconds).toFixed(1)} sn · ${voiceLabel}). Videoyu oynatıp kontrol edebilirsiniz.`);
+
+      if (typeof window !== "undefined") {
+        window.setTimeout(() => {
+          try {
+            playerRef.current?.seekTo(0);
+            playerRef.current?.play();
+          } catch {}
+        }, 120);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAiPreviewPhase("error");
+      setAiPreviewDetail(msg);
+      setFeedback(msg);
     }
   }
 
@@ -871,6 +994,16 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           },
           socialCaption: autoSocialCaption ? (socialCaption.trim() || undefined) : undefined,
           socialHashtags: autoSocialCaption && parsedSocialHashtags.length ? parsedSocialHashtags : undefined,
+          autoAiScript,
+          autoHookHeadline,
+          autoSocialCaption,
+          includeBrandCta,
+          aiToneStyle,
+          engagementGoal,
+          hookFormula,
+          commentTriggerEnabled,
+          useVisionAnalysis,
+          aiTopicHint: aiTopicHint.trim() || undefined,
         }),
       });
 
@@ -1382,8 +1515,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
             <div className="customizer-body">
               {/* Live Remotion Preview */}
               <div className="remotion-stage-wrap">
-                <div className="remotion-player-box">
+                <div className="remotion-player-box" aria-busy={aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing"}>
                   {timeline ? <Player
+                    ref={playerRef}
                     key={`${projectId}:${selectedVideo.id}:${selectedVideo.streamUrl}:${selectedOutroId}:${timeline.trimStartFrames}:${timeline.trimEndFrames}:${timeline.mainDurationInFrames}:${activeVoiceover?.id || "novo"}`}
                     component={StockFramedVideo}
                     inputProps={{
@@ -1443,292 +1577,64 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                   /> : <div role="status" className="history-empty">
                     {sourceMetadata.failed || outroMetadata.failed ? "Video süresi okunamadı. Kaynağı kontrol edin veya yeniden seçin." : "Video süresi ölçülüyor… Önizleme ve render süre doğrulandığında açılacak."}
                   </div>}
+                  {(aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing") && (
+                    <div className="remotion-ai-busy-overlay" role="status" aria-live="polite">
+                      <LoaderCircle className="spin" size={28} />
+                      <span>{aiPreviewPhase === "scripting" ? "1/2 · Metin & Başlık Üretiliyor" : "2/2 · Ses & Altyazı Hazırlanıyor"}</span>
+                      <small>{aiPreviewDetail}</small>
+                    </div>
+                  )}
                 </div>
                 <div className="remotion-meta-bar">
                   <span>9:16 Dikey Format</span>
                   <span>1080 × 1920</span>
                   <span>{selectedOutroId ? "Outro Ekli" : "Tek Sahne"}</span>
                 </div>
+                <div className="remotion-preview-actions">
+                  <button
+                    type="button"
+                    className="button primary remotion-ai-preview-btn"
+                    onClick={() => void handleAiPreview()}
+                    disabled={!timeline || aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing" || rendering}
+                    title="AI metin, Gemini TTS seslendirme, altyazı ve kanca başlığı tek tıkla üretip bu önizlemede oynatır"
+                  >
+                    {aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing" ? (
+                      <LoaderCircle className="spin" size={14} />
+                    ) : (
+                      <Wand2 size={14} />
+                    )}
+                    <span>
+                      {aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing"
+                        ? "İşlemde..."
+                        : aiPreviewPhase === "ready" || activeVoiceover
+                          ? "Yeniden AI Önizle"
+                          : "AI Önizle"}
+                    </span>
+                  </button>
+                  {aiPreviewPhase === "scripting" || aiPreviewPhase === "voicing" ? (
+                    <span className="remotion-ai-status-badge busy">
+                      <LoaderCircle className="spin" size={11} />
+                      <span>{aiPreviewPhase === "scripting" ? "Metin üretiliyor" : "Ses üretiliyor"}</span>
+                    </span>
+                  ) : aiPreviewPhase === "ready" ? (
+                    <span className="remotion-ai-status-badge ready">
+                      <Check size={11} />
+                      <span>{aiPreviewDetail || "Önizleme hazır — İzlenebilir"}</span>
+                    </span>
+                  ) : aiPreviewPhase === "error" ? (
+                    <span className="remotion-ai-status-badge error" title={aiPreviewDetail}>
+                      <span>Hata: Tekrar deneyin</span>
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: "10px", color: "#9fa2b4" }}>
+                      Metin + Ses + Altyazı önizleme
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Editor Controls */}
               <div className="customizer-controls">
-                <StockAccordionSection
-                  id="frame"
-                  title="Çerçeve"
-                  summary={overlays.find((o) => o.id === selectedOverlayId)?.title || frameStyles.find((style) => style.id === frameStyle)?.name || "Düzen seçin"}
-                  icon={<Layers size={15} />}
-                  openSection={openCustomizerSection}
-                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
-                >
-                  <div className="frame-style-grid-2x2">
-                    {frameStyles.map((style) => (
-                      <button type="button" key={style.id} className={`frame-style-btn-compact ${frameStyle === style.id ? "selected" : ""}`} onClick={() => setFrameStyle(style.id)}>
-                        <span className="frame-style-btn-text"><strong>{style.name}</strong><small>{style.desc}</small></span>
-                        {frameStyle === style.id && <Check size={13} />}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="selected-outro-summary" style={{ marginTop: "10px" }}>
-                    <span>
-                      <strong>{overlays.find((o) => o.id === selectedOverlayId)?.title || "Özel Çerçeve Yok"}</strong>
-                      <small>{selectedOverlayId ? "1080×1920 Şeffaf PNG katmanı aktif" : "Harici PNG çerçeve giydirilmedi"}</small>
-                    </span>
-                    <button type="button" className="button secondary" onClick={() => setOverlayModalOpen(true)}>
-                      Özel Çerçeve Seç / Yönet
-                    </button>
-                  </div>
-
-                  <div className="stock-ai-toggle-bar" style={{ marginTop: "8px" }}>
-                    <label className={`stock-toggle-chip ${patternInterruptZoom ? "active" : ""}`} title="Hareketsiz stok kliplerde izleyici tutundurmasını artırmak için %7 akıcı yakınlaşma uygular">
-                      <input
-                        type="checkbox"
-                        checked={patternInterruptZoom}
-                        onChange={(e) => setPatternInterruptZoom(e.target.checked)}
-                      />
-                      <span>Dinamik Retention Yakınlaştırması (%7 Zoom)</span>
-                    </label>
-                  </div>
-                </StockAccordionSection>
-
-                <StockAccordionSection
-                  id="trim"
-                  title="Videoyu Kes"
-                  summary={
-                    trimStartSeconds > 0 || trimEndSeconds > 0
-                      ? `Baş: ${trimStartSeconds}s · Son: ${trimEndSeconds}s (Net: ${durationLabel(mainTimeline?.mainDurationSeconds)})`
-                      : "Kesme uygulanmadı (Orijinal)"
-                  }
-                  icon={<Scissors size={15} />}
-                  openSection={openCustomizerSection}
-                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
-                >
-                  <div className="stock-trim-grid">
-                    <div className="stock-trim-item">
-                      <div className="stock-trim-header">
-                        <label className="input-label" style={{ fontSize: "11px", fontWeight: 700, margin: 0 }}>
-                          Baştan Kes
-                        </label>
-                        <small style={{ color: "var(--muted)", fontSize: "10px" }}>
-                          Giriş kısmını at
-                        </small>
-                      </div>
-                      <div className="stock-trim-input-row">
-                        <input
-                          type="number"
-                          min="0"
-                          disabled={!mainTimeline}
-                          max={mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimEndFrames - 1) / 30 : 0}
-                          step={1 / 30}
-                          value={trimStartSeconds || ""}
-                          placeholder="0"
-                          onChange={(e) => {
-                            const val = Math.min(Math.max(0, parseFloat(e.target.value) || 0), mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimEndFrames - 1) / 30 : 0);
-                            const next = getStockTimeline({ sourceDurationSeconds: sourceMetadata.duration, trimStartSeconds: val, trimEndSeconds });
-                            if (next) setTrimStartSeconds(next.trimStartSeconds);
-                          }}
-                          className="custom-input stock-trim-input"
-                        />
-                        <span className="stock-trim-unit">saniye</span>
-                      </div>
-                    </div>
-
-                    <div className="stock-trim-item">
-                      <div className="stock-trim-header">
-                        <label className="input-label" style={{ fontSize: "11px", fontWeight: 700, margin: 0 }}>
-                          Sondan Kes
-                        </label>
-                        <small style={{ color: "var(--muted)", fontSize: "10px" }}>
-                          Marka/logo sahnesini sil
-                        </small>
-                      </div>
-                      <div className="stock-trim-input-row">
-                        <input
-                          type="number"
-                          min="0"
-                          disabled={!mainTimeline}
-                          max={mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimStartFrames - 1) / 30 : 0}
-                          step={1 / 30}
-                          value={trimEndSeconds || ""}
-                          placeholder="0"
-                          onChange={(e) => {
-                            const val = Math.max(0, parseFloat(e.target.value) || 0);
-                            const next = getStockTimeline({ sourceDurationSeconds: sourceMetadata.duration, trimStartSeconds, trimEndSeconds: val });
-                            if (next) setTrimEndSeconds(next.trimEndSeconds);
-                          }}
-                          className="custom-input stock-trim-input"
-                        />
-                        <span className="stock-trim-unit">saniye</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="stock-trim-info-bar">
-                    <span>
-                      Orijinal: <strong>{durationLabel(sourceMetadata.duration)}</strong>
-                    </span>
-                    <span>→</span>
-                    <span>
-                      Kalan Süre: <strong>{durationLabel(mainTimeline?.mainDurationSeconds)}</strong>
-                    </span>
-                    {selectedOutroId && (
-                      <span className="stock-trim-outro-note">
-                        (+ Outro hemen ardına eklenecek)
-                      </span>
-                    )}
-                  </div>
-                </StockAccordionSection>
-
-                <StockAccordionSection
-                  id="text"
-                  title="Metin ve renkler"
-                  summary={headline.trim() || "Başlık eklenmedi"}
-                  icon={<Type size={15} />}
-                  openSection={openCustomizerSection}
-                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
-                >
-                  <input type="text" className="custom-input" placeholder="Kanca başlık" value={headline} onChange={(event) => setHeadline(event.target.value)} />
-                  <input type="text" className="custom-input" placeholder="Alt başlık" value={subtitle} onChange={(event) => setSubtitle(event.target.value)} />
-                  <div className="stock-color-grid">
-                    <div className="stock-color-item">
-                      <small>Başlık Rengi &amp; Boyutu</small>
-                      <div className="stock-color-picker-row">
-                        <input
-                          type="color"
-                          value={headlineColor.startsWith("#") ? headlineColor : "#ffffff"}
-                          onChange={(event) => setHeadlineColor(event.target.value)}
-                          title="Başlık Rengi"
-                        />
-                        <div className="stock-font-size-control" title="Başlık Font Boyutu (px)">
-                          <input
-                            type="number"
-                            min="18"
-                            max="64"
-                            step="1"
-                            value={headlineFontSize}
-                            onChange={(event) => setHeadlineFontSize(Math.max(18, Math.min(64, Number(event.target.value) || 34)))}
-                            className="stock-font-size-input"
-                          />
-                          <span className="stock-font-size-unit">px</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="stock-color-item">
-                      <small>Alt Metin Rengi &amp; Boyutu</small>
-                      <div className="stock-color-picker-row">
-                        <input
-                          type="color"
-                          value={subtitleColor.startsWith("#") ? subtitleColor : "#cbd5e1"}
-                          onChange={(event) => setSubtitleColor(event.target.value)}
-                          title="Alt Metin Rengi"
-                        />
-                        <div className="stock-font-size-control" title="Alt Başlık Font Boyutu (px)">
-                          <input
-                            type="number"
-                            min="12"
-                            max="40"
-                            step="1"
-                            value={subtitleFontSize}
-                            onChange={(event) => setSubtitleFontSize(Math.max(12, Math.min(40, Number(event.target.value) || 20)))}
-                            className="stock-font-size-input"
-                          />
-                          <span className="stock-font-size-unit">px</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="stock-color-presets wide">
-                    {[
-                      { label: "Koyu cam", value: "rgba(10, 12, 20, 0.82)" },
-                      { label: "Siyah", value: "#000000" },
-                      { label: "Marka", value: brandColor },
-                      { label: "Şeffaf", value: "transparent" },
-                    ].map((item) => <button type="button" key={item.label} className={`stock-bg-chip ${headlineBgColor === item.value ? "active" : ""}`} onClick={() => setHeadlineBgColor(item.value)}>{item.label}</button>)}
-                  </div>
-                </StockAccordionSection>
-
-                <StockAccordionSection
-                  id="logo"
-                  title="Logo & Marka Adı"
-                  summary={logoPosition === "none" ? "Gizli" : `${logoPosition === "top_right" ? "Sağ üst" : logoPosition === "top_left" ? "Sol üst" : "Alt merkez"} · ${logoSize}px${showBrandName ? " · Marka Metni" : ""}`}
-                  icon={<Sparkles size={15} />}
-                  openSection={openCustomizerSection}
-                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
-                >
-                  <div className="segmented-grid">
-                    {[{ id: "top_right", label: "Sağ Üst" }, { id: "top_left", label: "Sol Üst" }, { id: "bottom_center", label: "Alt Merkez" }, { id: "none", label: "Gizle" }].map((position) => (
-                      <button type="button" key={position.id} className={logoPosition === position.id ? "active" : ""} onClick={() => setLogoPosition(position.id as typeof logoPosition)}>{position.label}</button>
-                    ))}
-                  </div>
-                  {logoPosition !== "none" && (
-                    <>
-                      <div className="slider-item">
-                        <small>Logo boyutu: {logoSize}px</small>
-                        <input type="range" min="60" max="240" step="5" value={logoSize} onChange={(event) => setLogoSize(Number(event.target.value))} />
-                      </div>
-
-                      <div style={{ marginTop: "10px", padding: "10px", background: "rgba(255,255,255,0.03)", borderRadius: "8px", border: "1px solid var(--border)" }}>
-                        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontWeight: 600, fontSize: "12px", marginBottom: "8px" }}>
-                          <input
-                            type="checkbox"
-                            checked={showBrandName}
-                            onChange={(e) => setShowBrandName(e.target.checked)}
-                          />
-                          <span>Logonun Yanında Marka Adını Göster</span>
-                        </label>
-
-                        {showBrandName && (
-                          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
-                            <div>
-                              <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Marka Adı Metni:</small>
-                              <input
-                                type="text"
-                                className="custom-input"
-                                value={brandNameText}
-                                placeholder={project?.brand.brandName || project?.name || "Marka Adı"}
-                                onChange={(e) => setBrandNameText(e.target.value)}
-                              />
-                            </div>
-
-                            <div style={{ display: "flex", gap: "10px", alignItems: "center", justifyContent: "space-between" }}>
-                              <div>
-                                <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Yerleşim:</small>
-                                <div className="segmented-grid" style={{ minWidth: "160px" }}>
-                                  <button
-                                    type="button"
-                                    className={brandNameLayout === "row" ? "active" : ""}
-                                    onClick={() => setBrandNameLayout("row")}
-                                  >
-                                    Yan Yana
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={brandNameLayout === "stack" ? "active" : ""}
-                                    onClick={() => setBrandNameLayout("stack")}
-                                  >
-                                    Alt Alta
-                                  </button>
-                                </div>
-                              </div>
-
-                              <div>
-                                <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Metin Rengi:</small>
-                                <input
-                                  type="color"
-                                  value={brandNameColor}
-                                  onChange={(e) => setBrandNameColor(e.target.value)}
-                                  style={{ height: "30px", width: "42px", padding: 0, border: "none", borderRadius: "4px", cursor: "pointer" }}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </StockAccordionSection>
-
                 <StockAccordionSection
                   id="voiceover"
                   title="Seslendirme & AI Metin"
@@ -1737,14 +1643,33 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       ? `Hazır (${activeVoiceover.durationSeconds.toFixed(1)}s · ${ttsVoice === "random" && activeVoiceover.voiceUsed ? `Rastgele→${activeVoiceover.voiceUsed}` : ttsVoice})`
                       : voiceoverText.trim()
                         ? `${currentVoiceWordCount} kelime (~${estimatedVoiceSeconds.toFixed(1)}s) · ${ttsVoice === "random" ? "Rastgele Ses" : ttsVoice}`
-                        : ttsVoice === "random"
-                          ? "Dış ses yok · Rastgele TTS seçili"
+                        : autoAiScript
+                          ? `Oto AI Aktif · ${ttsVoice === "random" ? "Rastgele Ses" : ttsVoice}`
                           : "Dış ses eklenmedi"
                   }
                   icon={<Mic size={15} />}
                   openSection={openCustomizerSection}
                   onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
                 >
+                  <div className={`stock-auto-ai-banner ${autoAiScript ? "active" : ""}`}>
+                    <div>
+                      <strong>Otomatik AI Metin (Video Üretiminde)</strong>
+                      <small>
+                        {autoAiScript
+                          ? "Video üret butonuna basıldığında boş olan seslendirme, kanca başlık ve açıklama otomatik üretilip videoya işlenir."
+                          : "Otomatik AI metin üretimi kapalı; üretimde yalnızca sizin yazdığınız metin ve başlık kullanılır."}
+                      </small>
+                    </div>
+                    <label className={`stock-toggle-chip ${autoAiScript ? "active" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={autoAiScript}
+                        onChange={(e) => setAutoAiScript(e.target.checked)}
+                      />
+                      <span>{autoAiScript ? "Etkin" : "Pasif"}</span>
+                    </label>
+                  </div>
+
                   <div className="stock-ai-toggle-bar">
                     <label className={`stock-toggle-chip ${includeBrandCta ? "active" : ""}`} title="Kapalıyken seslendirme ve altyazı marka/program reklamı yapmaz, sadece içeriğe odaklanır">
                       <input
@@ -1968,6 +1893,282 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                         onChange={(e) => setSocialHashtagsText(e.target.value)}
                       />
                     </div>
+                  )}
+                </StockAccordionSection>
+
+                <StockAccordionSection
+                  id="frame"
+                  title="Çerçeve"
+                  summary={overlays.find((o) => o.id === selectedOverlayId)?.title || frameStyles.find((style) => style.id === frameStyle)?.name || "Düzen seçin"}
+                  icon={<Layers size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <div className="frame-style-grid-2x2">
+                    {frameStyles.map((style) => (
+                      <button type="button" key={style.id} className={`frame-style-btn-compact ${frameStyle === style.id ? "selected" : ""}`} onClick={() => setFrameStyle(style.id)}>
+                        <span className="frame-style-btn-text"><strong>{style.name}</strong><small>{style.desc}</small></span>
+                        {frameStyle === style.id && <Check size={13} />}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="selected-outro-summary" style={{ marginTop: "10px" }}>
+                    <span>
+                      <strong>{overlays.find((o) => o.id === selectedOverlayId)?.title || "Özel Çerçeve Yok"}</strong>
+                      <small>{selectedOverlayId ? "1080×1920 Şeffaf PNG katmanı aktif" : "Harici PNG çerçeve giydirilmedi"}</small>
+                    </span>
+                    <button type="button" className="button secondary" onClick={() => setOverlayModalOpen(true)}>
+                      Özel Çerçeve Seç / Yönet
+                    </button>
+                  </div>
+
+                  <div className="stock-ai-toggle-bar" style={{ marginTop: "8px" }}>
+                    <label className={`stock-toggle-chip ${patternInterruptZoom ? "active" : ""}`} title="Hareketsiz stok kliplerde izleyici tutundurmasını artırmak için %7 akıcı yakınlaşma uygular">
+                      <input
+                        type="checkbox"
+                        checked={patternInterruptZoom}
+                        onChange={(e) => setPatternInterruptZoom(e.target.checked)}
+                      />
+                      <span>Dinamik Retention Yakınlaştırması (%7 Zoom)</span>
+                    </label>
+                  </div>
+                </StockAccordionSection>
+
+                <StockAccordionSection
+                  id="trim"
+                  title="Videoyu Kes"
+                  summary={
+                    trimStartSeconds > 0 || trimEndSeconds > 0
+                      ? `Baş: ${trimStartSeconds}s · Son: ${trimEndSeconds}s (Net: ${durationLabel(mainTimeline?.mainDurationSeconds)})`
+                      : "Kesme uygulanmadı (Orijinal)"
+                  }
+                  icon={<Scissors size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <div className="stock-trim-grid">
+                    <div className="stock-trim-item">
+                      <div className="stock-trim-header">
+                        <label className="input-label" style={{ fontSize: "11px", fontWeight: 700, margin: 0 }}>
+                          Baştan Kes
+                        </label>
+                        <small style={{ color: "var(--muted)", fontSize: "10px" }}>
+                          Giriş kısmını at
+                        </small>
+                      </div>
+                      <div className="stock-trim-input-row">
+                        <input
+                          type="number"
+                          min="0"
+                          disabled={!mainTimeline}
+                          max={mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimEndFrames - 1) / 30 : 0}
+                          step={1 / 30}
+                          value={trimStartSeconds || ""}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const val = Math.min(Math.max(0, parseFloat(e.target.value) || 0), mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimEndFrames - 1) / 30 : 0);
+                            const next = getStockTimeline({ sourceDurationSeconds: sourceMetadata.duration, trimStartSeconds: val, trimEndSeconds });
+                            if (next) setTrimStartSeconds(next.trimStartSeconds);
+                          }}
+                          className="custom-input stock-trim-input"
+                        />
+                        <span className="stock-trim-unit">saniye</span>
+                      </div>
+                    </div>
+
+                    <div className="stock-trim-item">
+                      <div className="stock-trim-header">
+                        <label className="input-label" style={{ fontSize: "11px", fontWeight: 700, margin: 0 }}>
+                          Sondan Kes
+                        </label>
+                        <small style={{ color: "var(--muted)", fontSize: "10px" }}>
+                          Marka/logo sahnesini sil
+                        </small>
+                      </div>
+                      <div className="stock-trim-input-row">
+                        <input
+                          type="number"
+                          min="0"
+                          disabled={!mainTimeline}
+                          max={mainTimeline ? (mainTimeline.sourceDurationInFrames - mainTimeline.trimStartFrames - 1) / 30 : 0}
+                          step={1 / 30}
+                          value={trimEndSeconds || ""}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const val = Math.max(0, parseFloat(e.target.value) || 0);
+                            const next = getStockTimeline({ sourceDurationSeconds: sourceMetadata.duration, trimStartSeconds, trimEndSeconds: val });
+                            if (next) setTrimEndSeconds(next.trimEndSeconds);
+                          }}
+                          className="custom-input stock-trim-input"
+                        />
+                        <span className="stock-trim-unit">saniye</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="stock-trim-info-bar">
+                    <span>
+                      Orijinal: <strong>{durationLabel(sourceMetadata.duration)}</strong>
+                    </span>
+                    <span>→</span>
+                    <span>
+                      Kalan Süre: <strong>{durationLabel(mainTimeline?.mainDurationSeconds)}</strong>
+                    </span>
+                    {selectedOutroId && (
+                      <span className="stock-trim-outro-note">
+                        (+ Outro hemen ardına eklenecek)
+                      </span>
+                    )}
+                  </div>
+                </StockAccordionSection>
+
+                <StockAccordionSection
+                  id="text"
+                  title="Metin ve renkler"
+                  summary={headline.trim() || "Başlık eklenmedi"}
+                  icon={<Type size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <input type="text" className="custom-input" placeholder="Kanca başlık" value={headline} onChange={(event) => { isAutoFilledHeadlineRef.current = false; setHeadline(event.target.value); }} />
+                  <input type="text" className="custom-input" placeholder="Alt başlık" value={subtitle} onChange={(event) => { isAutoFilledHeadlineRef.current = false; setSubtitle(event.target.value); }} />
+                  <div className="stock-color-grid">
+                    <div className="stock-color-item">
+                      <small>Başlık Rengi &amp; Boyutu</small>
+                      <div className="stock-color-picker-row">
+                        <input
+                          type="color"
+                          value={headlineColor.startsWith("#") ? headlineColor : "#ffffff"}
+                          onChange={(event) => setHeadlineColor(event.target.value)}
+                          title="Başlık Rengi"
+                        />
+                        <div className="stock-font-size-control" title="Başlık Font Boyutu (px)">
+                          <input
+                            type="number"
+                            min="18"
+                            max="64"
+                            step="1"
+                            value={headlineFontSize}
+                            onChange={(event) => setHeadlineFontSize(Math.max(18, Math.min(64, Number(event.target.value) || 34)))}
+                            className="stock-font-size-input"
+                          />
+                          <span className="stock-font-size-unit">px</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="stock-color-item">
+                      <small>Alt Metin Rengi &amp; Boyutu</small>
+                      <div className="stock-color-picker-row">
+                        <input
+                          type="color"
+                          value={subtitleColor.startsWith("#") ? subtitleColor : "#cbd5e1"}
+                          onChange={(event) => setSubtitleColor(event.target.value)}
+                          title="Alt Metin Rengi"
+                        />
+                        <div className="stock-font-size-control" title="Alt Başlık Font Boyutu (px)">
+                          <input
+                            type="number"
+                            min="12"
+                            max="40"
+                            step="1"
+                            value={subtitleFontSize}
+                            onChange={(event) => setSubtitleFontSize(Math.max(12, Math.min(40, Number(event.target.value) || 20)))}
+                            className="stock-font-size-input"
+                          />
+                          <span className="stock-font-size-unit">px</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="stock-color-presets wide">
+                    {[
+                      { label: "Koyu cam", value: "rgba(10, 12, 20, 0.82)" },
+                      { label: "Siyah", value: "#000000" },
+                      { label: "Marka", value: brandColor },
+                      { label: "Şeffaf", value: "transparent" },
+                    ].map((item) => <button type="button" key={item.label} className={`stock-bg-chip ${headlineBgColor === item.value ? "active" : ""}`} onClick={() => setHeadlineBgColor(item.value)}>{item.label}</button>)}
+                  </div>
+                </StockAccordionSection>
+
+                <StockAccordionSection
+                  id="logo"
+                  title="Logo & Marka Adı"
+                  summary={logoPosition === "none" ? "Gizli" : `${logoPosition === "top_right" ? "Sağ üst" : logoPosition === "top_left" ? "Sol üst" : "Alt merkez"} · ${logoSize}px${showBrandName ? " · Marka Metni" : ""}`}
+                  icon={<Sparkles size={15} />}
+                  openSection={openCustomizerSection}
+                  onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
+                >
+                  <div className="segmented-grid">
+                    {[{ id: "top_right", label: "Sağ Üst" }, { id: "top_left", label: "Sol Üst" }, { id: "bottom_center", label: "Alt Merkez" }, { id: "none", label: "Gizle" }].map((position) => (
+                      <button type="button" key={position.id} className={logoPosition === position.id ? "active" : ""} onClick={() => setLogoPosition(position.id as typeof logoPosition)}>{position.label}</button>
+                    ))}
+                  </div>
+                  {logoPosition !== "none" && (
+                    <>
+                      <div className="slider-item">
+                        <small>Logo boyutu: {logoSize}px</small>
+                        <input type="range" min="60" max="240" step="5" value={logoSize} onChange={(event) => setLogoSize(Number(event.target.value))} />
+                      </div>
+
+                      <div style={{ marginTop: "10px", padding: "10px", background: "rgba(255,255,255,0.03)", borderRadius: "8px", border: "1px solid var(--border)" }}>
+                        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontWeight: 600, fontSize: "12px", marginBottom: "8px" }}>
+                          <input
+                            type="checkbox"
+                            checked={showBrandName}
+                            onChange={(e) => setShowBrandName(e.target.checked)}
+                          />
+                          <span>Logonun Yanında Marka Adını Göster</span>
+                        </label>
+
+                        {showBrandName && (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
+                            <div>
+                              <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Marka Adı Metni:</small>
+                              <input
+                                type="text"
+                                className="custom-input"
+                                value={brandNameText}
+                                placeholder={project?.brand.brandName || project?.name || "Marka Adı"}
+                                onChange={(e) => setBrandNameText(e.target.value)}
+                              />
+                            </div>
+
+                            <div style={{ display: "flex", gap: "10px", alignItems: "center", justifyContent: "space-between" }}>
+                              <div>
+                                <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Yerleşim:</small>
+                                <div className="segmented-grid" style={{ minWidth: "160px" }}>
+                                  <button
+                                    type="button"
+                                    className={brandNameLayout === "row" ? "active" : ""}
+                                    onClick={() => setBrandNameLayout("row")}
+                                  >
+                                    Yan Yana
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={brandNameLayout === "stack" ? "active" : ""}
+                                    onClick={() => setBrandNameLayout("stack")}
+                                  >
+                                    Alt Alta
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div>
+                                <small style={{ display: "block", marginBottom: "4px", color: "var(--muted)", fontSize: "11px" }}>Metin Rengi:</small>
+                                <input
+                                  type="color"
+                                  value={brandNameColor}
+                                  onChange={(e) => setBrandNameColor(e.target.value)}
+                                  style={{ height: "30px", width: "42px", padding: 0, border: "none", borderRadius: "4px", cursor: "pointer" }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </>
                   )}
                 </StockAccordionSection>
 

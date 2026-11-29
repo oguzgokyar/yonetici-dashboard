@@ -97,3 +97,57 @@ test('includeBrandCta=false omits brand name/CTA and applies Agency Agents engag
   assert.ok(brandedPrompt.includes('Atölye Hanem'), 'must include brandName when includeBrandCta=true');
   assert.ok(brandedPrompt.includes('Atölye programını keşfet'), 'must include defaultCta when includeBrandCta=true');
 });
+
+test('shouldRunAutoScriptOnRender skips AI when autoAiScript is false or active fields are already filled', async () => {
+  const mod = await import(genUrl.href);
+  assert.equal(typeof mod.shouldRunAutoScriptOnRender, 'function');
+
+  assert.equal(
+    mod.shouldRunAutoScriptOnRender({
+      autoAiScript: false,
+      voiceoverText: '',
+      headline: '',
+      socialCaption: '',
+      autoHookHeadline: true,
+      autoSocialCaption: true,
+    }),
+    false
+  );
+
+  assert.equal(
+    mod.shouldRunAutoScriptOnRender({
+      autoAiScript: true,
+      voiceoverText: '',
+      headline: '',
+      socialCaption: '',
+      autoHookHeadline: true,
+      autoSocialCaption: false,
+    }),
+    true
+  );
+
+  assert.equal(
+    mod.shouldRunAutoScriptOnRender({
+      autoAiScript: true,
+      voiceoverText: 'Hazır metin',
+      headline: '',
+      socialCaption: '',
+      autoHookHeadline: true,
+      autoSocialCaption: false,
+    }),
+    true
+  );
+
+  assert.equal(
+    mod.shouldRunAutoScriptOnRender({
+      autoAiScript: true,
+      voiceoverText: 'Zaten hazır metin',
+      headline: 'Zaten hazır başlık',
+      socialCaption: 'Zaten hazır açıklama',
+      autoHookHeadline: true,
+      autoSocialCaption: true,
+    }),
+    false,
+    'must not double-spend LLM tokens when all active fields are already filled'
+  );
+});

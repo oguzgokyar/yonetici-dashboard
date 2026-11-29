@@ -206,6 +206,214 @@ export function sanitizeGeneratedStockScript(
   };
 }
 
+export interface GenerateStockScriptForVideoInput {
+  projectId: string;
+  stockVideoId: string;
+  durationSeconds?: number;
+  trimStartSeconds?: number;
+  trimEndSeconds?: number;
+  voiceSpeed?: number;
+  toneStyle?: StockScriptToneStyle;
+  userHint?: string;
+  existingHeadline?: string;
+  existingSubtitle?: string;
+  autoHookHeadline?: boolean;
+  autoSocialCaption?: boolean;
+  includeBrandCta?: boolean;
+  engagementGoal?: StockEngagementGoal;
+  hookFormula?: StockHookFormula;
+  commentTriggerEnabled?: boolean;
+  useVisionAnalysis?: boolean;
+  preloadedLocalPath?: string;
+  preloadedDurationSeconds?: number;
+}
+
+export function shouldRunAutoScriptOnRender(opts: {
+  autoAiScript?: boolean;
+  voiceoverText?: string;
+  headline?: string;
+  socialCaption?: string;
+  autoHookHeadline?: boolean;
+  autoSocialCaption?: boolean;
+}): boolean {
+  if (!opts.autoAiScript) return false;
+  if (!opts.voiceoverText?.trim()) return true;
+  if (opts.autoHookHeadline !== false && !opts.headline?.trim()) return true;
+  if (opts.autoSocialCaption !== false && !opts.socialCaption?.trim()) return true;
+  return false;
+}
+
+export async function generateStockScriptForVideo(
+  input: GenerateStockScriptForVideoInput
+): Promise<GeneratedStockScriptResult> {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { getDatabase } = await import("./database.ts");
+  const { completeText, parseJsonResponse } = await import("./cliproxy-text.ts");
+  const { ensureCachedVideo } = await import("./google-drive.ts");
+
+  const db = getDatabase();
+  const projectRow = db
+    .prepare("SELECT name, brand_json, brand_concept_json FROM projects WHERE id = ?")
+    .get(input.projectId) as { name?: string; brand_json?: string; brand_concept_json?: string } | undefined;
+
+  if (!projectRow) {
+    throw new Error("Proje bulunamadı.");
+  }
+
+  let brand: Record<string, string> = {};
+  let brandConcept: Partial<BrandConcept> = {};
+  try {
+    brand = JSON.parse(projectRow.brand_json || "{}") as Record<string, string>;
+    if (!brand.brandName && projectRow.name) brand.brandName = projectRow.name;
+  } catch {}
+  try {
+    brandConcept = JSON.parse(projectRow.brand_concept_json || "{}") as Partial<BrandConcept>;
+  } catch {}
+
+  let videoName = "Stok Video";
+  let durationSeconds =
+    typeof input.preloadedDurationSeconds === "number" && input.preloadedDurationSeconds > 0
+      ? input.preloadedDurationSeconds
+      : typeof input.durationSeconds === "number" && input.durationSeconds > 0
+        ? input.durationSeconds
+        : 15;
+  let driveFileId = "";
+  let localVideoPath = input.preloadedLocalPath || "";
+  let parsedMeta: Record<string, unknown> = {};
+
+  if (input.stockVideoId.startsWith("studio_merge_")) {
+    const mergeId = input.stockVideoId.replace("studio_merge_", "");
+    const studioDbPath = "/opt/data/sinematik-studio/data/huobao.sqlite3";
+    if (fs.existsSync(studioDbPath)) {
+      const sdb = new DatabaseSync(studioDbPath, { readOnly: true });
+      const mRow = sdb
+        .prepare(
+          `SELECT m.title, m.merged_url, m.duration, e.episode_number, d.title as drama_title
+           FROM video_merges m
+           JOIN episodes e ON m.episode_id = e.id
+           JOIN dramas d ON m.drama_id = d.id
+           WHERE m.id = ? AND m.status = 'completed'`
+        )
+        .get(mergeId) as { title?: string; merged_url?: string; duration?: number; episode_number?: number; drama_title?: string } | undefined;
+      sdb.close();
+      if (mRow) {
+        videoName = `${mRow.drama_title || "Sinematik"} - Bölüm ${mRow.episode_number || 1}`;
+        if (!input.preloadedDurationSeconds && !input.durationSeconds && mRow.duration) {
+          durationSeconds = Number(mRow.duration);
+        }
+        if (!localVideoPath && mRow.merged_url) {
+          const abs = path.join("/opt/data/sinematik-studio/data", mRow.merged_url);
+          if (fs.existsSync(/*turbopackIgnore: true*/ abs)) localVideoPath = abs;
+        }
+      }
+    }
+  } else {
+    const stockRow = db
+      .prepare("SELECT name, drive_file_id, duration_seconds, local_path, metadata_json FROM stock_videos WHERE project_id = ? AND (id = ? OR drive_file_id = ?)")
+      .get(input.projectId, input.stockVideoId, input.stockVideoId) as {
+      name: string;
+      drive_file_id: string;
+      duration_seconds?: number;
+      local_path?: string;
+      metadata_json?: string;
+    } | undefined;
+
+    if (!stockRow) {
+      throw new Error("Stok video bulunamadı.");
+    }
+    videoName = stockRow.name;
+    driveFileId = stockRow.drive_file_id;
+    if (!input.preloadedDurationSeconds && !input.durationSeconds && stockRow.duration_seconds) {
+      durationSeconds = stockRow.duration_seconds;
+    }
+    if (!localVideoPath && stockRow.local_path && fs.existsSync(/*turbopackIgnore: true*/ stockRow.local_path)) {
+      localVideoPath = stockRow.local_path;
+    }
+    try {
+      parsedMeta = JSON.parse(stockRow.metadata_json || "{}") as Record<string, unknown>;
+    } catch {}
+  }
+
+  let visualSummary = "";
+  if (input.useVisionAnalysis) {
+    try {
+      if (!localVideoPath && driveFileId) {
+        localVideoPath = (await ensureCachedVideo(driveFileId, input.projectId)).localPath;
+      }
+      if (localVideoPath && fs.existsSync(/*turbopackIgnore: true*/ localVideoPath)) {
+        visualSummary = await analyzeStockVideoKeyframes({
+          localVideoPath,
+          durationSeconds,
+          trimStartSeconds: input.trimStartSeconds,
+          trimEndSeconds: input.trimEndSeconds,
+        });
+      }
+    } catch {
+      visualSummary = "";
+    }
+  }
+
+  const voiceSpeed =
+    typeof input.voiceSpeed === "number" && input.voiceSpeed >= 0.5 && input.voiceSpeed <= 2.0 ? input.voiceSpeed : 1.0;
+  const autoHookHeadline = input.autoHookHeadline !== false;
+  const autoSocialCaption = input.autoSocialCaption !== false;
+  const includeBrandCta = input.includeBrandCta === true;
+  const engagementGoal: StockEngagementGoal = ["balanced", "comments", "saves", "shares"].includes(input.engagementGoal || "")
+    ? (input.engagementGoal as StockEngagementGoal)
+    : "comments";
+  const hookFormula: StockHookFormula = ["auto", "negative_curiosity", "contrarian", "result_first"].includes(input.hookFormula || "")
+    ? (input.hookFormula as StockHookFormula)
+    : "auto";
+  const commentTriggerEnabled = input.commentTriggerEnabled !== false;
+  const toneStyle: StockScriptToneStyle = ["hook_info", "problem_solution", "story", "punchy_cta"].includes(input.toneStyle || "")
+    ? (input.toneStyle as StockScriptToneStyle)
+    : "hook_info";
+
+  const prompt = buildStockScriptPrompt({
+    brand,
+    brandConcept,
+    videoName,
+    videoMeta: {
+      rawTitle: typeof parsedMeta.title === "string" ? parsedMeta.title : typeof parsedMeta.rawTitle === "string" ? parsedMeta.rawTitle : undefined,
+      rawDescription: typeof parsedMeta.description === "string" ? parsedMeta.description : typeof parsedMeta.rawDescription === "string" ? parsedMeta.rawDescription : undefined,
+      keywords: Array.isArray(parsedMeta.keywords) ? (parsedMeta.keywords as string[]) : undefined,
+    },
+    existingHeadline: input.existingHeadline,
+    existingSubtitle: input.existingSubtitle,
+    userHint: input.userHint,
+    visualSummary,
+    durationSeconds,
+    voiceSpeed,
+    toneStyle,
+    autoHookHeadline,
+    autoSocialCaption,
+    includeBrandCta,
+    engagementGoal,
+    hookFormula,
+    commentTriggerEnabled,
+  });
+
+  const { content } = await completeText(
+    "Sen dikey sosyal medya videoları (Reels, TikTok, Shorts) için yüksek etkileşimli Türkçe dış ses senaryosu, kanca başlık ve paylaşım açıklaması üreten kıdemli kreatif direktörsün. Yalnızca geçerli JSON döndür.",
+    prompt,
+    { temperature: 0.65, maxTokens: 1200 }
+  );
+  const parsed = parseJsonResponse<{
+    voiceoverText?: string;
+    hookHeadline?: string;
+    hookSubtitle?: string;
+    socialDescription?: string;
+    hashtags?: string[] | string;
+  }>(content);
+
+  return sanitizeGeneratedStockScript(parsed, {
+    autoHookHeadline,
+    autoSocialCaption,
+    wordBudget: recommendedWordBudget(durationSeconds, voiceSpeed),
+    visualSummary: visualSummary || undefined,
+  });
+}
+
 export async function analyzeStockVideoKeyframes(options: {
   localVideoPath: string;
   durationSeconds: number;

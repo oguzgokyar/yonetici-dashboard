@@ -13,10 +13,17 @@ import type { MusicSelection } from "@/lib/music-discovery";
 import { resolveEmbeddableMusic } from "@/lib/server/music-discovery";
 import { withTransientMusic, mixMusicIntoVideo } from "@/lib/server/transient-music";
 import { writeStockAssFile } from "@/lib/server/stock-ass-subtitles";
+import {
+  generateStockScriptForVideo,
+  shouldRunAutoScriptOnRender,
+  type StockScriptToneStyle,
+} from "@/lib/server/stock-script-generator";
 import { getOrCreateStockVoiceover, resolveVoiceoverFilePath } from "@/lib/server/stock-voiceover-cache";
 import { probeAudioDurationSeconds } from "@/lib/server/rss-tts-service";
 import {
   resolveEffectiveGeminiVoice,
+  type StockEngagementGoal,
+  type StockHookFormula,
   type StockSubtitleConfig,
   type StockTtsVoice,
   type StockVoiceDurationPolicy,
@@ -89,6 +96,16 @@ export type RenderStockVideoOptions = {
   subtitleConfig?: Partial<StockSubtitleConfig>;
   socialCaption?: string;
   socialHashtags?: string[];
+  autoAiScript?: boolean;
+  autoHookHeadline?: boolean;
+  autoSocialCaption?: boolean;
+  includeBrandCta?: boolean;
+  aiToneStyle?: StockScriptToneStyle;
+  engagementGoal?: StockEngagementGoal;
+  hookFormula?: StockHookFormula;
+  commentTriggerEnabled?: boolean;
+  useVisionAnalysis?: boolean;
+  aiTopicHint?: string;
 };
 
 export type RenderedStockVideoResult = {
@@ -232,6 +249,80 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     }
   }
 
+  let effectiveHeadline = (options.headline || "").trim();
+  let effectiveSubtitle = (options.subtitle || "").trim();
+  let effectiveVoiceoverText = (options.voiceoverText || "").trim();
+  let effectiveSocialCaption = (options.socialCaption || "").trim();
+  let effectiveSocialHashtags = Array.isArray(options.socialHashtags) ? options.socialHashtags : [];
+
+  if (
+    shouldRunAutoScriptOnRender({
+      autoAiScript: options.autoAiScript,
+      voiceoverText: effectiveVoiceoverText,
+      headline: effectiveHeadline,
+      socialCaption: effectiveSocialCaption,
+      autoHookHeadline: options.autoHookHeadline,
+      autoSocialCaption: options.autoSocialCaption,
+    })
+  ) {
+    try {
+      db.prepare("UPDATE generation_jobs SET progress_json = ? WHERE id = ?").run(
+        JSON.stringify({
+          percent: 18,
+          phase: "scripting",
+          detail: "AI ile seslendirme, kanca başlık ve açıklama hazırlanıyor...",
+        }),
+        renderId
+      );
+    } catch {}
+
+    const prelimTimeline = getStockTimeline({
+      sourceDurationSeconds,
+      trimStartSeconds: options.trimStartSeconds,
+      trimEndSeconds: options.trimEndSeconds,
+      hasOutro,
+      outroDurationSeconds: outroProbe?.durationSeconds,
+    });
+    const scriptDuration = prelimTimeline?.mainDurationSeconds || sourceDurationSeconds;
+    const generated = await generateStockScriptForVideo({
+      projectId: options.projectId,
+      stockVideoId: options.stockVideoId,
+      durationSeconds: scriptDuration,
+      trimStartSeconds: options.trimStartSeconds,
+      trimEndSeconds: options.trimEndSeconds,
+      voiceSpeed: options.ttsSpeed || 1.0,
+      toneStyle: options.aiToneStyle || "hook_info",
+      userHint: options.aiTopicHint,
+      existingHeadline: effectiveHeadline || undefined,
+      existingSubtitle: effectiveSubtitle || undefined,
+      autoHookHeadline: options.autoHookHeadline !== false,
+      autoSocialCaption: options.autoSocialCaption !== false,
+      includeBrandCta: options.includeBrandCta === true,
+      engagementGoal: options.engagementGoal,
+      hookFormula: options.hookFormula,
+      commentTriggerEnabled: options.commentTriggerEnabled,
+      useVisionAnalysis: Boolean(options.useVisionAnalysis),
+      preloadedLocalPath: localPath,
+      preloadedDurationSeconds: scriptDuration,
+    });
+
+    if (!effectiveVoiceoverText && generated.voiceoverText) {
+      effectiveVoiceoverText = generated.voiceoverText;
+    }
+    if (options.autoHookHeadline !== false && !effectiveHeadline && generated.hookHeadline) {
+      effectiveHeadline = generated.hookHeadline;
+    }
+    if (options.autoHookHeadline !== false && !effectiveSubtitle && generated.hookSubtitle) {
+      effectiveSubtitle = generated.hookSubtitle;
+    }
+    if (options.autoSocialCaption !== false && !effectiveSocialCaption && generated.socialDescription) {
+      effectiveSocialCaption = generated.socialDescription;
+    }
+    if (options.autoSocialCaption !== false && !effectiveSocialHashtags.length && generated.hashtags?.length) {
+      effectiveSocialHashtags = generated.hashtags;
+    }
+  }
+
   // Fetch project brand info for default colors / logo
   const projectRow = db
     .prepare("SELECT brand_json FROM projects WHERE id = ?")
@@ -335,8 +426,8 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   const overlaySvgPath = path.join(tempDir, `${renderId}_overlay.png`);
   let hasTextOverlay = false;
 
-  const titleText = (options.headline || "").trim();
-  const subText = (options.subtitle || "").trim();
+  const titleText = effectiveHeadline;
+  const subText = effectiveSubtitle;
   const headlineColor = options.headlineColor || "#ffffff";
   const subtitleColor = options.subtitleColor || "#cbd5e1";
   const headlineFontSize = typeof options.headlineFontSize === "number" ? Math.max(18, Math.min(64, options.headlineFontSize)) : 34;
@@ -633,12 +724,12 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
       voiceoverPath = cachedPath;
     }
   }
-  if (!voiceoverPath && options.voiceoverText && options.voiceoverText.trim()) {
+  if (!voiceoverPath && effectiveVoiceoverText) {
     const resolvedVoice = resolveEffectiveGeminiVoice(options.ttsVoice || "Kore");
     ttsVoiceUsed = resolvedVoice;
     const voRes = await getOrCreateStockVoiceover({
       projectId: options.projectId,
-      text: options.voiceoverText,
+      text: effectiveVoiceoverText,
       voice: resolvedVoice,
       emotion: options.ttsEmotion || "calm",
       speed: options.ttsSpeed || 1.0,
@@ -733,7 +824,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   // Burn animated ASS subtitles BEFORE outro concatenation
   let assTempPath = "";
   const subConf = options.subtitleConfig;
-  const subtitleContent = (subConf?.text ?? options.voiceoverText ?? "").trim();
+  const subtitleContent = (subConf?.text?.trim() ? subConf.text : effectiveVoiceoverText).trim();
   if (subConf?.enabled !== false && subConf?.style && subConf.style !== "off" && subtitleContent) {
     assTempPath = path.join(tempDir, `${renderId}_subs.ass`);
     const spokenDur = voiceDurationSeconds > 0 ? voiceDurationSeconds : effectiveDuration;
@@ -982,9 +1073,9 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
       subtitle: subText,
       sourceStockVideoId: stockRow.id,
       ...(ttsVoiceUsed ? { ttsVoiceUsed } : {}),
-      ...(options.voiceoverText?.trim() ? { voiceoverText: options.voiceoverText.trim() } : {}),
-      ...(options.socialCaption?.trim() ? { socialCaption: options.socialCaption.trim() } : {}),
-      ...(Array.isArray(options.socialHashtags) && options.socialHashtags.length ? { socialHashtags: options.socialHashtags } : {}),
+      ...(effectiveVoiceoverText ? { voiceoverText: effectiveVoiceoverText } : {}),
+      ...(effectiveSocialCaption ? { socialCaption: effectiveSocialCaption } : {}),
+      ...(effectiveSocialHashtags.length ? { socialHashtags: effectiveSocialHashtags } : {}),
       ...(options.musicSelection ? { music: { provider: options.musicSelection.track.provider, trackId: options.musicSelection.track.id, title: options.musicSelection.track.title, offsetSeconds: options.musicSelection.offsetSeconds, attribution: options.musicSelection.track.attribution || "", storage: "transient" } } : {}),
     };
 

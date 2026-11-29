@@ -43,6 +43,7 @@ type StockProjectSettingsRow = {
   hook_formula?: string;
   comment_trigger_enabled?: number;
   pattern_interrupt_zoom?: number;
+  auto_ai_script?: number;
   updated_at: string;
 };
 
@@ -127,6 +128,7 @@ export async function GET(
           hookFormula: settingsRow.hook_formula || "auto",
           commentTriggerEnabled: settingsRow.comment_trigger_enabled !== 0,
           patternInterruptZoom: Boolean(settingsRow.pattern_interrupt_zoom),
+          autoAiScript: settingsRow.auto_ai_script !== 0,
         }
       : null,
     outros: outrosRows.map((o) => ({
@@ -192,6 +194,7 @@ export async function POST(
     hookFormula?: string;
     commentTriggerEnabled?: boolean;
     patternInterruptZoom?: boolean;
+    autoAiScript?: boolean;
   };
 
   if (body.syncFromBrand) {
@@ -257,6 +260,7 @@ export async function POST(
   const hookFormula = body.hookFormula || "auto";
   const commentTriggerEnabled = body.commentTriggerEnabled === false ? 0 : 1;
   const patternInterruptZoom = body.patternInterruptZoom ? 1 : 0;
+  const autoAiScript = body.autoAiScript === false ? 0 : 1;
 
   if (selectedOutroId) {
     const outro = db.prepare("SELECT id FROM project_outro_videos WHERE id = ? AND project_id = ?")
@@ -283,8 +287,8 @@ export async function POST(
       caption_style, caption_color, caption_position, caption_font_size, caption_words_per_line, caption_uppercase,
       auto_hook_headline, auto_social_caption,
       voice_delay_seconds, ai_tone_style, use_vision_analysis, include_brand_cta,
-      engagement_goal, hook_formula, comment_trigger_enabled, pattern_interrupt_zoom, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      engagement_goal, hook_formula, comment_trigger_enabled, pattern_interrupt_zoom, auto_ai_script, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET
       frame_style = excluded.frame_style,
       headline_color = excluded.headline_color,
@@ -325,6 +329,7 @@ export async function POST(
       hook_formula = excluded.hook_formula,
       comment_trigger_enabled = excluded.comment_trigger_enabled,
       pattern_interrupt_zoom = excluded.pattern_interrupt_zoom,
+      auto_ai_script = excluded.auto_ai_script,
       updated_at = excluded.updated_at
   `).run(
     projectId,
@@ -367,6 +372,7 @@ export async function POST(
     hookFormula,
     commentTriggerEnabled,
     patternInterruptZoom,
+    autoAiScript,
     now
   );
 

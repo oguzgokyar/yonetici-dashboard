@@ -233,6 +233,16 @@ interface StockJobRequest {
   subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
   socialCaption?: string;
   socialHashtags?: string[];
+  autoAiScript?: boolean;
+  autoHookHeadline?: boolean;
+  autoSocialCaption?: boolean;
+  includeBrandCta?: boolean;
+  aiToneStyle?: Parameters<typeof renderFramedStockVideo>[0]["aiToneStyle"];
+  engagementGoal?: Parameters<typeof renderFramedStockVideo>[0]["engagementGoal"];
+  hookFormula?: Parameters<typeof renderFramedStockVideo>[0]["hookFormula"];
+  commentTriggerEnabled?: boolean;
+  useVisionAnalysis?: boolean;
+  aiTopicHint?: string;
 }
 
 async function processStockVideoJob(job: {
@@ -309,6 +319,16 @@ async function processStockVideoJob(job: {
       subtitleConfig: req.subtitleConfig,
       socialCaption: req.socialCaption,
       socialHashtags: req.socialHashtags,
+      autoAiScript: req.autoAiScript,
+      autoHookHeadline: req.autoHookHeadline,
+      autoSocialCaption: req.autoSocialCaption,
+      includeBrandCta: req.includeBrandCta,
+      aiToneStyle: req.aiToneStyle,
+      engagementGoal: req.engagementGoal,
+      hookFormula: req.hookFormula,
+      commentTriggerEnabled: req.commentTriggerEnabled,
+      useVisionAnalysis: req.useVisionAnalysis,
+      aiTopicHint: req.aiTopicHint,
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);

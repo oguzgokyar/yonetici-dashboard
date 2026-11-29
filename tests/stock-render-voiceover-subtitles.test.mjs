@@ -49,6 +49,7 @@ async function loadRenderer(db, localPath) {
   };
   globalThis.__voRenderTest = {
     ...helpers,
+    ...(await import('../src/lib/server/stock-script-generator.ts')),
     getDatabase: () => db,
     ensureCachedVideo: async () => ({ localPath }),
     resolveEmbeddableMusic: async () => assert.fail('no network'),
@@ -65,9 +66,21 @@ async function loadRenderer(db, localPath) {
       cached: true,
     }),
     probeAudioDurationSeconds: async (file) => Number(probe(file).format.duration),
+    generateStockScriptForVideo: async (input) => {
+      globalThis.__voRenderScriptCalls.push(input);
+      return {
+        voiceoverText: 'Oto üretilen seslendirme metni!',
+        hookHeadline: 'OTO KANCA BAŞLIK',
+        hookSubtitle: 'Oto alt başlık',
+        socialDescription: 'Oto sosyal açıklama metni.',
+        hashtags: ['#OtoEtiket', '#Reels'],
+        wordBudget: 25,
+      };
+    },
   };
+  globalThis.__voRenderScriptCalls = [];
   const injected =
-    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds, resolveEffectiveGeminiVoice } = globalThis.__voRenderTest;\n';
+    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds, resolveEffectiveGeminiVoice, shouldRunAutoScriptOnRender, generateStockScriptForVideo } = globalThis.__voRenderTest;\n';
   const code = ts.transpileModule(
     injected +
       original
@@ -151,6 +164,42 @@ test('renderer extends video via tpad to fit voiceover, mixes voiceover audio, b
     const { GEMINI_VOICE_POOL } = await import('../src/lib/subtitle-timing.ts');
     assert.ok(GEMINI_VOICE_POOL.includes(randomResult.metadata.ttsVoiceUsed), 'must record resolved random voice in metadata');
     assert.ok(randomResult.durationSeconds >= 2.0);
+
+    // Test autoAiScript: false never calls generateStockScriptForVideo
+    globalThis.__voRenderScriptCalls = [];
+    await renderFramedStockVideo({
+      projectId: 'project',
+      stockVideoId: 'video',
+      frameStyle: 'none',
+      logoPosition: 'none',
+      autoAiScript: false,
+      autoHookHeadline: true,
+      autoSocialCaption: true,
+    });
+    assert.equal(globalThis.__voRenderScriptCalls.length, 0, 'must not generate AI script when autoAiScript is false');
+
+    // Test autoAiScript: true auto-generates missing voiceover, hook headline, and social caption
+    globalThis.__voRenderScriptCalls = [];
+    const autoResult = await renderFramedStockVideo({
+      projectId: 'project',
+      stockVideoId: 'video',
+      frameStyle: 'blur_padding',
+      logoPosition: 'none',
+      autoAiScript: true,
+      autoHookHeadline: true,
+      autoSocialCaption: true,
+      subtitleConfig: {
+        enabled: true,
+        style: 'reels_pop',
+      },
+    });
+    assert.equal(globalThis.__voRenderScriptCalls.length, 1, 'must generate AI script once when autoAiScript is true');
+    assert.equal(autoResult.title, 'OTO KANCA BAŞLIK');
+    assert.equal(autoResult.metadata.headline, 'OTO KANCA BAŞLIK');
+    assert.equal(autoResult.metadata.subtitle, 'Oto alt başlık');
+    assert.equal(autoResult.metadata.voiceoverText, 'Oto üretilen seslendirme metni!');
+    assert.equal(autoResult.metadata.socialCaption, 'Oto sosyal açıklama metni.');
+    assert.deepEqual(autoResult.metadata.socialHashtags, ['#OtoEtiket', '#Reels']);
   } finally {
     process.chdir(cwd);
     db.close();
