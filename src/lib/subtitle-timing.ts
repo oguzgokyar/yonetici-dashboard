@@ -158,3 +158,24 @@ export function computeSafeSubtitleMarginV(options: {
   }
   return baseMarginV;
 }
+
+export const GEMINI_VOICE_POOL = ["Kore", "Aoede", "Puck", "Charon", "Fenrir"] as const;
+export type StockGeminiFixedVoice = (typeof GEMINI_VOICE_POOL)[number];
+export type StockTtsVoice = StockGeminiFixedVoice | "random";
+
+export type StockEngagementGoal = "balanced" | "comments" | "saves" | "shares";
+export type StockHookFormula = "auto" | "negative_curiosity" | "contrarian" | "result_first";
+
+export function resolveEffectiveGeminiVoice(
+  voice: string | undefined,
+  excludeVoice?: string
+): StockGeminiFixedVoice {
+  if (voice && voice !== "random" && (GEMINI_VOICE_POOL as readonly string[]).includes(voice)) {
+    return voice as StockGeminiFixedVoice;
+  }
+  const candidates = excludeVoice
+    ? GEMINI_VOICE_POOL.filter((v) => v !== excludeVoice)
+    : [...GEMINI_VOICE_POOL];
+  const pool = candidates.length ? candidates : [...GEMINI_VOICE_POOL];
+  return pool[Math.floor(Math.random() * pool.length)];
+}

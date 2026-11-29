@@ -222,12 +222,14 @@ interface StockJobRequest {
   voiceoverId?: string;
   voiceoverText?: string;
   ttsVoice?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoice"];
+  ttsVoiceUsed?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoiceUsed"];
   ttsEmotion?: Parameters<typeof renderFramedStockVideo>[0]["ttsEmotion"];
   ttsSpeed?: Parameters<typeof renderFramedStockVideo>[0]["ttsSpeed"];
   voiceVolume?: number;
   voiceDelaySeconds?: number;
   voiceDurationPolicy?: Parameters<typeof renderFramedStockVideo>[0]["voiceDurationPolicy"];
   autoDucking?: boolean;
+  patternInterruptZoom?: boolean;
   subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
   socialCaption?: string;
   socialHashtags?: string[];
@@ -296,12 +298,14 @@ async function processStockVideoJob(job: {
       voiceoverId: req.voiceoverId,
       voiceoverText: req.voiceoverText,
       ttsVoice: req.ttsVoice,
+      ttsVoiceUsed: req.ttsVoiceUsed,
       ttsEmotion: req.ttsEmotion,
       ttsSpeed: req.ttsSpeed,
       voiceVolume: req.voiceVolume,
       voiceDelaySeconds: req.voiceDelaySeconds,
       voiceDurationPolicy: req.voiceDurationPolicy,
       autoDucking: req.autoDucking,
+      patternInterruptZoom: req.patternInterruptZoom,
       subtitleConfig: req.subtitleConfig,
       socialCaption: req.socialCaption,
       socialHashtags: req.socialHashtags,

@@ -48,12 +48,14 @@ export async function POST(
     voiceoverId?: string;
     voiceoverText?: string;
     ttsVoice?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoice"];
+    ttsVoiceUsed?: Parameters<typeof renderFramedStockVideo>[0]["ttsVoiceUsed"];
     ttsEmotion?: Parameters<typeof renderFramedStockVideo>[0]["ttsEmotion"];
     ttsSpeed?: Parameters<typeof renderFramedStockVideo>[0]["ttsSpeed"];
     voiceVolume?: number;
     voiceDelaySeconds?: number;
     voiceDurationPolicy?: Parameters<typeof renderFramedStockVideo>[0]["voiceDurationPolicy"];
     autoDucking?: boolean;
+    patternInterruptZoom?: boolean;
     subtitleConfig?: Parameters<typeof renderFramedStockVideo>[0]["subtitleConfig"];
     socialCaption?: string;
     socialHashtags?: string[];
@@ -150,12 +152,14 @@ export async function POST(
     voiceoverId: body.voiceoverId,
     voiceoverText: body.voiceoverText,
     ttsVoice: body.ttsVoice,
+    ttsVoiceUsed: body.ttsVoiceUsed,
     ttsEmotion: body.ttsEmotion,
     ttsSpeed: body.ttsSpeed,
     voiceVolume: body.voiceVolume,
     voiceDelaySeconds: body.voiceDelaySeconds,
     voiceDurationPolicy: body.voiceDurationPolicy,
     autoDucking: body.autoDucking,
+    patternInterruptZoom: body.patternInterruptZoom,
     subtitleConfig: body.subtitleConfig,
     socialCaption: body.socialCaption,
     socialHashtags: body.socialHashtags,

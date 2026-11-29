@@ -52,3 +52,27 @@ test('stock studio exposes Gemini TTS voiceover, 5 subtitle styles, and toggleab
   assert.ok(ui.includes('glass_pill') && ui.includes('karaoke_glow'), 'must include stylish subtitle presets');
   assert.ok(ui.includes('autoDucking'), 'must support autoDucking toggle');
 });
+
+test('Firma Ayarlarını Sabitle persists every customizer template setting without gaps', () => {
+  const ui = readFileSync(new URL('../src/features/stock/stock-videos-studio.tsx', import.meta.url), 'utf8');
+  const settingsRoute = readFileSync(new URL('../src/app/api/projects/[projectId]/stock-videos/settings/route.ts', import.meta.url), 'utf8');
+  const expectedKeys = [
+    'frameStyle', 'headlineColor', 'subtitleColor', 'headlineFontSize', 'subtitleFontSize', 'headlineBgColor',
+    'logoPosition', 'logoSize', 'showBrandName', 'brandNameText', 'brandNameLayout', 'brandNameColor',
+    'selectedOverlayId', 'musicTrack', 'originalVolume', 'musicVolume', 'selectedOutroId',
+    'ttsVoice', 'ttsSpeed', 'ttsEmotion', 'voiceVolume', 'voiceDelaySeconds', 'autoDucking', 'voiceDurationPolicy',
+    'captionStyle', 'captionColor', 'captionPosition', 'captionFontSize', 'captionWordsPerLine', 'captionUppercase',
+    'autoHookHeadline', 'autoSocialCaption', 'includeBrandCta', 'aiToneStyle', 'useVisionAnalysis',
+    'engagementGoal', 'hookFormula', 'commentTriggerEnabled', 'patternInterruptZoom',
+  ];
+
+  const saveFnMatch = ui.match(/async function handleSaveSettings\(\)[\s\S]*?setSavingSettings\(false\);/);
+  assert.ok(saveFnMatch, 'handleSaveSettings must exist');
+  for (const key of expectedKeys) {
+    assert.ok(saveFnMatch[0].includes(key), `handleSaveSettings must save ${key}`);
+    assert.ok(settingsRoute.includes(key), `settings API must handle ${key}`);
+  }
+  assert.ok(ui.includes('typeof s.brandNameText === "string"'), 'empty brandNameText must hydrate cleanly');
+  assert.ok(ui.includes('typeof s.selectedOverlayId === "string"'), 'empty selectedOverlayId must hydrate cleanly');
+  assert.ok(ui.includes('typeof s.selectedOutroId === "string"'), 'empty selectedOutroId must hydrate cleanly');
+});

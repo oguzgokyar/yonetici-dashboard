@@ -46,6 +46,9 @@ import {
   type StockCaptionColor,
   type StockCaptionPosition,
   type StockCaptionStyle,
+  type StockEngagementGoal,
+  type StockHookFormula,
+  type StockTtsVoice,
   type StockVoiceDurationPolicy,
 } from "@/lib/subtitle-timing";
 import type { StockScriptToneStyle } from "@/lib/server/stock-script-generator";
@@ -211,20 +214,22 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   // Voiceover (Gemini TTS), Subtitle & Auto Hook/Caption states
   const [voiceoverText, setVoiceoverText] = useState<string>("");
-  const [ttsVoice, setTtsVoice] = useState<GeminiTtsVoice>("Kore");
+  const [ttsVoice, setTtsVoice] = useState<StockTtsVoice>("Kore");
   const [ttsEmotion, setTtsEmotion] = useState<RssVoiceEmotion>("calm");
   const [ttsSpeed, setTtsSpeed] = useState<RssVoiceSpeed>(1.0);
   const [voiceVolume, setVoiceVolume] = useState<number>(1.0);
   const [voiceDelaySeconds, setVoiceDelaySeconds] = useState<number>(0);
   const [voiceDurationPolicy, setVoiceDurationPolicy] = useState<StockVoiceDurationPolicy>("fit_voice");
   const [autoDucking, setAutoDucking] = useState<boolean>(true);
+  const [patternInterruptZoom, setPatternInterruptZoom] = useState<boolean>(false);
   const [generatingVoiceover, setGeneratingVoiceover] = useState<boolean>(false);
   const [generatedVoiceover, setGeneratedVoiceover] = useState<{
     id: string;
     url: string;
     durationSeconds: number;
     sourceText: string;
-    voice: GeminiTtsVoice;
+    voice: StockTtsVoice;
+    voiceUsed?: GeminiTtsVoice;
     emotion: RssVoiceEmotion;
     speed: RssVoiceSpeed;
   } | null>(null);
@@ -239,6 +244,10 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   const [autoHookHeadline, setAutoHookHeadline] = useState<boolean>(true);
   const [autoSocialCaption, setAutoSocialCaption] = useState<boolean>(true);
+  const [includeBrandCta, setIncludeBrandCta] = useState<boolean>(false);
+  const [engagementGoal, setEngagementGoal] = useState<StockEngagementGoal>("comments");
+  const [hookFormula, setHookFormula] = useState<StockHookFormula>("auto");
+  const [commentTriggerEnabled, setCommentTriggerEnabled] = useState<boolean>(true);
   const [aiTopicHint, setAiTopicHint] = useState<string>("");
   const [aiToneStyle, setAiToneStyle] = useState<StockScriptToneStyle>("hook_info");
   const [useVisionAnalysis, setUseVisionAnalysis] = useState<boolean>(false);
@@ -373,18 +382,19 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           if (s.logoPosition) setLogoPosition(s.logoPosition);
           if (typeof s.logoSize === "number") setLogoSize(s.logoSize);
           if (typeof s.showBrandName === "boolean") setShowBrandName(s.showBrandName);
-          if (s.brandNameText) setBrandNameText(s.brandNameText);
+          if (typeof s.brandNameText === "string") setBrandNameText(s.brandNameText);
           if (s.brandNameLayout) setBrandNameLayout(s.brandNameLayout);
           if (s.brandNameColor) setBrandNameColor(s.brandNameColor);
-          if (s.selectedOverlayId) setSelectedOverlayId(s.selectedOverlayId);
-          if (s.musicTrack) setMusicTrack(s.musicTrack);
+          if (typeof s.selectedOverlayId === "string") setSelectedOverlayId(s.selectedOverlayId);
+          if (typeof s.musicTrack === "string") setMusicTrack(s.musicTrack);
           if (typeof s.originalVolume === "number") setOriginalVolume(s.originalVolume);
           if (typeof s.musicVolume === "number") setMusicVolume(s.musicVolume);
-          if (s.selectedOutroId) setSelectedOutroId(s.selectedOutroId);
+          if (typeof s.selectedOutroId === "string") setSelectedOutroId(s.selectedOutroId);
           if (s.ttsVoice) setTtsVoice(s.ttsVoice);
           if (typeof s.ttsSpeed === "number") setTtsSpeed(s.ttsSpeed);
           if (s.ttsEmotion) setTtsEmotion(s.ttsEmotion);
           if (typeof s.voiceVolume === "number") setVoiceVolume(s.voiceVolume);
+          if (typeof s.voiceDelaySeconds === "number") setVoiceDelaySeconds(s.voiceDelaySeconds);
           if (typeof s.autoDucking === "boolean") setAutoDucking(s.autoDucking);
           if (s.voiceDurationPolicy) setVoiceDurationPolicy(s.voiceDurationPolicy);
           if (s.captionStyle) setCaptionStyle(s.captionStyle);
@@ -395,6 +405,13 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           if (typeof s.captionUppercase === "boolean") setCaptionUppercase(s.captionUppercase);
           if (typeof s.autoHookHeadline === "boolean") setAutoHookHeadline(s.autoHookHeadline);
           if (typeof s.autoSocialCaption === "boolean") setAutoSocialCaption(s.autoSocialCaption);
+          if (typeof s.includeBrandCta === "boolean") setIncludeBrandCta(s.includeBrandCta);
+          if (s.aiToneStyle) setAiToneStyle(s.aiToneStyle);
+          if (typeof s.useVisionAnalysis === "boolean") setUseVisionAnalysis(s.useVisionAnalysis);
+          if (s.engagementGoal) setEngagementGoal(s.engagementGoal);
+          if (s.hookFormula) setHookFormula(s.hookFormula);
+          if (typeof s.commentTriggerEnabled === "boolean") setCommentTriggerEnabled(s.commentTriggerEnabled);
+          if (typeof s.patternInterruptZoom === "boolean") setPatternInterruptZoom(s.patternInterruptZoom);
         }
       }
 
@@ -442,6 +459,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           ttsSpeed,
           ttsEmotion,
           voiceVolume,
+          voiceDelaySeconds,
           autoDucking,
           voiceDurationPolicy,
           captionStyle,
@@ -452,6 +470,13 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           captionUppercase,
           autoHookHeadline,
           autoSocialCaption,
+          includeBrandCta,
+          aiToneStyle,
+          useVisionAnalysis,
+          engagementGoal,
+          hookFormula,
+          commentTriggerEnabled,
+          patternInterruptZoom,
         }),
       });
       if (res.ok) {
@@ -715,6 +740,10 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           existingSubtitle: subtitle.trim() || undefined,
           autoHookHeadline,
           autoSocialCaption,
+          includeBrandCta,
+          engagementGoal,
+          hookFormula,
+          commentTriggerEnabled,
           useVisionAnalysis,
         }),
       });
@@ -754,6 +783,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         body: JSON.stringify({
           text: voiceoverText,
           voice: ttsVoice,
+          excludeVoice: ttsVoice === "random" ? generatedVoiceover?.voiceUsed : undefined,
           emotion: ttsEmotion,
           speed: ttsSpeed,
         }),
@@ -768,10 +798,12 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         durationSeconds: data.durationSeconds,
         sourceText: voiceoverText.trim(),
         voice: ttsVoice,
+        voiceUsed: data.voiceUsed,
         emotion: ttsEmotion,
         speed: ttsSpeed,
       });
-      setFeedback(`✓ Gemini TTS sesi hazır (${Number(data.durationSeconds).toFixed(1)} sn · ${data.modelUsed}). Oynatıcıdan önizleyebilirsiniz.`);
+      const voiceLabel = ttsVoice === "random" && data.voiceUsed ? `Rastgele → ${data.voiceUsed}` : (data.voiceUsed || ttsVoice);
+      setFeedback(`✓ Gemini TTS sesi hazır (${Number(data.durationSeconds).toFixed(1)} sn · ${voiceLabel} · ${data.modelUsed}). Oynatıcıdan önizleyebilirsiniz.`);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : String(err));
     } finally {
@@ -819,12 +851,14 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           voiceoverId: activeVoiceover?.id || undefined,
           voiceoverText: voiceoverText.trim() || undefined,
           ttsVoice,
+          ttsVoiceUsed: activeVoiceover?.voiceUsed || undefined,
           ttsEmotion,
           ttsSpeed,
           voiceVolume,
           voiceDelaySeconds,
           voiceDurationPolicy,
           autoDucking,
+          patternInterruptZoom,
           subtitleConfig: {
             enabled: captionStyle !== "off",
             text: customSubtitleText.trim() || undefined,
@@ -1385,6 +1419,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       voiceVolume,
                       voiceDelaySeconds,
                       autoDucking,
+                      patternInterruptZoom,
                       subtitleConfig: effectiveSubtitleText
                         ? {
                             text: effectiveSubtitleText,
@@ -1443,6 +1478,17 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                     <button type="button" className="button secondary" onClick={() => setOverlayModalOpen(true)}>
                       Özel Çerçeve Seç / Yönet
                     </button>
+                  </div>
+
+                  <div className="stock-ai-toggle-bar" style={{ marginTop: "8px" }}>
+                    <label className={`stock-toggle-chip ${patternInterruptZoom ? "active" : ""}`} title="Hareketsiz stok kliplerde izleyici tutundurmasını artırmak için %7 akıcı yakınlaşma uygular">
+                      <input
+                        type="checkbox"
+                        checked={patternInterruptZoom}
+                        onChange={(e) => setPatternInterruptZoom(e.target.checked)}
+                      />
+                      <span>Dinamik Retention Yakınlaştırması (%7 Zoom)</span>
+                    </label>
                   </div>
                 </StockAccordionSection>
 
@@ -1688,16 +1734,26 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                   title="Seslendirme & AI Metin"
                   summary={
                     activeVoiceover
-                      ? `Hazır (${activeVoiceover.durationSeconds.toFixed(1)}s · ${ttsVoice})`
+                      ? `Hazır (${activeVoiceover.durationSeconds.toFixed(1)}s · ${ttsVoice === "random" && activeVoiceover.voiceUsed ? `Rastgele→${activeVoiceover.voiceUsed}` : ttsVoice})`
                       : voiceoverText.trim()
-                        ? `${currentVoiceWordCount} kelime (~${estimatedVoiceSeconds.toFixed(1)}s) · Önizleme bekliyor`
-                        : "Dış ses eklenmedi"
+                        ? `${currentVoiceWordCount} kelime (~${estimatedVoiceSeconds.toFixed(1)}s) · ${ttsVoice === "random" ? "Rastgele Ses" : ttsVoice}`
+                        : ttsVoice === "random"
+                          ? "Dış ses yok · Rastgele TTS seçili"
+                          : "Dış ses eklenmedi"
                   }
                   icon={<Mic size={15} />}
                   openSection={openCustomizerSection}
                   onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
                 >
                   <div className="stock-ai-toggle-bar">
+                    <label className={`stock-toggle-chip ${includeBrandCta ? "active" : ""}`} title="Kapalıyken seslendirme ve altyazı marka/program reklamı yapmaz, sadece içeriğe odaklanır">
+                      <input
+                        type="checkbox"
+                        checked={includeBrandCta}
+                        onChange={(e) => setIncludeBrandCta(e.target.checked)}
+                      />
+                      <span>Marka Göndermesi / CTA Ekle</span>
+                    </label>
                     <label className={`stock-toggle-chip ${autoHookHeadline ? "active" : ""}`}>
                       <input
                         type="checkbox"
@@ -1714,6 +1770,14 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       />
                       <span>Otomatik Açıklama</span>
                     </label>
+                    <label className={`stock-toggle-chip ${commentTriggerEnabled ? "active" : ""}`} title="Algoritma sinyali için videonun sonunda izleyiciye kısa bir sohbet/puan sorusu sorar">
+                      <input
+                        type="checkbox"
+                        checked={commentTriggerEnabled}
+                        onChange={(e) => setCommentTriggerEnabled(e.target.checked)}
+                      />
+                      <span>Yorum Sorusu Kapanışı</span>
+                    </label>
                     <label className={`stock-toggle-chip ${useVisionAnalysis ? "active" : ""}`} title="Videodan 3 kare alıp sahneye uygun metin yazar">
                       <input
                         type="checkbox"
@@ -1721,6 +1785,35 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                         onChange={(e) => setUseVisionAnalysis(e.target.checked)}
                       />
                       <span>Videoyu Görerek Yaz</span>
+                    </label>
+                  </div>
+
+                  <div className="stock-vo-grid">
+                    <label className="stock-field-col">
+                      <small>Kanca Kalıbı (İlk 3 sn)</small>
+                      <select
+                        className="custom-input"
+                        value={hookFormula}
+                        onChange={(e) => setHookFormula(e.target.value as StockHookFormula)}
+                      >
+                        <option value="auto">Otomatik Seçim</option>
+                        <option value="negative_curiosity">Negatif Merak (Hata Önleme)</option>
+                        <option value="contrarian">Ters Köşe / Ezber Bozan</option>
+                        <option value="result_first">Sonucu Başa Koy</option>
+                      </select>
+                    </label>
+                    <label className="stock-field-col">
+                      <small>Etkileşim Hedefi</small>
+                      <select
+                        className="custom-input"
+                        value={engagementGoal}
+                        onChange={(e) => setEngagementGoal(e.target.value as StockEngagementGoal)}
+                      >
+                        <option value="comments">Yorum Odaklı (Soru &amp; Tartışma)</option>
+                        <option value="saves">Kaydetme Mıknatısı (Save)</option>
+                        <option value="shares">Paylaşma Mıknatısı (Share)</option>
+                        <option value="balanced">Dengeli Değer Akışı</option>
+                      </select>
                     </label>
                   </div>
 
@@ -1776,8 +1869,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       <select
                         className="custom-input"
                         value={ttsVoice}
-                        onChange={(e) => setTtsVoice(e.target.value as GeminiTtsVoice)}
+                        onChange={(e) => setTtsVoice(e.target.value as StockTtsVoice)}
                       >
+                        <option value="random">🎲 Rastgele (Her Üretimde Farklı Ses)</option>
                         {GEMINI_TTS_VOICE_OPTIONS.map((v) => (
                           <option key={v.id} value={v.id}>{v.label}</option>
                         ))}
@@ -1838,6 +1932,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                     {activeVoiceover && (
                       <span className="stock-vo-ready-pill">
                         <Check size={12} /> {activeVoiceover.durationSeconds.toFixed(1)}s hazır
+                        {activeVoiceover.voiceUsed ? ` · ${activeVoiceover.voiceUsed}` : ""}
                       </span>
                     )}
                     {voiceoverText.trim() && (
@@ -2040,7 +2135,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                 <div className="stock-save-settings-bar">
                   <div>
                     <strong>Firma Ayarlarını Sabitle</strong>
-                    <p>Çerçeve, renkler, logo ve outro ayarlarını bu marka için kaydet</p>
+                    <p>Çerçeve, renkler, logo, seslendirme, altyazı, AI ve etkileşim ayarlarını bu marka için kaydet</p>
                   </div>
                   <button
                     type="button"

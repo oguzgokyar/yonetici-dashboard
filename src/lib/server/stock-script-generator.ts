@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { brandConceptInstruction, type BrandConcept } from "../brand-concept.ts";
-import { cleanTextForTts, recommendedWordBudget } from "../subtitle-timing.ts";
+import {
+  cleanTextForTts,
+  recommendedWordBudget,
+  type StockEngagementGoal,
+  type StockHookFormula,
+} from "../subtitle-timing.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -28,6 +33,10 @@ export interface StockScriptPromptInput {
   toneStyle: StockScriptToneStyle;
   autoHookHeadline: boolean;
   autoSocialCaption: boolean;
+  includeBrandCta?: boolean;
+  engagementGoal?: StockEngagementGoal;
+  hookFormula?: StockHookFormula;
+  commentTriggerEnabled?: boolean;
 }
 
 export interface GeneratedStockScriptResult {
@@ -41,15 +50,33 @@ export interface GeneratedStockScriptResult {
 }
 
 const TONE_DIRECTIVES: Record<StockScriptToneStyle, string> = {
-  hook_info: "İlk 2 saniyede merak uyandıran kanca at, ardından somut 1 bilgi/fayda ver ve kısa CTA ile bitir.",
-  problem_solution: "İzleyicinin yaşadığı net bir sorunu hatırlat, videodaki çözümü göster ve eyleme çağır.",
-  story: "Samimi, akıcı ve sıcak bir hikâye anlatıcısı diliyle sahneyi marka değerine bağla.",
-  punchy_cta: "Çok kısa, ritmik ve enerjik cümlelerle doğrudan dikkat çekip aksiyona yönlendir.",
+  hook_info: "İlk 2 saniyede merak uyandıran kanca at, ardından somut 1 bilgi/fayda ver ve etkileyici bir kapanışla bitir.",
+  problem_solution: "İzleyicinin yaşadığı net bir sorunu hatırlat, videodaki çözümü göster ve uygulanabilir bir çıkarımla bitir.",
+  story: "Samimi, akıcı ve sıcak bir hikâye anlatıcısı diliyle sahneyi güçlü bir mesaja bağla.",
+  punchy_cta: "Çok kısa, ritmik ve enerjik cümlelerle doğrudan dikkat çekip etkileşime yönlendir.",
+};
+
+const HOOK_FORMULA_DIRECTIVES: Record<StockHookFormula, string> = {
+  auto: "İlk 1.5-2 saniyede kaydırmayı durduran keskin bir merak veya değer kancası ile başla.",
+  negative_curiosity: "İlk cümlede Negatif Merak / Hata Önleme kancası kullan (ör. 'Bunu bilmeden sakın...', 'Çoğu kişi bu hatayı yapıyor...').",
+  contrarian: "İlk cümlede Ters Köşe / Ezber Bozan kanca kullan (ör. 'Herkes ... sanıyor ama gerçek bambaşka').",
+  result_first: "İlk 2 saniyede en şaşırtıcı sonucu/faydayı baştan söyle, ardından nedenini veya nasılını açıkla.",
+};
+
+const ENGAGEMENT_GOAL_DIRECTIVES: Record<StockEngagementGoal, string> = {
+  balanced: "İzleyiciyi sonuna kadar tutan net değer akışı kur ve doğal bir etkileşim kapanışı yap.",
+  comments: "Algoritma kuralı (1 yorum = 10 beğeni): Son cümlede izleyiciyi ikiye bölen veya 1-10 arası puanlama isteyen kısa bir açık soru sor.",
+  saves: "Kaydetme mıknatısı: Son cümlede değer odaklı doğal bir kaydetme nedeni ver (ör. 'Lazım olduğunda aramamak için kaydet').",
+  shares: "Paylaşma mıknatısı: Son cümlede izleyiciyi bunu bilmesi gereken bir arkadaşına göndermeye teşvik et.",
 };
 
 export function buildStockScriptPrompt(input: StockScriptPromptInput): string {
   const budget = recommendedWordBudget(input.durationSeconds, input.voiceSpeed);
   const minWords = Math.max(6, Math.round(budget * 0.78));
+  const includeBrand = input.includeBrandCta === true;
+  const engagementGoal: StockEngagementGoal = input.engagementGoal || "comments";
+  const hookFormula: StockHookFormula = input.hookFormula || "auto";
+  const commentTrigger = input.commentTriggerEnabled !== false;
 
   const jsonShapeParts = [
     `  "voiceoverText": "Sadece okunacak temiz Türkçe konuşma metni (${minWords}-${budget} kelime arası, emoji/hashtag/markdown YOK)"`,
@@ -72,7 +99,7 @@ export function buildStockScriptPrompt(input: StockScriptPromptInput): string {
 
   if (input.autoSocialCaption) {
     jsonShapeParts.push(
-      `  "socialDescription": "Instagram/TikTok/YouTube uyumlu akıcı Türkçe paylaşım açıklaması (2-4 cümle + CTA)"`,
+      `  "socialDescription": "Instagram/TikTok/YouTube uyumlu akıcı Türkçe paylaşım açıklaması (2-4 cümle)"`,
       `  "hashtags": ["#Etiket1", "#Etiket2", "#Etiket3", "#Etiket4", "#Etiket5"]`
     );
     taskRules.push(
@@ -91,18 +118,33 @@ export function buildStockScriptPrompt(input: StockScriptPromptInput): string {
     input.userHint?.trim() ? `Kullanıcı Notu / Konusu: ${input.userHint.trim()}` : "",
   ].filter(Boolean);
 
-  return `MARKA KİMLİĞİ:
+  const brandOrContentSection = includeBrand
+    ? `MARKA KİMLİĞİ (Marka göndermesi ve CTA eklenebilir):
 Marka Adı: ${input.brand.brandName || "Belirtilmedi"}
 Sektör: ${input.brand.industry || "Belirtilmedi"}
 Hedef Kitle: ${input.brand.audience || "Genel kitle"}
 İletişim Tonu: ${input.brand.tone || "Profesyonel ve samimi"}
 Varsayılan CTA: ${input.brand.defaultCta || "Detaylı bilgi için profilimize göz atın"}
-${brandConceptInstruction(input.brandConcept)}
+${brandConceptInstruction(input.brandConcept)}`
+    : `SAF İÇERİK KURALI (MARKA GÖNDERMESİ KAPALI):
+Seslendirme metninde, altyazıda, kanca başlıkta ve açıklamada marka adı, firma/program adı, ürün reklamı veya "programı keşfet / kayıt ol / bize ulaş / profilimize göz at" gibi ticari yönlendirme cümleleri KESİNLİKLE KULLANMA. Yalnızca videodaki konuya, bilgiye veya görsel hikâyeye odaklan.
+Konu Alanı: ${input.brand.industry || "Genel"} · Dil Tonu: ${input.brand.tone || "Doğal, merak uyandıran ve samimi"}`;
+
+  const engagementSection = [
+    `KANCA FORMÜLÜ: ${HOOK_FORMULA_DIRECTIVES[hookFormula] || HOOK_FORMULA_DIRECTIVES.auto}`,
+    `ETKİLEŞİM HEDEFİ: ${ENGAGEMENT_GOAL_DIRECTIVES[engagementGoal] || ENGAGEMENT_GOAL_DIRECTIVES.comments}`,
+    commentTrigger && engagementGoal !== "comments"
+      ? "EK KURAL: Kapanışta izleyicinin fikrini veya puanını soran markadan bağımsız kısa bir sohbet sorusu ekle."
+      : "",
+  ].filter(Boolean).join("\n");
+
+  return `${brandOrContentSection}
 
 VİDEO VE SAHNE BAĞLAMI:
 ${contextLines.join("\n")}
 
 ANLATIM YAKLAŞIMI: ${TONE_DIRECTIVES[input.toneStyle] || TONE_DIRECTIVES.hook_info}
+${engagementSection}
 
 GÖREV KURALLARI:
 ${taskRules.join("\n")}

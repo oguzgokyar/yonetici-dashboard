@@ -57,6 +57,7 @@ export type StockFramedVideoProps = {
   voiceVolume?: number;
   voiceDelaySeconds?: number;
   autoDucking?: boolean;
+  patternInterruptZoom?: boolean;
   subtitleConfig?: StockFramedSubtitlePreviewProps;
 };
 
@@ -114,6 +115,7 @@ export function StockFramedVideo({
   voiceVolume = 1,
   voiceDelaySeconds = 0,
   autoDucking = true,
+  patternInterruptZoom = false,
   subtitleConfig,
 }: StockFramedVideoProps) {
   const frame = useCurrentFrame();
@@ -131,6 +133,13 @@ export function StockFramedVideo({
   const startFromFrames = timeline?.trimStartFrames ?? 0;
   const outroDurationFrames = timeline?.outroDurationInFrames ?? 0;
   const mainDuration = timeline?.mainDurationInFrames ?? 0;
+  const zoomScale = patternInterruptZoom ? 1 + 0.07 * Math.min(1, frame / Math.max(1, mainDuration)) : 1;
+  const fgVideoStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    transform: patternInterruptZoom ? `scale(${zoomScale.toFixed(4)})` : undefined,
+  };
 
   // Entrance spring for headline
   const headlineSpring = spring({
@@ -229,7 +238,7 @@ export function StockFramedVideo({
                 src={videoSrc}
                 startFrom={startFromFrames}
                 volume={originalVolume}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                style={fgVideoStyle}
               />
             </AbsoluteFill>
           )}
@@ -251,7 +260,7 @@ export function StockFramedVideo({
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={fgVideoStyle}
                 />
               )}
             </div>
@@ -274,7 +283,7 @@ export function StockFramedVideo({
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={fgVideoStyle}
                 />
               )}
             </div>
@@ -297,7 +306,7 @@ export function StockFramedVideo({
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={fgVideoStyle}
                 />
               )}
             </div>
@@ -320,7 +329,7 @@ export function StockFramedVideo({
                   src={videoSrc}
                   startFrom={startFromFrames}
                   volume={originalVolume}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={fgVideoStyle}
                 />
               )}
             </div>

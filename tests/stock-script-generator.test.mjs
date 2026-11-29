@@ -49,3 +49,51 @@ test('buildStockScriptPrompt respects autoHookHeadline and autoSocialCaption fla
   assert.equal(sanitized.socialDescription, 'Evinize sıcaklık katın.');
   assert.deepEqual(sanitized.hashtags, ['#MeseMasa', '#Dekorasyon']);
 });
+
+test('includeBrandCta=false omits brand name/CTA and applies Agency Agents engagement triggers', async () => {
+  const { buildStockScriptPrompt } = await import(genUrl.href);
+
+  const brandFreePrompt = buildStockScriptPrompt({
+    brand: {
+      brandName: 'Atölye Hanem',
+      industry: 'Robotik Eğitim',
+      tone: 'Samimi',
+      defaultCta: 'Atölye programını keşfet!',
+    },
+    brandConcept: { summary: 'Atölye Hanem çocuk atölyeleri' },
+    videoName: 'robot_kol.mp4',
+    durationSeconds: 15,
+    voiceSpeed: 1.0,
+    toneStyle: 'hook_info',
+    autoHookHeadline: true,
+    autoSocialCaption: true,
+    includeBrandCta: false,
+    engagementGoal: 'comments',
+    hookFormula: 'negative_curiosity',
+    commentTriggerEnabled: true,
+  });
+
+  assert.ok(!brandFreePrompt.includes('Atölye Hanem'), 'must NOT leak brandName when includeBrandCta=false');
+  assert.ok(!brandFreePrompt.includes('Atölye programını keşfet'), 'must NOT leak defaultCta when includeBrandCta=false');
+  assert.ok(brandFreePrompt.includes('SAF İÇERİK KURALI'), 'must enforce brand-free content rule');
+  assert.ok(brandFreePrompt.includes('Negatif Merak'), 'must apply selected hookFormula');
+  assert.ok(brandFreePrompt.includes('1 yorum = 10 beğeni'), 'must apply comment trigger directive');
+
+  const brandedPrompt = buildStockScriptPrompt({
+    brand: { brandName: 'Atölye Hanem', defaultCta: 'Atölye programını keşfet!' },
+    brandConcept: {},
+    videoName: 'robot_kol.mp4',
+    durationSeconds: 15,
+    voiceSpeed: 1.0,
+    toneStyle: 'hook_info',
+    autoHookHeadline: false,
+    autoSocialCaption: false,
+    includeBrandCta: true,
+    engagementGoal: 'saves',
+    hookFormula: 'auto',
+    commentTriggerEnabled: false,
+  });
+
+  assert.ok(brandedPrompt.includes('Atölye Hanem'), 'must include brandName when includeBrandCta=true');
+  assert.ok(brandedPrompt.includes('Atölye programını keşfet'), 'must include defaultCta when includeBrandCta=true');
+});

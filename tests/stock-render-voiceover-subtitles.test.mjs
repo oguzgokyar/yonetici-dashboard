@@ -44,6 +44,7 @@ async function loadRenderer(db, localPath) {
   const helpers = {
     ...(await import('../src/lib/stock-timeline.ts')),
     ...(await import('../src/lib/stock-render-timing.ts')),
+    ...(await import('../src/lib/subtitle-timing.ts')),
     ...(await import('../src/lib/server/stock-ass-subtitles.ts')),
   };
   globalThis.__voRenderTest = {
@@ -54,11 +55,19 @@ async function loadRenderer(db, localPath) {
     withTransientMusic: () => assert.fail('no music'),
     mixMusicIntoVideo: () => assert.fail('no music'),
     resolveVoiceoverFilePath: (id) => path.join(process.cwd(), '.data', 'stock-voiceovers', `${id}.mp3`),
-    getOrCreateStockVoiceover: async () => assert.fail('should use pre-cached voiceoverId'),
+    getOrCreateStockVoiceover: async (input) => ({
+      voiceoverId: '0123456789abcdef0123456789abcdef',
+      audioPath: path.join(process.cwd(), '.data', 'stock-voiceovers', '0123456789abcdef0123456789abcdef.mp3'),
+      audioUrl: '/api/projects/project/stock-videos/voiceover/0123456789abcdef0123456789abcdef',
+      durationSeconds: 2.1,
+      modelUsed: 'gemini-test',
+      cleanedText: input.text,
+      cached: true,
+    }),
     probeAudioDurationSeconds: async (file) => Number(probe(file).format.duration),
   };
   const injected =
-    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds } = globalThis.__voRenderTest;\n';
+    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds, resolveEffectiveGeminiVoice } = globalThis.__voRenderTest;\n';
   const code = ts.transpileModule(
     injected +
       original
@@ -128,6 +137,20 @@ test('renderer extends video via tpad to fit voiceover, mixes voiceover audio, b
     assert.ok(rms(output, 0.3, 1.5) > 0.05, 'voiceover audio must be audible in output');
     assert.equal(result.metadata.socialCaption, 'Açıklama metni');
     assert.deepEqual(result.metadata.socialHashtags, ['#MarkaMotoru']);
+
+    // Test random voice resolution + patternInterruptZoom
+    const randomResult = await renderFramedStockVideo({
+      projectId: 'project',
+      stockVideoId: 'video',
+      frameStyle: 'none',
+      logoPosition: 'none',
+      voiceoverText: 'Rastgele ses ve dinamik zoom testi.',
+      ttsVoice: 'random',
+      patternInterruptZoom: true,
+    });
+    const { GEMINI_VOICE_POOL } = await import('../src/lib/subtitle-timing.ts');
+    assert.ok(GEMINI_VOICE_POOL.includes(randomResult.metadata.ttsVoiceUsed), 'must record resolved random voice in metadata');
+    assert.ok(randomResult.durationSeconds >= 2.0);
   } finally {
     process.chdir(cwd);
     db.close();

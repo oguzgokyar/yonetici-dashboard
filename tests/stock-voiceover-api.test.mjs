@@ -13,3 +13,9 @@ test('stock voiceover cache and API routes exist', () => {
   assert.ok(existsSync(new URL('../src/app/api/projects/[projectId]/stock-videos/voiceover/route.ts', import.meta.url)));
   assert.ok(existsSync(new URL('../src/app/api/projects/[projectId]/stock-videos/voiceover/[voiceoverId]/route.ts', import.meta.url)));
 });
+
+test('voiceover route supports random voice selection via resolveEffectiveGeminiVoice', () => {
+  const route = readFileSync(new URL('../src/app/api/projects/[projectId]/stock-videos/voiceover/route.ts', import.meta.url), 'utf8');
+  assert.ok(route.includes('resolveEffectiveGeminiVoice'), 'voiceover route must resolve random voice');
+  assert.ok(route.includes('voiceUsed'), 'voiceover route must return voiceUsed');
+});

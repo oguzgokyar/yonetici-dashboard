@@ -15,7 +15,12 @@ import { withTransientMusic, mixMusicIntoVideo } from "@/lib/server/transient-mu
 import { writeStockAssFile } from "@/lib/server/stock-ass-subtitles";
 import { getOrCreateStockVoiceover, resolveVoiceoverFilePath } from "@/lib/server/stock-voiceover-cache";
 import { probeAudioDurationSeconds } from "@/lib/server/rss-tts-service";
-import type { StockSubtitleConfig, StockVoiceDurationPolicy } from "@/lib/subtitle-timing";
+import {
+  resolveEffectiveGeminiVoice,
+  type StockSubtitleConfig,
+  type StockTtsVoice,
+  type StockVoiceDurationPolicy,
+} from "@/lib/subtitle-timing";
 import type { GeminiTtsVoice, RssVoiceEmotion, RssVoiceSpeed } from "@/features/generation/rss-video/types";
 
 const execFileAsync = promisify(execFile);
@@ -72,13 +77,15 @@ export type RenderStockVideoOptions = {
   trimEndSeconds?: number;
   voiceoverId?: string;
   voiceoverText?: string;
-  ttsVoice?: GeminiTtsVoice;
+  ttsVoice?: StockTtsVoice;
+  ttsVoiceUsed?: GeminiTtsVoice;
   ttsEmotion?: RssVoiceEmotion;
   ttsSpeed?: RssVoiceSpeed;
   voiceVolume?: number;
   voiceDelaySeconds?: number;
   voiceDurationPolicy?: StockVoiceDurationPolicy;
   autoDucking?: boolean;
+  patternInterruptZoom?: boolean;
   subtitleConfig?: Partial<StockSubtitleConfig>;
   socialCaption?: string;
   socialHashtags?: string[];
@@ -612,6 +619,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   // Optional Gemini TTS Voiceover resolution
   let voiceoverPath = "";
   let voiceDurationSeconds = 0;
+  let ttsVoiceUsed: GeminiTtsVoice | undefined = options.ttsVoiceUsed;
   const voiceDelaySeconds = typeof options.voiceDelaySeconds === "number" && Number.isFinite(options.voiceDelaySeconds)
     ? Math.max(0, Math.min(5, options.voiceDelaySeconds))
     : 0;
@@ -626,10 +634,12 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     }
   }
   if (!voiceoverPath && options.voiceoverText && options.voiceoverText.trim()) {
+    const resolvedVoice = resolveEffectiveGeminiVoice(options.ttsVoice || "Kore");
+    ttsVoiceUsed = resolvedVoice;
     const voRes = await getOrCreateStockVoiceover({
       projectId: options.projectId,
       text: options.voiceoverText,
-      voice: options.ttsVoice || "Kore",
+      voice: resolvedVoice,
       emotion: options.ttsEmotion || "calm",
       speed: options.ttsSpeed || 1.0,
     });
@@ -658,14 +668,19 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   // Compose video filters
   const filterParts: string[] = [];
   let currentVideoOut = "v_frame";
+  const zoomDur = Math.max(1, effectiveDuration).toFixed(3);
+  const makeDynamicZoom = (w: number, h: number) =>
+    options.patternInterruptZoom
+      ? `,scale=w='trunc(${w}*(1+0.07*min(t/${zoomDur},1))/2)*2':h='trunc(${h}*(1+0.07*min(t/${zoomDur},1))/2)*2':eval=frame,crop=${w}:${h}`
+      : "";
 
   if (frameStyle === "none") {
     // Direct full-screen 9:16 crop/fill without blur background or frame border
-    filterParts.push("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[v_frame]");
+    filterParts.push(`[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${makeDynamicZoom(1080, 1920)}[v_frame]`);
   } else {
     filterParts.push(
       "[0:v]scale=1240:2200:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=32:5,eq=brightness=-0.18:saturation=1.2[bg]",
-      `[0:v]scale=${fgW}:${fgH}:force_original_aspect_ratio=increase,crop=${fgW}:${fgH}[fg_raw]`,
+      `[0:v]scale=${fgW}:${fgH}:force_original_aspect_ratio=increase,crop=${fgW}:${fgH}${makeDynamicZoom(fgW, fgH)}[fg_raw]`,
       "[fg_raw][1:v]alphamerge[fg_rounded]",
       `[bg][fg_rounded]overlay=${fgX}:${fgY}[v_fg]`,
       "[v_fg][2:v]overlay=0:0[v_frame]"
@@ -966,6 +981,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
       headline: titleText,
       subtitle: subText,
       sourceStockVideoId: stockRow.id,
+      ...(ttsVoiceUsed ? { ttsVoiceUsed } : {}),
       ...(options.voiceoverText?.trim() ? { voiceoverText: options.voiceoverText.trim() } : {}),
       ...(options.socialCaption?.trim() ? { socialCaption: options.socialCaption.trim() } : {}),
       ...(Array.isArray(options.socialHashtags) && options.socialHashtags.length ? { socialHashtags: options.socialHashtags } : {}),

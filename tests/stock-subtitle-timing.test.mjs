@@ -39,3 +39,18 @@ test('alignTurkishPhonetics distributes words across speech duration with pause 
   const cleaned = cleanTextForTts('  Harika **video** #keşfet https://example.com 🔥 hemen izle!  ');
   assert.equal(cleaned, 'Harika video hemen izle!');
 });
+
+test('resolveEffectiveGeminiVoice resolves fixed voices directly and randomizes from pool', async () => {
+  const { resolveEffectiveGeminiVoice, GEMINI_VOICE_POOL } = await import(modUrl.href);
+
+  assert.equal(resolveEffectiveGeminiVoice('Aoede'), 'Aoede');
+  assert.ok(Array.isArray(GEMINI_VOICE_POOL) && GEMINI_VOICE_POOL.length === 5);
+
+  const picked = resolveEffectiveGeminiVoice('random');
+  assert.ok(GEMINI_VOICE_POOL.includes(picked), `picked voice ${picked} must belong to pool`);
+
+  for (let i = 0; i < 10; i++) {
+    const next = resolveEffectiveGeminiVoice('random', 'Kore');
+    assert.notEqual(next, 'Kore', 'must avoid excluded voice when alternatives exist');
+  }
+});

@@ -35,6 +35,14 @@ type StockProjectSettingsRow = {
   caption_uppercase?: number;
   auto_hook_headline?: number;
   auto_social_caption?: number;
+  voice_delay_seconds?: number;
+  ai_tone_style?: string;
+  use_vision_analysis?: number;
+  include_brand_cta?: number;
+  engagement_goal?: string;
+  hook_formula?: string;
+  comment_trigger_enabled?: number;
+  pattern_interrupt_zoom?: number;
   updated_at: string;
 };
 
@@ -111,6 +119,14 @@ export async function GET(
           captionUppercase: settingsRow.caption_uppercase !== 0,
           autoHookHeadline: settingsRow.auto_hook_headline !== 0,
           autoSocialCaption: settingsRow.auto_social_caption !== 0,
+          voiceDelaySeconds: typeof settingsRow.voice_delay_seconds === "number" ? settingsRow.voice_delay_seconds : 0,
+          aiToneStyle: settingsRow.ai_tone_style || "hook_info",
+          useVisionAnalysis: Boolean(settingsRow.use_vision_analysis),
+          includeBrandCta: Boolean(settingsRow.include_brand_cta),
+          engagementGoal: settingsRow.engagement_goal || "comments",
+          hookFormula: settingsRow.hook_formula || "auto",
+          commentTriggerEnabled: settingsRow.comment_trigger_enabled !== 0,
+          patternInterruptZoom: Boolean(settingsRow.pattern_interrupt_zoom),
         }
       : null,
     outros: outrosRows.map((o) => ({
@@ -168,6 +184,14 @@ export async function POST(
     captionUppercase?: boolean;
     autoHookHeadline?: boolean;
     autoSocialCaption?: boolean;
+    voiceDelaySeconds?: number;
+    aiToneStyle?: string;
+    useVisionAnalysis?: boolean;
+    includeBrandCta?: boolean;
+    engagementGoal?: string;
+    hookFormula?: string;
+    commentTriggerEnabled?: boolean;
+    patternInterruptZoom?: boolean;
   };
 
   if (body.syncFromBrand) {
@@ -207,7 +231,7 @@ export async function POST(
   const brandNameLayout = body.brandNameLayout === "stack" ? "stack" : "row";
   const brandNameColor = body.brandNameColor || "#ffffff";
   const selectedOverlayId = (body.selectedOverlayId || "").trim();
-  const musicTrack = body.musicTrack || "/audio/ambient_track.mp3";
+  const musicTrack = body.musicTrack !== undefined ? (body.musicTrack || "none") : "/audio/ambient_track.mp3";
   const originalVolume = typeof body.originalVolume === "number" ? body.originalVolume : 1.0;
   const musicVolume = typeof body.musicVolume === "number" ? body.musicVolume : 0.4;
   const selectedOutroId = body.selectedOutroId || "";
@@ -225,6 +249,14 @@ export async function POST(
   const captionUppercase = body.captionUppercase === false ? 0 : 1;
   const autoHookHeadline = body.autoHookHeadline === false ? 0 : 1;
   const autoSocialCaption = body.autoSocialCaption === false ? 0 : 1;
+  const voiceDelaySeconds = typeof body.voiceDelaySeconds === "number" ? Math.max(0, Math.min(5, body.voiceDelaySeconds)) : 0;
+  const aiToneStyle = body.aiToneStyle || "hook_info";
+  const useVisionAnalysis = body.useVisionAnalysis ? 1 : 0;
+  const includeBrandCta = body.includeBrandCta ? 1 : 0;
+  const engagementGoal = body.engagementGoal || "comments";
+  const hookFormula = body.hookFormula || "auto";
+  const commentTriggerEnabled = body.commentTriggerEnabled === false ? 0 : 1;
+  const patternInterruptZoom = body.patternInterruptZoom ? 1 : 0;
 
   if (selectedOutroId) {
     const outro = db.prepare("SELECT id FROM project_outro_videos WHERE id = ? AND project_id = ?")
@@ -249,8 +281,10 @@ export async function POST(
       music_track, original_volume, music_volume, selected_outro_id,
       tts_voice, tts_speed, tts_emotion, voice_volume, auto_ducking, voice_duration_policy,
       caption_style, caption_color, caption_position, caption_font_size, caption_words_per_line, caption_uppercase,
-      auto_hook_headline, auto_social_caption, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      auto_hook_headline, auto_social_caption,
+      voice_delay_seconds, ai_tone_style, use_vision_analysis, include_brand_cta,
+      engagement_goal, hook_formula, comment_trigger_enabled, pattern_interrupt_zoom, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET
       frame_style = excluded.frame_style,
       headline_color = excluded.headline_color,
@@ -283,6 +317,14 @@ export async function POST(
       caption_uppercase = excluded.caption_uppercase,
       auto_hook_headline = excluded.auto_hook_headline,
       auto_social_caption = excluded.auto_social_caption,
+      voice_delay_seconds = excluded.voice_delay_seconds,
+      ai_tone_style = excluded.ai_tone_style,
+      use_vision_analysis = excluded.use_vision_analysis,
+      include_brand_cta = excluded.include_brand_cta,
+      engagement_goal = excluded.engagement_goal,
+      hook_formula = excluded.hook_formula,
+      comment_trigger_enabled = excluded.comment_trigger_enabled,
+      pattern_interrupt_zoom = excluded.pattern_interrupt_zoom,
       updated_at = excluded.updated_at
   `).run(
     projectId,
@@ -317,6 +359,14 @@ export async function POST(
     captionUppercase,
     autoHookHeadline,
     autoSocialCaption,
+    voiceDelaySeconds,
+    aiToneStyle,
+    useVisionAnalysis,
+    includeBrandCta,
+    engagementGoal,
+    hookFormula,
+    commentTriggerEnabled,
+    patternInterruptZoom,
     now
   );
 

@@ -11,7 +11,11 @@ import {
   type StockScriptToneStyle,
 } from "@/lib/server/stock-script-generator";
 import type { BrandConcept } from "@/lib/brand-concept";
-import { recommendedWordBudget } from "@/lib/subtitle-timing";
+import {
+  recommendedWordBudget,
+  type StockEngagementGoal,
+  type StockHookFormula,
+} from "@/lib/subtitle-timing";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -30,6 +34,10 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     existingSubtitle?: string;
     autoHookHeadline?: boolean;
     autoSocialCaption?: boolean;
+    includeBrandCta?: boolean;
+    engagementGoal?: StockEngagementGoal;
+    hookFormula?: StockHookFormula;
+    commentTriggerEnabled?: boolean;
     useVisionAnalysis?: boolean;
   } | null;
 
@@ -131,6 +139,14 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   const voiceSpeed = typeof body.voiceSpeed === "number" && body.voiceSpeed >= 0.5 && body.voiceSpeed <= 2.0 ? body.voiceSpeed : 1.0;
   const autoHookHeadline = Boolean(body.autoHookHeadline);
   const autoSocialCaption = Boolean(body.autoSocialCaption);
+  const includeBrandCta = body.includeBrandCta === true;
+  const engagementGoal: StockEngagementGoal = ["balanced", "comments", "saves", "shares"].includes(body.engagementGoal || "")
+    ? (body.engagementGoal as StockEngagementGoal)
+    : "comments";
+  const hookFormula: StockHookFormula = ["auto", "negative_curiosity", "contrarian", "result_first"].includes(body.hookFormula || "")
+    ? (body.hookFormula as StockHookFormula)
+    : "auto";
+  const commentTriggerEnabled = body.commentTriggerEnabled !== false;
   const toneStyle: StockScriptToneStyle = ["hook_info", "problem_solution", "story", "punchy_cta"].includes(body.toneStyle || "")
     ? (body.toneStyle as StockScriptToneStyle)
     : "hook_info";
@@ -153,6 +169,10 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     toneStyle,
     autoHookHeadline,
     autoSocialCaption,
+    includeBrandCta,
+    engagementGoal,
+    hookFormula,
+    commentTriggerEnabled,
   });
 
   try {

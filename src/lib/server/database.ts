@@ -478,6 +478,14 @@ export function getDatabase() {
     if (!settingsColumns.some((c) => c.name === "caption_uppercase")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN caption_uppercase INTEGER NOT NULL DEFAULT 1;");
     if (!settingsColumns.some((c) => c.name === "auto_hook_headline")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_hook_headline INTEGER NOT NULL DEFAULT 1;");
     if (!settingsColumns.some((c) => c.name === "auto_social_caption")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN auto_social_caption INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "voice_delay_seconds")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN voice_delay_seconds REAL NOT NULL DEFAULT 0;");
+    if (!settingsColumns.some((c) => c.name === "ai_tone_style")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN ai_tone_style TEXT NOT NULL DEFAULT 'hook_info';");
+    if (!settingsColumns.some((c) => c.name === "use_vision_analysis")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN use_vision_analysis INTEGER NOT NULL DEFAULT 0;");
+    if (!settingsColumns.some((c) => c.name === "include_brand_cta")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN include_brand_cta INTEGER NOT NULL DEFAULT 0;");
+    if (!settingsColumns.some((c) => c.name === "engagement_goal")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN engagement_goal TEXT NOT NULL DEFAULT 'comments';");
+    if (!settingsColumns.some((c) => c.name === "hook_formula")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN hook_formula TEXT NOT NULL DEFAULT 'auto';");
+    if (!settingsColumns.some((c) => c.name === "comment_trigger_enabled")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN comment_trigger_enabled INTEGER NOT NULL DEFAULT 1;");
+    if (!settingsColumns.some((c) => c.name === "pattern_interrupt_zoom")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN pattern_interrupt_zoom INTEGER NOT NULL DEFAULT 0;");
   }
 
   // Ensure project_frame_overlays table exists
