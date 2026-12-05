@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Check, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, Network, Save, Share2, ShieldCheck, Sparkles, Send } from "lucide-react";
+import { Bot, Check, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, Network, RefreshCw, Save, Share2, ShieldCheck, Sparkles, Send } from "lucide-react";
 
 type Provider = { id: string; name: string; description: string; color: string; baseUrl: string; textModel: string; imageModel: string };
 type StoredProvider = { provider: string; enabled: boolean; baseUrl: string; hasApiKey: boolean; maskedKey: string; textModel: string; imageModel: string; visionModel: string; editModel: string; priority: number };
@@ -38,7 +38,33 @@ export function AiProviders() {
   const [imageModels, setImageModels] = useState<Record<string, string>>({});
   const [visionModels, setVisionModels] = useState<Record<string, string>>({});
   const [editModels, setEditModels] = useState<Record<string, string>>({});
+  const [availableModels, setAvailableModels] = useState<Record<string, string[]>>({});
+  const [loadingModels, setLoadingModels] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+
+  async function refreshModels(providerId: string, overrideBaseUrl?: string, overrideApiKey?: string) {
+    if (!["cliproxy", "openai", "gemini"].includes(providerId)) return;
+    setLoadingModels((current) => ({ ...current, [providerId]: true }));
+    try {
+      const response = await fetch("/api/ai/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: providerId,
+          baseUrl: overrideBaseUrl ?? baseUrls[providerId],
+          apiKey: (overrideApiKey ?? keys[providerId])?.trim() || undefined,
+        }),
+      });
+      const res = (await response.json()) as { ok?: boolean; models?: string[]; message?: string };
+      if (res.ok && Array.isArray(res.models)) {
+        setAvailableModels((current) => ({ ...current, [providerId]: res.models! }));
+      }
+    } catch {
+      // Ignore silent background model refresh errors
+    } finally {
+      setLoadingModels((current) => ({ ...current, [providerId]: false }));
+    }
+  }
 
   useEffect(() => {
     // 1. Fetch AI Providers
@@ -53,6 +79,11 @@ export function AiProviders() {
         setImageModels(Object.fromEntries(rows.map((row) => [row.provider, row.imageModel])));
         setVisionModels(Object.fromEntries(rows.map((row) => [row.provider, row.visionModel])));
         setEditModels(Object.fromEntries(rows.map((row) => [row.provider, row.editModel])));
+        for (const row of rows) {
+          if (["cliproxy", "openai", "gemini"].includes(row.provider) && row.hasApiKey && row.baseUrl) {
+            void refreshModels(row.provider, row.baseUrl);
+          }
+        }
       })
       .catch(() => undefined);
 
@@ -241,7 +272,11 @@ export function AiProviders() {
             apiKey: keys[active] || undefined,
           }),
         });
-        setTestResult(await response.json());
+        const res = (await response.json()) as { ok: boolean; message: string; models?: string[] };
+        setTestResult(res);
+        if (res.ok && Array.isArray(res.models)) {
+          setAvailableModels((current) => ({ ...current, [active]: res.models! }));
+        }
       }
     } catch {
       setTestResult({ ok: false, message: "Test isteği tamamlanamadı." });
@@ -442,38 +477,95 @@ export function AiProviders() {
             </div>
           ) : (
             <>
-              <label className="field-label">
-                Varsayılan prompt modeli
-                <input
-                  value={textModels[active] || ""}
-                  onChange={(e) => setTextModels((current) => ({ ...current, [active]: e.target.value }))}
-                  placeholder="Otomatik seç"
-                />
-              </label>
-              <label className="field-label">
-                Varsayılan görsel modeli
-                <input
-                  value={imageModels[active] || ""}
-                  onChange={(e) => setImageModels((current) => ({ ...current, [active]: e.target.value }))}
-                  placeholder="Otomatik seç"
-                />
-              </label>
-              <label className="field-label">
-                Görsel kontrol modeli
-                <input
-                  value={visionModels[active] || ""}
-                  onChange={(e) => setVisionModels((current) => ({ ...current, [active]: e.target.value }))}
-                  placeholder="Boşsa prompt modeli"
-                />
-              </label>
-              <label className="field-label">
-                Görsel düzeltme modeli
-                <input
-                  value={editModels[active] || ""}
-                  onChange={(e) => setEditModels((current) => ({ ...current, [active]: e.target.value }))}
-                  placeholder="Boşsa görsel modeli"
-                />
-              </label>
+              <div
+                className="full"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  paddingTop: "4px",
+                  borderTop: "1px solid var(--border)",
+                }}
+              >
+                <div style={{ fontSize: "12px", color: "var(--muted)" }}>
+                  <strong style={{ color: "var(--foreground)" }}>Model Seçimleri</strong>
+                  {availableModels[active]?.length
+                    ? ` • ${availableModels[active].length} model yüklendi`
+                    : " • Listeyi çekmek için yenileyin"}
+                </div>
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  onClick={() => refreshModels(active)}
+                  disabled={Boolean(loadingModels[active])}
+                  style={{ height: "30px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                >
+                  <RefreshCw size={13} className={loadingModels[active] ? "spin" : ""} />
+                  <span>{loadingModels[active] ? "Modeller çekiliyor..." : "Modelleri Yenile"}</span>
+                </button>
+              </div>
+              {(
+                [
+                  {
+                    label: "Varsayılan prompt modeli",
+                    value: textModels[active] || "",
+                    emptyLabel: "Seçiniz (Zorunlu)",
+                    onChange: (val: string) => setTextModels((current) => ({ ...current, [active]: val })),
+                  },
+                  {
+                    label: "Varsayılan görsel modeli",
+                    value: imageModels[active] || "",
+                    emptyLabel: "Otomatik seç",
+                    onChange: (val: string) => setImageModels((current) => ({ ...current, [active]: val })),
+                  },
+                  {
+                    label: "Görsel kontrol modeli",
+                    value: visionModels[active] || "",
+                    emptyLabel: "Boşsa prompt modeli",
+                    onChange: (val: string) => setVisionModels((current) => ({ ...current, [active]: val })),
+                  },
+                  {
+                    label: "Görsel düzeltme modeli",
+                    value: editModels[active] || "",
+                    emptyLabel: "Boşsa görsel modeli",
+                    onChange: (val: string) => setEditModels((current) => ({ ...current, [active]: val })),
+                  },
+                ] as const
+              ).map((fieldItem) => {
+                const modelsList = availableModels[active] || [];
+                const hasUnknownSaved = Boolean(fieldItem.value && !modelsList.includes(fieldItem.value));
+                return (
+                  <label className="field-label" key={fieldItem.label}>
+                    {fieldItem.label}
+                    <select
+                      value={fieldItem.value}
+                      onChange={(e) => fieldItem.onChange(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        border: "1px solid var(--border)",
+                        background: "var(--card, #fff)",
+                        color: "var(--foreground, inherit)",
+                        fontSize: "13px",
+                      }}
+                    >
+                      <option value="">{fieldItem.emptyLabel}</option>
+                      {hasUnknownSaved && (
+                        <option value={fieldItem.value}>
+                          {fieldItem.value} (Kayıtlı — aktif listede yok)
+                        </option>
+                      )}
+                      {modelsList.map((modelId) => (
+                        <option key={modelId} value={modelId}>
+                          {modelId}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
               {active === "cliproxy" && (
                 <div className="capabilities full">
                   <span><Check size={14} />Prompt</span>
@@ -492,7 +584,7 @@ export function AiProviders() {
               <strong>{testResult.ok ? "Bağlantı başarılı" : "Bağlantı kurulamadı"}</strong>
               <small>
                 {testResult.message}
-                {testResult.models?.length ? ` Örnekler: ${testResult.models.join(", ")}` : ""}
+                {testResult.models?.length ? ` Örnekler: ${testResult.models.slice(0, 12).join(", ")}${testResult.models.length > 12 ? "…" : ""}` : ""}
               </small>
             </span>
           </div>

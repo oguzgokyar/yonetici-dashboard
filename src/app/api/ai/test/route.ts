@@ -38,10 +38,11 @@ export async function POST(request: Request) {
       const message = response.status === 401 || response.status === 403 || response.status === 400 ? "API anahtarı kabul edilmedi." : `Servis ${response.status} yanıtı verdi.`;
       return Response.json({ ok: false, status: response.status, message }, { status: 502 });
     }
-    const models = isGeminiDirect
+    const models = (isGeminiDirect
       ? (Array.isArray(body?.models) ? body.models.map((m) => (m.name || "").replace(/^models\//, "")).filter(Boolean) : [])
-      : (Array.isArray(body?.data) ? body.data.map((item) => item.id).filter((id): id is string => Boolean(id)) : []);
-    return Response.json({ ok: true, status: response.status, modelCount: models.length, models: models.slice(0, 50), message: `${models.length} model erişilebilir.` });
+      : (Array.isArray(body?.data) ? body.data.map((item) => item.id).filter((id): id is string => Boolean(id)) : []))
+      .sort((a, b) => a.localeCompare(b));
+    return Response.json({ ok: true, status: response.status, modelCount: models.length, models, message: `${models.length} model erişilebilir.` });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     return Response.json({ ok: false, message: timedOut ? "Bağlantı 12 saniye içinde yanıt vermedi." : "CLIProxyAPI sunucusuna ulaşılamadı." }, { status: 502 });

@@ -18,26 +18,6 @@ const FETCH_HEADERS = {
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 };
 
-async function pickBestModel(baseUrl: string, apiKey: string): Promise<string> {
-  try {
-    const modelsResponse = await fetch(`${baseUrl}/models`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!modelsResponse.ok) return "";
-    const modelsBody = (await modelsResponse.json()) as { data?: { id?: string }[] };
-    const ids = modelsBody.data?.map((item) => item.id).filter((id): id is string => Boolean(id)) || [];
-    return (
-      ids.find((id) => id === "gpt-4.1") ||
-      ids.find((id) => /gemini.*flash|gemini.*pro|claude.*sonnet|gpt-4/i.test(id)) ||
-      ids[0] ||
-      ""
-    );
-  } catch {
-    return "";
-  }
-}
-
 async function requestBrandAnalysis(baseUrl: string, apiKey: string, model: string, prompt: string) {
   const aiResponse = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -146,29 +126,25 @@ export async function POST(request: Request) {
 
     const apiKey = decryptSecret(provider.encrypted_api_key);
     const baseUrl = provider.base_url.replace(/\/+$/, "");
-    let model = provider.text_model?.trim() || "";
+    const model = provider.text_model?.trim() || "";
     if (!model) {
-      model = await pickBestModel(baseUrl, apiKey);
-    }
-    if (!model) {
-      return Response.json({ ok: false, message: "Analiz için kullanılabilecek metin modeli bulunamadı." }, { status: 422 });
+      return Response.json(
+        { ok: false, message: "Sistem Ayarları → CliProxyAPI bölümünden 'Varsayılan prompt modeli' seçin." },
+        { status: 422 }
+      );
     }
 
     const prompt = `Aşağıdaki web sitesi içeriğini incele; marka bilgilerini çıkar ve aynı anda kısa bir marka konsepti belirle. Yalnızca içerikte açıkça bulunan bilgileri kullan, iletişim bilgisi veya iddia uydurma. Görsel dil için tasarım, sektör ve kullanılan anlatımdan makul çıkarım yapabilirsin. Türkçe ve kısa yaz. Sadece geçerli JSON döndür.\n\nJSON yapısı: {"brandName":"","phone":"","email":"","address":"","industry":"","description":"","audience":"","tone":"","primaryColor":"#RRGGBB","secondaryColor":"#RRGGBB","defaultCta":"","brandConcept":{"summary":"tek paragraf kısa konsept","personality":"3-5 sıfat","visualStyle":"kısa tasarım dili","photographyStyle":"kısa fotoğraf yaklaşımı","primaryColor":"#RRGGBB","secondaryColor":"#RRGGBB","accentColor":"#RRGGBB"}}. Bulamadığın marka bilgi alanını boş string yap.\n\nSayfa başlığı: ${meta.title}\nMeta açıklaması: ${meta.description}\nURL: ${finalUrl.toString()}\n\nİçerik:\n${content}`;
 
-    let aiAttempt = await requestBrandAnalysis(baseUrl, apiKey, model, prompt);
-    if (!aiAttempt.ok) {
-      const fallbackModel = await pickBestModel(baseUrl, apiKey);
-      if (fallbackModel && fallbackModel !== model) {
-        model = fallbackModel;
-        aiAttempt = await requestBrandAnalysis(baseUrl, apiKey, model, prompt);
-      }
-    }
+    const aiAttempt = await requestBrandAnalysis(baseUrl, apiKey, model, prompt);
 
     if (!aiAttempt.ok) {
-      const detail = aiAttempt.aiBody.error?.message || aiAttempt.rawText.slice(0, 160) || `HTTP ${aiAttempt.status}`;
+      const detail = aiAttempt.aiBody.error?.message || aiAttempt.rawText.slice(0, 160) || "";
       return Response.json(
-        { ok: false, message: `AI analizi tamamlanamadı (${detail}).` },
+        {
+          ok: false,
+          message: `AI analizi tamamlanamadı (Model: ${model}, HTTP ${aiAttempt.status}${detail ? ` — ${detail}` : ""}).`,
+        },
         { status: 502 }
       );
     }
