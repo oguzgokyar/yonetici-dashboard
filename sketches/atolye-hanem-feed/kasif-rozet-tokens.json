@@ -1,0 +1,22 @@
+{
+  "name": "Atölye Hanem — Kâşif Rozet",
+  "palette": {
+    "buz": "#F0F7FF",
+    "grid": "#D6E3F8",
+    "kobalt": "#2563EB",
+    "kehribar": "#F59E0B",
+    "nane": "#10B981",
+    "gece": "#1A2332"
+  },
+  "typography": {
+    "display": "Fraunces",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "rules": {
+    "border": "2px solid #1A2332",
+    "radius_post": "28px",
+    "radius_card": "16px",
+    "shadow": "0 16px 40px rgba(30,60,120,.12)"
+  }
+}

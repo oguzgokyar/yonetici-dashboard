@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marka Motoru - İçerik Planlama</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --text: #171826;
+      --muted: #737789;
+      --border: #e9eaf0;
+      --primary: #6d5dfc;
+      --primary-dark: #5948eb;
+      --primary-light: #f0edff;
+      --sidebar: #15151d;
+      --radius: 14px;
+      --radius-sm: 8px;
+      --success: #10b981;
+      --success-light: #ecfdf5;
+      --warning: #f59e0b;
+      --warning-light: #fffbeb;
+      --pink: #db2777;
+      --pink-light: #fdf2f8;
+      --indigo: #4f46e5;
+      --indigo-light: #eef2ff;
+      --cyan: #0891b2;
+      --cyan-light: #ecfeff;
+      --emerald: #059669;
+      --emerald-light: #ecfdf5;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-size: 13px;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 240px;
+      background: var(--sidebar);
+      color: #f7f7fa;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      padding: 20px 14px 16px;
+      border-right: 1px solid #22222d;
+    }
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 8px 20px;
+      font-family: 'Manrope', sans-serif;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+      border-bottom: 1px solid #22222d;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #8173ff, #5f4eea);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(109, 93, 252, 0.4);
+    }
+    .nav-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #656775;
+      text-transform: uppercase;
+      margin: 18px 8px 8px;
+    }
+    .nav-list { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      color: #9496a5;
+      font-weight: 500;
+      font-size: 13px;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .nav-item:hover { background: #20202a; color: #fff; }
+    .nav-item.active {
+      background: #282638;
+      color: #fff;
+      font-weight: 600;
+      box-shadow: inset 3px 0 #7b6cff;
+    }
+    .nav-item.active svg { color: #988cff; }
+    .nav-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: #7b6cff;
+      color: #fff;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid #22222d;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #2a2a36;
+      color: #c4bdff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .user-info { display: flex; flex-direction: column; line-height: 1.25; }
+    .user-name { font-weight: 600; font-size: 12px; color: #fff; }
+    .user-role { font-size: 10px; color: #727584; }
+
+    /* MAIN WRAPPER */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--bg);
+    }
+
+    /* TOPBAR */
+    .topbar {
+      height: 64px;
+      padding: 0 28px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .project-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .project-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+    .breadcrumb-sep { color: #cbd5e1; }
+    .topbar-title {
+      font-family: 'Manrope', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-secondary {
+      height: 36px;
+      padding: 0 14px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #4b5563;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-secondary:hover { background: #f9fafb; border-color: #d1d5db; }
+    .btn-primary {
+      height: 36px;
+      padding: 0 16px;
+      background: var(--primary);
+      border: 1px solid var(--primary-dark);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(109, 93, 252, 0.25);
+      transition: all 0.15s;
+    }
+    .btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); }
+
+    /* CONTENT BODY */
+    .content {
+      padding: 22px 28px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 1720px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* TOP SEARCH / RESEARCH HERO BAR */
+    .research-hero {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      box-shadow: 0 3px 12px rgba(23, 24, 38, 0.03);
+      position: relative;
+      overflow: hidden;
+    }
+    .research-hero::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #6d5dfc, #a855f7, #ec4899);
+    }
+    .research-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .research-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .research-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+    }
+    .research-title {
+      font-family: 'Manrope', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .research-subtitle {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+    .history-selector {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .research-form {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      gap: 12px;
+      align-items: center;
+    }
+    .search-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-input-wrap svg {
+      position: absolute;
+      left: 14px;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px 0 42px;
+      background: #fbfbfe;
+      border: 1.5px solid #e2e4ed;
+      border-radius: 10px;
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+      transition: all 0.15s;
+    }
+    .search-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.12);
+    }
+    .select-wrap select {
+      height: 44px;
+      padding: 0 32px 0 12px;
+      background: #fbfbfe url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2364748b' viewBox='0 0 16 16'%3E%3Cpath d='M8 11.5l-5-5h10l-5 5z'/%3E%3C/svg%3E") no-repeat right 12px center;
+      border: 1.5px solid #e2e4ed;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #475569;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+    }
+    .select-wrap select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.12);
+    }
+    .btn-generate-series {
+      height: 44px;
+      padding: 0 20px;
+      background: linear-gradient(135deg, #6d5dfc, #5948eb);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: 'Manrope', sans-serif;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(109, 93, 252, 0.35);
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .btn-generate-series:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(109, 93, 252, 0.45);
+    }
+
+    /* 3-COLUMN WORKFLOW GRID */
+    .planner-grid {
+      display: grid;
+      grid-template-columns: 265px 335px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    /* COLUMN BASE STYLES */
+    .column-panel {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 8px rgba(23, 24, 38, 0.02);
+      min-height: 640px;
+    }
+    .column-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fafafc;
+      border-top-left-radius: var(--radius);
+      border-top-right-radius: var(--radius);
+    }
+    .col-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .col-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--text);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      font-family: 'Manrope', sans-serif;
+      display: grid;
+      place-items: center;
+    }
+    .col-title {
+      font-family: 'Manrope', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .col-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: #e2e8f0;
+      color: #475569;
+    }
+    .column-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    /* COLUMN 1: MASTER TOPIC & CONCEPT */
+    .col-1 .series-badge-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .series-type-pill {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+    }
+    .series-meta-date {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .series-title-box {
+      background: #fdfdfd;
+      border: 1px solid #eef0f6;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .series-name {
+      font-family: 'Manrope', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.35;
+      color: #1e1b4b;
+      margin-bottom: 6px;
+    }
+    .series-desc {
+      font-size: 12px;
+      color: #64748b;
+      line-height: 1.5;
+    }
+
+    /* PROGRESS STATS */
+    .progress-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .progress-label { color: #475569; }
+    .progress-val { color: var(--primary); font-weight: 700; }
+    .progress-bar-bg {
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 40%;
+      background: linear-gradient(90deg, #6d5dfc, #10b981);
+      border-radius: 4px;
+    }
+    .progress-counts {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* STRATEGY SPEC CHIPS */
+    .strategy-specs {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .spec-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #fafafc;
+      border: 1px solid #eef0f6;
+    }
+    .spec-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 12px;
+    }
+    .spec-icon.audience { background: #e0f2fe; color: #0284c7; }
+    .spec-icon.hook { background: #fef3c7; color: #d97706; }
+    .spec-icon.kpi { background: #dcfce7; color: #15803d; }
+    .spec-text { display: flex; flex-direction: column; gap: 2px; }
+    .spec-label { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .spec-val { font-size: 11px; font-weight: 600; color: #1e293b; line-height: 1.35; }
+
+    /* COLUMN 2: SUBTOPICS LIST (EPISODES) */
+    .col-2 .subtopic-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .subtopic-card {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      position: relative;
+    }
+    .subtopic-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .subtopic-card.active {
+      border-color: var(--primary);
+      background: #fcfbff;
+      box-shadow: 0 4px 14px rgba(109, 93, 252, 0.12);
+    }
+    .subtopic-card.active::before {
+      content: '';
+      position: absolute;
+      left: -1px;
+      top: 10px;
+      bottom: 10px;
+      width: 3.5px;
+      background: var(--primary);
+      border-radius: 0 4px 4px 0;
+    }
+    .subtopic-card.is-used {
+      background: #f8fafc;
+      opacity: 0.85;
+    }
+    .subtopic-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .subtopic-num-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      font-family: 'Manrope', sans-serif;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .subtopic-card.active .subtopic-num-badge {
+      background: var(--primary);
+      color: #fff;
+    }
+    .status-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .status-toggle.used {
+      background: var(--success-light);
+      color: var(--success);
+      border-color: #a7f3d0;
+    }
+    .status-toggle.unused {
+      background: #f1f5f9;
+      color: #64748b;
+      border-color: #e2e8f0;
+    }
+    .status-toggle.ready {
+      background: #ede9fe;
+      color: #6d5dfc;
+      border-color: #ddd6fe;
+    }
+    .subtopic-title {
+      font-family: 'Manrope', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      line-height: 1.35;
+    }
+    .subtopic-desc {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.4;
+    }
+    .subtopic-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px solid #f1f5f9;
+      margin-top: 2px;
+    }
+    .subtopic-chips {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .format-mini-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .btn-create-content {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-create-content:hover {
+      background: var(--primary-light);
+      color: var(--primary);
+      border-color: #c7d2fe;
+    }
+    .subtopic-card.active .btn-create-content {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary-dark);
+    }
+
+    /* COLUMN 3: 4-FORMAT CONTENT & PROMPT STUDIO */
+    .col-3 .studio-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #eef0f6;
+    }
+    .selected-subtopic-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .selected-tag-pill {
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: 'Manrope', sans-serif;
+    }
+    .selected-tag-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    /* 4-FORMAT TABS */
+    .format-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+    }
+    .format-tab-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: transparent;
+      border: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .format-tab-btn:hover { color: #1e293b; }
+    .format-tab-btn.active {
+      background: #fff;
+      color: var(--text);
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .format-tab-btn.active.video { color: var(--pink); border-bottom: 2px solid var(--pink); }
+    .format-tab-btn.active.carousel { color: var(--indigo); border-bottom: 2px solid var(--indigo); }
+    .format-tab-btn.active.single { color: var(--cyan); border-bottom: 2px solid var(--cyan); }
+    .format-tab-btn.active.story { color: var(--emerald); border-bottom: 2px solid var(--emerald); }
+
+    /* CONTENT CARD DISPLAY */
+    .content-blueprint-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px;
+    }
+    .blueprint-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .blueprint-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .type-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .type-pill.video { background: var(--pink-light); color: var(--pink); }
+    .target-channel-pill {
+      font-size: 10px;
+      font-weight: 600;
+      color: #64748b;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+    .blueprint-title {
+      font-family: 'Manrope', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.35;
+    }
+
+    /* ACTION BAR */
+    .quick-actions-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .action-chip {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      border: 1px solid #e2e8f0;
+      background: #fff;
+      color: #475569;
+      transition: all 0.15s;
+    }
+    .action-chip:hover {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    .action-chip.primary-chip {
+      background: var(--primary-light);
+      border-color: #c7d2fe;
+      color: var(--primary-dark);
+    }
+    .action-chip.primary-chip:hover {
+      background: #e0e7ff;
+    }
+    .action-chip.copy-chip {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+
+    /* BLUEPRINT SECTIONS */
+    .blueprint-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-block {
+      background: #f8fafc;
+      border: 1px solid #eef2f6;
+      border-radius: 9px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .section-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .section-copy-btn {
+      font-size: 10px;
+      color: #0284c7;
+      font-weight: 600;
+      cursor: pointer;
+      background: none;
+      border: none;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .hook-quote {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.45;
+      font-family: 'DM Sans', sans-serif;
+      padding-left: 10px;
+      border-left: 3px solid var(--pink);
+    }
+
+    /* SCENE TIMELINE */
+    .timeline-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .timeline-step {
+      display: grid;
+      grid-template-columns: 68px 1fr;
+      gap: 10px;
+      align-items: baseline;
+      font-size: 12px;
+    }
+    .step-time-tag {
+      font-size: 10px;
+      font-weight: 700;
+      font-family: 'Manrope', sans-serif;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #e2e8f0;
+      color: #334155;
+      text-align: center;
+    }
+    .step-desc strong { color: #1e293b; }
+    .step-desc span { color: #64748b; }
+
+    /* PROMPT CODE BOX */
+    .code-prompt-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.55;
+      position: relative;
+    }
+    .code-tag-badge {
+      font-size: 9px;
+      font-weight: 700;
+      color: #94a3b8;
+      background: #1e293b;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    /* FOOTER DISPATCH BAR */
+    .dispatch-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      background: #fafafc;
+      border-top: 1px solid var(--border);
+      border-bottom-left-radius: var(--radius);
+      border-bottom-right-radius: var(--radius);
+    }
+    .dispatch-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #475569;
+    }
+    .status-check-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      cursor: pointer;
+      color: #334155;
+    }
+    .status-check-btn.checked {
+      background: var(--success-light);
+      border-color: #a7f3d0;
+      color: var(--success);
+    }
+    .dispatch-buttons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ICONS SVG UTILS */
+    .icon {
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      stroke-width: 2;
+      stroke: currentColor;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand-lockup">
+      <div class="brand-mark">
+        <svg class="icon" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+      </div>
+      <span>Marka Motoru</span>
+    </div>
+
+    <div class="nav-label">Stüdyolar</div>
+    <ul class="nav-list">
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Proje Merkezi</a></li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> Strateji & İçerik</a></li>
+      <li>
+        <a class="nav-item active" href="#">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+          İçerik Planlama
+          <span class="nav-badge">YENİ</span>
+        </a>
+      </li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg> Görsel Üret</a></li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 11v-4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"/><polygon points="10 8 16 12 10 16 10 8"/></svg> Video Üret</a></li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><rect width="20" height="20" x="2" y="2" rx="2.18"/><line x1="7" x2="7" y1="2" y2="22"/><line x1="17" x2="17" y1="2" y2="22"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="2" x2="7" y1="7" y2="7"/><line x1="2" x2="7" y1="17" y2="17"/><line x1="17" x2="22" y1="17" y2="17"/><line x1="17" x2="22" y1="7" y2="7"/></svg> Stok İçerik</a></li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> Paylaşım Planı</a></li>
+    </ul>
+
+    <div class="nav-label">Yönetim</div>
+    <ul class="nav-list">
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg> Hesaplar</a></li>
+      <li><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg> Ayarlar</a></li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <div class="avatar">AH</div>
+      <div class="user-info">
+        <span class="user-name">Atölye Hanem</span>
+        <span class="user-role">Pro Lisans &bull; :3100</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WRAPPER -->
+  <main class="main">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="project-pill">
+          <span class="project-dot"></span>
+          <span>Atölye Hanem Organik</span>
+          <svg class="icon" style="width:12px;height:12px;color:#94a3b8;" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        <span class="breadcrumb-sep">/</span>
+        <h1 class="topbar-title">İçerik Planlama Motoru</h1>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn-secondary">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Seri Dışa Aktar
+        </button>
+        <button class="btn-secondary">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>
+          Plan Analitiği
+        </button>
+        <button class="btn-primary">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          Yeni Seri Başlat
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTENT BODY -->
+    <div class="content">
+
+      <!-- TOP RESEARCH & PROMPT BAR -->
+      <section class="research-hero">
+        <div class="research-head">
+          <div class="research-title-wrap">
+            <div class="research-icon">
+              <svg class="icon" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/></svg>
+            </div>
+            <div>
+              <span class="research-title">Akıllı İçerik Araştırma & Seri Oluşturucu</span>
+              <span class="research-subtitle">&bull; Hermes AI ve Agency Stratejisti ile niş pazar taraması yapar</span>
+            </div>
+          </div>
+
+          <div class="history-selector">
+            <svg class="icon" style="width:13px;height:13px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+            <span>Kayıtlı Seriler: <strong>Bebek Gardırobu Sağlık Serisi (5 Bölüm)</strong></span>
+            <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+
+        <div class="research-form">
+          <div class="search-input-wrap">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input 
+              type="text" 
+              class="search-input" 
+              value="Organik bebek kıyafetlerinde kumaş kalitesi, OEKO-TEX sertifikaları ve ebeveyn güveni" 
+              placeholder="Hangi konuda bir içerik serisi ve paylaşım planı oluşturmak istiyorsunuz? (Örn: E-ticaret büyüme sırları)"
+            />
+          </div>
+
+          <div class="select-wrap">
+            <select>
+              <option value="5">5 Bölümlük Seri (Tavsiye Edilen)</option>
+              <option value="3">3 Bölümlük Hızlı Seri</option>
+              <option value="7">7 Günlük Dönüşüm Kampı</option>
+              <option value="10">10 Bölümlük Kapsamlı Rehber</option>
+            </select>
+          </div>
+
+          <div class="select-wrap">
+            <select>
+              <option value="trust">Hedef: Güven & Dönüşüm</option>
+              <option value="growth">Hedef: Viral Keşfet & Takipçi</option>
+              <option value="sales">Hedef: Doğrudan Satış & Kampanya</option>
+              <option value="edu">Hedef: Eğitici & Otorite</option>
+            </select>
+          </div>
+
+          <button class="btn-generate-series">
+            <svg class="icon" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            Seri ve Planı Oluştur
+          </button>
+        </div>
+      </section>
+
+      <!-- 3 COLUMNS CASCADE SYSTEM -->
+      <div class="planner-grid">
+
+        <!-- ============================================== -->
+        <!-- KOLON 1: SERİ KONUSU, HEDEFİ VE ÖZETİ -->
+        <!-- ============================================== -->
+        <div class="column-panel col-1">
+          <div class="column-header">
+            <div class="col-title-wrap">
+              <span class="col-num">1</span>
+              <h2 class="col-title">Seri Konsepti</h2>
+            </div>
+            <span class="col-badge">Proje Hafızası</span>
+          </div>
+
+          <div class="column-body">
+            <div class="series-badge-wrap">
+              <span class="series-type-pill">Aktif Seri &bull; #SERI-04</span>
+              <span class="series-meta-date">Bugün güncellendi</span>
+            </div>
+
+            <div class="series-title-box">
+              <h3 class="series-name">Bebek Cildine Değen Tehlike: Sağlıklı Kumaş ve Bilinçli Seçim Rehberi</h3>
+              <p class="series-desc">Annelerin en büyük kaygısı olan "kimyasal boyalar ve alerjik reaksiyonlar" odağında güven inşa eden ve organik sertifikalı ürünlerin farkını ispatlayan 5 adımlı otorite serisi.</p>
+            </div>
+
+            <!-- İlerleme Özeti -->
+            <div class="progress-box">
+              <div class="progress-top">
+                <span class="progress-label">Seri Tamamlanma Oranı</span>
+                <span class="progress-val">2 / 5 Bölüm (%40)</span>
+              </div>
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill"></div>
+              </div>
+              <div class="progress-counts">
+                <span>✓ 2 İçerik Paylaşıldı</span>
+                <span>⏳ 1 Üretimde</span>
+                <span>⭕ 2 Beklemede</span>
+              </div>
+            </div>
+
+            <!-- Strateji Parametreleri -->
+            <div class="strategy-specs">
+              <div class="spec-item">
+                <div class="spec-icon audience">👶</div>
+                <div class="spec-text">
+                  <span class="spec-label">Hedef Kitle & Persona</span>
+                  <span class="spec-val">0-2 yaş hassas ciltli bebeği olan, doğal ve toksiksiz ürün arayan bilinçli anneler.</span>
+                </div>
+              </div>
+
+              <div class="spec-item">
+                <div class="spec-icon hook">🎯</div>
+                <div class="spec-text">
+                  <span class="spec-label">Ana Kanca Stratejisi</span>
+                  <span class="spec-val">Negatif Merak & Şok Gerçek: "Etiketinde %100 pamuk yazması bebeğinizi korumaya yetmiyor."</span>
+                </div>
+              </div>
+
+              <div class="spec-item">
+                <div class="spec-icon kpi">📈</div>
+                <div class="spec-text">
+                  <span class="spec-label">Dönüşüm Eylemi (CTA)</span>
+                  <span class="spec-val">Kaydetme ve DM Funnel ("YORUMA 'REHBER' YAZ, bebek kıyafeti kontrol listesini atalım").</span>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:auto; padding-top:10px;">
+              <button class="btn-secondary" style="width:100%; justify-content:center; font-size:11px;">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                Seri Detaylarını Düzenle
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================== -->
+        <!-- KOLON 2: SERİ ALT KONULARI (BÖLÜMLER LİSTESİ) -->
+        <!-- ============================================== -->
+        <div class="column-panel col-2">
+          <div class="column-header">
+            <div class="col-title-wrap">
+              <span class="col-num">2</span>
+              <h2 class="col-title">Seri Alt Konuları</h2>
+            </div>
+            <span class="col-badge">5 Bölüm</span>
+          </div>
+
+          <div class="column-body">
+            <div class="subtopic-list">
+
+              <!-- BÖLÜM 1 (Kullanıldı) -->
+              <div class="subtopic-card is-used">
+                <div class="subtopic-header">
+                  <span class="subtopic-num-badge">#01 &bull; 1. GÜN</span>
+                  <span class="status-toggle used" title="Durumu değiştirmek için tıkla">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    Kullanıldı
+                  </span>
+                </div>
+                <h4 class="subtopic-title">Etiket Okuma Sanatı: %100 Pamuk Gerçekten Masum mu?</h4>
+                <p class="subtopic-desc">Konvansiyonel pamuk üretiminde kullanılan pestisit kalıntıları ve bebeğin gözenekli cildine etkileri.</p>
+                <div class="subtopic-actions">
+                  <div class="subtopic-chips">
+                    <span class="format-mini-dot" style="background:#db2777;" title="Dikey Video"></span>
+                    <span class="format-mini-dot" style="background:#4f46e5;" title="Canva Carousel"></span>
+                    <span class="format-mini-dot" style="background:#0891b2;" title="Tekil Post"></span>
+                    <span class="format-mini-dot" style="background:#059669;" title="Story Anket"></span>
+                    <span style="font-size:10px;color:#94a3b8;margin-left:2px;">4/4 Üretildi</span>
+                  </div>
+                  <button class="btn-create-content" style="background:#f1f5f9;color:#64748b;">
+                    Görüntüle
+                  </button>
+                </div>
+              </div>
+
+              <!-- BÖLÜM 2 (AKTİF SEÇİLİ - Sağ kolonda açık) -->
+              <div class="subtopic-card active">
+                <div class="subtopic-header">
+                  <span class="subtopic-num-badge">#02 &bull; 2. GÜN</span>
+                  <span class="status-toggle ready" title="Durumu değiştirmek için tıkla">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+                    Hazır (Üretildi)
+                  </span>
+                </div>
+                <h4 class="subtopic-title">OEKO-TEX ve GOTS Sertifikası Ne Anlama Geliyor?</h4>
+                <p class="subtopic-desc">Annelerin kafa karışıklığını gideren, sertifika logosunu ürün üzerinde nasıl doğrulayacaklarını gösteren rehber.</p>
+                <div class="subtopic-actions">
+                  <div class="subtopic-chips">
+                    <span class="format-mini-dot" style="background:#db2777;"></span>
+                    <span class="format-mini-dot" style="background:#4f46e5;"></span>
+                    <span class="format-mini-dot" style="background:#0891b2;"></span>
+                    <span class="format-mini-dot" style="background:#059669;"></span>
+                    <span style="font-size:10px;color:var(--primary);font-weight:700;margin-left:2px;">Seçili &bull; Açık</span>
+                  </div>
+                  <button class="btn-create-content">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                    Fikirleri Yenile
+                  </button>
+                </div>
+              </div>
+
+              <!-- BÖLÜM 3 (Beklemede) -->
+              <div class="subtopic-card">
+                <div class="subtopic-header">
+                  <span class="subtopic-num-badge">#03 &bull; 3. GÜN</span>
+                  <span class="status-toggle unused">
+                    Kullanılmadı
+                  </span>
+                </div>
+                <h4 class="subtopic-title">İlk Yıkama Faciası: Doğal Kumaşı Bozan 3 Deterjan Hatası</h4>
+                <p class="subtopic-desc">Organik zıbınların nefes alabilirliğini korumak için kaç derecede yıkanmalı, yumuşatıcı neden yasak?</p>
+                <div class="subtopic-actions">
+                  <span style="font-size:10px;color:#94a3b8;">Henüz prompt üretilmedi</span>
+                  <button class="btn-create-content">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    4 İçerik Üret
+                  </button>
+                </div>
+              </div>
+
+              <!-- BÖLÜM 4 (Beklemede) -->
+              <div class="subtopic-card">
+                <div class="subtopic-header">
+                  <span class="subtopic-num-badge">#04 &bull; 4. GÜN</span>
+                  <span class="status-toggle unused">
+                    Kullanılmadı
+                  </span>
+                </div>
+                <h4 class="subtopic-title">Mevsim Geçişinde Katmanlı Giydirme: İsilik ve Üşüme Dengesi</h4>
+                <p class="subtopic-desc">Bebeği kat kat giydirip terletmek yerine doğal kumaşlarla doğru hava sirkülasyonu sağlama formülü.</p>
+                <div class="subtopic-actions">
+                  <span style="font-size:10px;color:#94a3b8;">Henüz prompt üretilmedi</span>
+                  <button class="btn-create-content">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    4 İçerik Üret
+                  </button>
+                </div>
+              </div>
+
+              <!-- BÖLÜM 5 (Beklemede) -->
+              <div class="subtopic-card">
+                <div class="subtopic-header">
+                  <span class="subtopic-num-badge">#05 &bull; 5. GÜN</span>
+                  <span class="status-toggle unused">
+                    Kullanılmadı
+                  </span>
+                </div>
+                <h4 class="subtopic-title">Kapsül Bebek Dolabı: İsraftan Uzak 10 Temel Organik Parça</h4>
+                <p class="subtopic-desc">İlk 6 ayda hızlı büyüyen bebek için gereksiz harcamayı önleyen, birbiriyle kombinlenebilen akıllı liste.</p>
+                <div class="subtopic-actions">
+                  <span style="font-size:10px;color:#94a3b8;">Henüz prompt üretilmedi</span>
+                  <button class="btn-create-content">
+                    <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    4 İçerik Üret
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================== -->
+        <!-- KOLON 3: SEÇİLİ ALT KONU 4 TİP İÇERİK ÖNERİSİ -->
+        <!-- ============================================== -->
+        <div class="column-panel col-3">
+          <div class="column-header">
+            <div class="col-title-wrap">
+              <span class="col-num" style="background:var(--primary);">3</span>
+              <h2 class="col-title">İçerik Önerileri & Prompt Stüdyosu</h2>
+            </div>
+            <span class="col-badge" style="background:#ede9fe;color:var(--primary-dark);">Bölüm #02 Aktif</span>
+          </div>
+
+          <div class="column-body">
+            <!-- AKTİF BÖLÜM BİLGİ ŞERİDİ -->
+            <div class="studio-top">
+              <div class="selected-subtopic-tag">
+                <span class="selected-tag-pill">BÖLÜM #02</span>
+                <span class="selected-tag-title">OEKO-TEX ve GOTS Sertifikası Ne Anlama Geliyor?</span>
+              </div>
+              <div class="quick-actions-bar">
+                <button class="action-chip copy-chip" title="Tüm 4 format metnini panoya kopyala">
+                  <svg class="icon" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  Tümünü Kopyala
+                </button>
+              </div>
+            </div>
+
+            <!-- 4 TİP FORMAT SEKMELERİ -->
+            <div class="format-tabs">
+              <button class="format-tab-btn active video">
+                <svg class="icon" viewBox="0 0 24 24"><polygon points="10 8 16 12 10 16 10 8"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>
+                Dikey Video
+              </button>
+              <button class="format-tab-btn carousel">
+                <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M17 3v18"/></svg>
+                Kaydırmalı Post
+              </button>
+              <button class="format-tab-btn single">
+                <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                Tek Görsel
+              </button>
+              <button class="format-tab-btn story">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Story & Anket
+              </button>
+            </div>
+
+            <!-- SEÇİLİ FORMAT İÇERİK KARTI (DİKEY VİDEO REELS) -->
+            <div class="content-blueprint-card">
+              <div class="blueprint-header">
+                <div>
+                  <div class="blueprint-badge-row">
+                    <span class="type-pill video">
+                      <svg class="icon" style="width:11px;height:11px;" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                      Format 1 &bull; Reels / TikTok (9:16)
+                    </span>
+                    <span class="target-channel-pill">Hedef: Instagram & TikTok</span>
+                    <span class="target-channel-pill">Süre: 32 Sn &bull; Hızlı Tempo</span>
+                  </div>
+                  <h3 class="blueprint-title">"Etiketinde Organik Yazan Her Kıyafete İnanmayın! İşte 5 Saniyelik Kontrol"</h3>
+                </div>
+
+                <div class="quick-actions-bar">
+                  <button class="action-chip primary-chip" title="İçeriği Video Üret stüdyosuna yollar">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+                    Video Üret'e Aktar
+                  </button>
+                </div>
+              </div>
+
+              <div class="blueprint-body">
+                <!-- 1. VİRAL KANCA (HOOK) -->
+                <div class="section-block">
+                  <div class="section-title-row">
+                    <span class="section-title">
+                      <svg class="icon" style="color:var(--pink);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+                      0-3. Saniye Kancası (Hook)
+                    </span>
+                    <button class="section-copy-btn">
+                      <svg class="icon" style="width:12px;height:12px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      Kopyala
+                    </button>
+                  </div>
+                  <p class="hook-quote">"Bebeğinize aldığınız 'organik' zıbın aslında kimyasal bir boya banyosundan geçmiş olabilir mi? Bu 2 logoyu görmüyorsanız paranızı çöpe atıyorsunuz!"</p>
+                </div>
+
+                <!-- 2. SAHNE AKIŞI VE B-ROLL TALİMATI -->
+                <div class="section-block">
+                  <div class="section-title-row">
+                    <span class="section-title">
+                      <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                      Görsel Sahne Akışı & Çekim Yönergesi
+                    </span>
+                    <button class="section-copy-btn">
+                      <svg class="icon" style="width:12px;height:12px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      Kopyala
+                    </button>
+                  </div>
+
+                  <div class="timeline-steps">
+                    <div class="timeline-step">
+                      <span class="step-time-tag">00 - 05 sn</span>
+                      <div class="step-desc">
+                        <strong>Kamera Açısı:</strong> Yakın çekim. Bir bebek zıbınının iç etiketine büyüteç/parmakla yaklaşılır. Ekranda kırmızı çarpı işareti belirir.
+                      </div>
+                    </div>
+                    <div class="timeline-step">
+                      <span class="step-time-tag">06 - 18 sn</span>
+                      <div class="step-desc">
+                        <strong>GOTS & OEKO-TEX Karşılaştırması:</strong> İki logo ekrana gelir. GOTS tohumdan dikime organik pamuk; OEKO-TEX ise zararlı kimyasal testidir.
+                      </div>
+                    </div>
+                    <div class="timeline-step">
+                      <span class="step-time-tag">19 - 32 sn</span>
+                      <div class="step-desc">
+                        <strong>Çözüm & Güven CTA:</strong> Atölye Hanem ürününün içindeki orijinal lisans kodu ekranda gösterilir. Bebeğin teniyle buluşur.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 3. AI VIDEO & GÖRSEL PROMPTU (STOK/REMOTION/FLUX) -->
+                <div class="section-block">
+                  <div class="section-title-row">
+                    <span class="section-title">
+                      <svg class="icon" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                      Video Üretim Promptu (AI / Remotion / B-Roll)
+                      <span class="code-tag-badge">FLUX / STOK PROMPT</span>
+                    </span>
+                    <button class="section-copy-btn">
+                      <svg class="icon" style="width:12px;height:12px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      Promptu Kopyala
+                    </button>
+                  </div>
+                  <div class="code-prompt-box">
+                    cinematic close-up of a gentle mother's hand inspecting pure organic cotton baby clothing label, soft warm nursery lighting, macro fiber texture, clean minimalist aesthetic, 4k 60fps vertical 9:16 --ar 9:16 --v 6.1
+                  </div>
+                </div>
+
+                <!-- 4. SESLENDİRME METNİ (VOICEOVER TTS) & AÇIKLAMA METNİ -->
+                <div class="section-block">
+                  <div class="section-title-row">
+                    <span class="section-title">
+                      <svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="23"/><line x1="8" x2="16" y1="23" y2="23"/></svg>
+                      Seslendirme Metni (Edge-TTS / TR) & Instagram Açıklaması
+                    </span>
+                    <button class="section-copy-btn">
+                      <svg class="icon" style="width:12px;height:12px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      Kopyala
+                    </button>
+                  </div>
+                  <p style="font-size:12px;color:#334155;line-height:1.5;">
+                    <strong>Seslendirme:</strong> "Bebeğinize aldığınız kıyafette sadece 'doğal' yazması yetmez. GOTS sertifikası kumaşın topraktan itibaren organik olduğunu; OEKO-TEX Standard 100 ise kanserojen boya içermediğini kanıtlar. Bebeğinizin cildini şansa bırakmayın."<br><br>
+                    <strong>Instagram Gönderi Metni:</strong><br>
+                    Bebek cildi yetişkinlerden 5 kat daha incedir. 🌱 Toksik maddeleri sünger gibi emer. Peki aldığınız ürünler gerçekten güvenli mi?<br>
+                    📌 Bu rehberi kaydedin, alışverişe çıkmadan önce etiketleri kontrol edin!<br>
+                    💬 Yorumlara "SERTİFİKA" yazın, Atölye Hanem şeffaf sertifika kontrol linkini DM'den gönderelim.<br>
+                    #organikbebek #gotsorganik #bebekbakımı #sağlıklıbebek #atölyehanem
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- ALT TABLA / AKSİYON ÇUBUĞU -->
+            <div class="dispatch-footer">
+              <div class="dispatch-status">
+                <button class="status-check-btn checked">
+                  <svg class="icon" style="width:13px;height:13px;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                  Bu Bölümü Kullanıldı Olarak İşaretle
+                </button>
+                <span style="font-size:11px;color:#94a3b8;">(İşaretlendiğinde seri ilerleme çubuğu güncellenir)</span>
+              </div>
+
+              <div class="dispatch-buttons">
+                <button class="btn-secondary" title="Metinleri Canva formatına gönderir">
+                  <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M17 3v18"/></svg>
+                  Canva'ya Aktar
+                </button>
+                <button class="btn-secondary" title="Görsel üretim stüdyosuna aktarır">
+                  <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/></svg>
+                  Görsel Stüdyosuna
+                </button>
+                <button class="btn-primary" title="Postiz paylaşım kuyruğuna planlar">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                  Paylaşıma Planla
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+</body>
+</html>

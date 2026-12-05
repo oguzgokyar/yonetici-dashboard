@@ -1,0 +1,16 @@
+/* Atölye Hanem — KÂŞİF ROZET — Resmi Palet Token'ları */
+:root {
+  --kasif-buz: #F0F7FF;
+  --kasif-grid: #D6E3F8;
+  --kasif-kobalt: #2563EB;
+  --kasif-kobalt-dark: #1D4ED8;
+  --kasif-kehribar: #F59E0B;
+  --kasif-kehribar-dark: #D97706;
+  --kasif-nane: #10B981;
+  --kasif-nane-dark: #059669;
+  --kasif-gece: #1A2332;
+  --kasif-gece-soft: #243044;
+  --kasif-white: #FFFFFF;
+  --kasif-muted: #4B5A6B;
+  --kasif-border: #1A2332; /* çift çizgi için */
+}

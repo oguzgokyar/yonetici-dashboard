@@ -1,0 +1,304 @@
+<svg width="1800" height="1500" viewBox="0 0 1800 1500" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+  .title { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 28px; font-weight: 800; fill: #0f172a; }
+  .subtitle { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 16px; font-weight: 500; fill: #475569; }
+  .kpi-title { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi-val { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 800; }
+  .kpi-sub { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 500; }
+  .col-title { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 16px; font-weight: 800; }
+  .col-sub { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; }
+  .card-title { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 15px; font-weight: 700; fill: #0f172a; }
+  .card-body { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 500; fill: #334155; }
+  .card-meta { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 12px; font-weight: 600; fill: #2563eb; }
+  .action-title { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 18px; font-weight: 800; fill: #f8fafc; }
+  .action-body { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 500; fill: #cbd5e1; }
+</style>
+
+<!-- Canvas Background -->
+<rect width="1800" height="1500" fill="#f8fafc"/>
+
+<!-- Header -->
+<text x="60" y="65" class="title">ATÖLYE HANEM (@atolye.hanem) — INSTAGRAM İÇERİK &amp; STRATEJİ DENETİMİ</text>
+<text x="60" y="98" class="subtitle">Analiz Edilen: 65 İçerik • Hedef Kitle: 28–45 Yaş Kentli Ebeveynler • Doğrulanmış Canlı Bağlantılar</text>
+
+<!-- KPI CARDS -->
+<!-- KPI 1 -->
+<g transform="translate(60, 130)">
+  <rect width="380" height="100" rx="12" fill="#e0e7ff" stroke="#c7d2fe" stroke-width="1.5"/>
+  <text x="24" y="36" class="kpi-title" fill="#3730a3">TOPLAM İNCELENEN İÇERİK</text>
+  <text x="24" y="64" class="kpi-val" fill="#1e1b4b">65 Gönderi &amp; Reels</text>
+  <text x="24" y="85" class="kpi-sub" fill="#4338ca">38 Canlı Gönderi Linki Entegre</text>
+</g>
+
+<!-- KPI 2 -->
+<g transform="translate(470, 130)">
+  <rect width="380" height="100" rx="12" fill="#dcfce7" stroke="#bbf7d0" stroke-width="1.5"/>
+  <text x="24" y="36" class="kpi-title" fill="#166534">EN BAŞARILI ALAN</text>
+  <text x="24" y="64" class="kpi-val" fill="#14532d">Pedagojik Veli Rehberliği</text>
+  <text x="24" y="85" class="kpi-sub" fill="#15803d">9.5/10 Puan • Ekran Kaygısını Çözme</text>
+</g>
+
+<!-- KPI 3 -->
+<g transform="translate(880, 130)">
+  <rect width="380" height="100" rx="12" fill="#fef3c7" stroke="#fde68a" stroke-width="1.5"/>
+  <text x="24" y="36" class="kpi-title" fill="#92400e">SOMUT MAKER &amp; DEVRE</text>
+  <text x="24" y="64" class="kpi-val" fill="#78350f">Sensör, Robot &amp; 3D Baskı</text>
+  <text x="24" y="85" class="kpi-sub" fill="#b45309">8.0/10 Puan • Fiziksel Atölye Kanıtı</text>
+</g>
+
+<!-- KPI 4 -->
+<g transform="translate(1290, 130)">
+  <rect width="380" height="100" rx="12" fill="#fee2e2" stroke="#fecaca" stroke-width="1.5"/>
+  <text x="24" y="36" class="kpi-title" fill="#991b1b">KRİTİK REVİZYON</text>
+  <text x="24" y="64" class="kpi-val" fill="#7f1d1d">Tekrarlayan Kancalar</text>
+  <text x="24" y="85" class="kpi-sub" fill="#b91c1c">12 Video Acilen Güncellenmeli</text>
+</g>
+
+<!-- COLUMN 1: PEDAGOJİK FARKINDALIK -->
+<g transform="translate(60, 260)">
+  <rect width="400" height="920" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="2"/>
+  <!-- Col Header -->
+  <rect x="16" y="16" width="368" height="65" rx="10" fill="#bbf7d0"/>
+  <text x="200" y="42" text-anchor="middle" class="col-title" fill="#14532d">1. PEDAGOJİK FARKINDALIK</text>
+  <text x="200" y="64" text-anchor="middle" class="col-sub" fill="#15803d">Hedef Kitle Uygunluğu: 9.5 / 10</text>
+  
+  <!-- Card 1 -->
+  <g transform="translate(16, 95)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Yapay Zeka Çağında En Değerli Yetenek</text>
+    <text x="18" y="58" class="card-body">• Strateji: Merak ve sorgulama vizyonu</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Ezber değil, analitik zihin vaadi.</text>
+    <text x="18" y="102" class="card-body">• Format: Tekil Görsel Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdosBEZFw7L/</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(16, 258)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Oyun Oynuyor mu, Kodluyor mu?</text>
+    <text x="18" y="58" class="card-body">• Strateji: Ekran kaygısını avantaja çevirme</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Roblox bağımlısı çocuk annesi odağı.</text>
+    <text x="18" y="102" class="card-body">• Format: Video Reels</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/DdihSCMil0X/</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(16, 421)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Karşılaştığı Problemleri Çözebilseydi?</text>
+    <text x="18" y="58" class="card-body">• Strateji: Çocuğun sakin problem çözme yetisi</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Matematik ve mantık sınavı desteği.</text>
+    <text x="18" y="102" class="card-body">• Format: Bilgilendirici Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/Ddi14cIl9dV/</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(16, 584)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Saatlerce Ekrana Bakmak Değil!</text>
+    <text x="18" y="58" class="card-body">• Strateji: Fiziksel atölye vs ekran tezatı</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Takım çalışması &amp; mekanik üretimi.</text>
+    <text x="18" y="102" class="card-body">• Format: Tekil Görsel Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdmMdFoFzYw/</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(16, 747)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Çocuklar Kendi Oyununu Kodlasaydı?</text>
+    <text x="18" y="58" class="card-body">• Strateji: Pasif tüketiciden aktif üreticiye</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Scratch algoritma sezgisi geliştirme.</text>
+    <text x="18" y="102" class="card-body">• Format: Eğitici Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/Dds0dLNlxZ6/</text>
+  </g>
+</g>
+
+<!-- COLUMN 2: SOMUT ATÖLYE & DEVRE -->
+<g transform="translate(485, 260)">
+  <rect width="400" height="920" rx="16" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+  <!-- Col Header -->
+  <rect x="16" y="16" width="368" height="65" rx="10" fill="#bfdbfe"/>
+  <text x="200" y="42" text-anchor="middle" class="col-title" fill="#1e3a8a">2. SOMUT ATÖLYE &amp; DEVRE</text>
+  <text x="200" y="64" text-anchor="middle" class="col-sub" fill="#1d4ed8">Hedef Kitle Uygunluğu: 8.0 / 10</text>
+  
+  <!-- Card 1 -->
+  <g transform="translate(16, 95)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">SolidWorks Çiziminden 3D Nesneye</text>
+    <text x="18" y="58" class="card-body">• Strateji: Dijital tasarımın katı maddeye dönüşümü</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Tasarladığı parçayı eline alma hissi.</text>
+    <text x="18" y="102" class="card-body">• Format: Video Reels</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/DdtQnSfgPfQ/</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(16, 258)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Breadboard, Kablolar ve İlk Kıvılcım</text>
+    <text x="18" y="58" class="card-body">• Strateji: Fiziksel elektronik montajı</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Online kodlamadan ayrışan el becerisi.</text>
+    <text x="18" y="102" class="card-body">• Format: Tekil Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdljgWdF5li/</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(16, 421)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Yarasalar &amp; Ultrasonik Sensör</text>
+    <text x="18" y="58" class="card-body">• Strateji: Biyomimetik STEM &amp; Doğadan teknolojiye</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Okul fen derslerine doğrudan destek.</text>
+    <text x="18" y="102" class="card-body">• Format: Eğitici Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdqPqZHF7_K/</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(16, 584)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Tek Tekerlek Denge Robotu</text>
+    <text x="18" y="58" class="card-body">• Strateji: Karmaşık mekanik problemleri çözme</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Çalışan robotun heyecan anı.</text>
+    <text x="18" y="102" class="card-body">• Format: Video Reels</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/Ddqbyq6Ee-z/</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(16, 747)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Tek Sensörle Akıllı Alarm Sistemi</text>
+    <text x="18" y="58" class="card-body">• Strateji: Günlük hayata uyarlanan proje</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Çocukların pratik üretkenliği.</text>
+    <text x="18" y="102" class="card-body">• Format: Tekil Post</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdfLRJql9Fv/</text>
+  </g>
+</g>
+
+<!-- COLUMN 3: ETKİNLİK & SOSYAL DÜZEN -->
+<g transform="translate(910, 260)">
+  <rect width="400" height="920" rx="16" fill="#faf5ff" stroke="#d8b4fe" stroke-width="2"/>
+  <!-- Col Header -->
+  <rect x="16" y="16" width="368" height="65" rx="10" fill="#e9d5ff"/>
+  <text x="200" y="42" text-anchor="middle" class="col-title" fill="#581c87">3. ETKİNLİK &amp; SOSYAL DÜZEN</text>
+  <text x="200" y="64" text-anchor="middle" class="col-sub" fill="#7e22ce">Hedef Kitle Uygunluğu: 7.0 / 10</text>
+  
+  <!-- Card 1 -->
+  <g transform="translate(16, 95)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Hafta Sonu Atölye Randevusu</text>
+    <text x="18" y="58" class="card-body">• Strateji: Net eylem çağrısı (CTA)</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Hafta sonunu tabletten kurtarma kararı.</text>
+    <text x="18" y="102" class="card-body">• Format: Davet Postu</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/Ddt619ajHZF/</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(16, 258)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Pazar Gününü Ekranda Geçirme!</text>
+    <text x="18" y="58" class="card-body">• Strateji: Pasif tüketicilik eleştirisi</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Kararsız veliyi harekete geçirme.</text>
+    <text x="18" y="102" class="card-body">• Format: Eylem Çağrısı</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdgcICSF1jP/</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(16, 421)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Birlikte Üretim &amp; Takım Ruhu</text>
+    <text x="18" y="58" class="card-body">• Strateji: Akran iletişimi ve yardımlaşma</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Çocuğun sosyalleşme güvencesi.</text>
+    <text x="18" y="102" class="card-body">• Format: Atölye İçi Anı</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/DdrWC3MlyKV/</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(16, 584)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">5 Temel Robotik &amp; Maker Kuralı</text>
+    <text x="18" y="58" class="card-body">• Strateji: İş güvenliği ve düzenli çalışma</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: Atölyenin kurumsal pedagojik ciddiyeti.</text>
+    <text x="18" y="102" class="card-body">• Format: Liste İnfografiği</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/Dd3sysijIXJ/</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(16, 747)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">Geleceği Kodlamak İçin 4 Araç</text>
+    <text x="18" y="58" class="card-body">• Strateji: Ortaokul seviyesi rehberlik</text>
+    <text x="18" y="80" class="card-body">• Veli Etkisi: 'Nereden başlamalı' sorusuna yanıt.</text>
+    <text x="18" y="102" class="card-body">• Format: Carousel Tasarımı</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/p/Dd1i7gjDIcX/</text>
+  </g>
+</g>
+
+<!-- COLUMN 4: TEKRAR & REVİZYON -->
+<g transform="translate(1335, 260)">
+  <rect width="400" height="920" rx="16" fill="#fffbeb" stroke="#fcd34d" stroke-width="2"/>
+  <!-- Col Header -->
+  <rect x="16" y="16" width="368" height="65" rx="10" fill="#fde68a"/>
+  <text x="200" y="42" text-anchor="middle" class="col-title" fill="#78350f">4. TEKRAR &amp; REVİZYON</text>
+  <text x="200" y="64" text-anchor="middle" class="col-sub" fill="#b45309">Hedef Kitle Uygunluğu: 5.0 / 10</text>
+  
+  <!-- Card 1 -->
+  <g transform="translate(16, 95)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">'Geleceği Tasarlayan Tarafta Ol'</text>
+    <text x="18" y="58" class="card-body">• Sorun: Aynı video 6 defa kopyalanmış.</text>
+    <text x="18" y="80" class="card-body">• Çözüm: Soyut slogan yerine öğrenci başarısı.</text>
+    <text x="18" y="102" class="card-body">• Aciliyet: Yüksek (Spam algısı riski)</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/DeAHt26lDWX/</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(16, 258)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">'Sadece İzleyenlerden misin?'</text>
+    <text x="18" y="58" class="card-body">• Sorun: Arka arkaya aynı kanca tekrarı.</text>
+    <text x="18" y="80" class="card-body">• Çözüm: Takipçi körlüğü yaratır, özgün hikaye şart.</text>
+    <text x="18" y="102" class="card-body">• Aciliyet: Yüksek</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/DdvsI6sFAgF/</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(16, 421)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">'Bir Fikrin Var Ama...' Şablonu</text>
+    <text x="18" y="58" class="card-body">• Sorun: 3 farklı platforma aynen basılmış.</text>
+    <text x="18" y="80" class="card-body">• Çözüm: Tekil öğrenci vaka analizine çevrilmeli.</text>
+    <text x="18" y="102" class="card-body">• Aciliyet: Orta</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/Dd--zIhD-o-/</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(16, 584)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">'Sadece Kod Yazan Biri Olma'</text>
+    <text x="18" y="58" class="card-body">• Sorun: YouTube / IG / TikTok aynı içerik.</text>
+    <text x="18" y="80" class="card-body">• Çözüm: Soyut liderlik yerine somut biten proje.</text>
+    <text x="18" y="102" class="card-body">• Aciliyet: Orta</text>
+    <text x="18" y="130" class="card-meta">🔗 youtube.com/watch?v=gEtStSiKXks</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(16, 747)">
+    <rect width="368" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="32" class="card-title">'Sadece Tüketen Tarafta Kalma'</text>
+    <text x="18" y="58" class="card-body">• Sorun: Genel tekerlek videosu; veli bağı zayıf.</text>
+    <text x="18" y="80" class="card-body">• Çözüm: Atölyedeki çocuğun 'Eureka' anı konmalı.</text>
+    <text x="18" y="102" class="card-body">• Aciliyet: Yüksek</text>
+    <text x="18" y="130" class="card-meta">🔗 instagram.com/reel/Ddq3iRtlAAr/</text>
+  </g>
+</g>
+
+<!-- ACTION FOOTER BANNER -->
+<g transform="translate(60, 1210)">
+  <rect width="1675" height="230" rx="16" fill="#0f172a"/>
+  <text x="32" y="45" class="action-title">STRATEJİK EYLEM PLANI &amp; DÖNÜŞÜM REHBERİ</text>
+  
+  <text x="32" y="85" class="action-body">1. Kanca Çeşitlendirme: Sütun 4'teki tekrarlayan 12 video durdurulup '3D yazıcıda kendi robot elini basan Ali'nin hikayesi' formatına geçilecek.</text>
+  <text x="32" y="120" class="action-body">2. Sosyal Kanıt (Eksik Halka): 'Tableti bıraktı, evdeki aletleri tamir ediyor' diyen gerçek veli yorumları haftada 1 Carousel olarak yayınlanacak.</text>
+  <text x="32" y="155" class="action-body">3. Akademik Güç: STEM eğitiminin okul fen bilgisi ve LGS mantık muhakeme sorularına katkısı somut başarı verileriyle işlenecek.</text>
+  <text x="32" y="190" class="action-body">4. Haftalık Akış Ritmi: Pazartesi (Pedagojik Veli Rehberi) • Çarşamba (Donanım/Sensör) • Cuma (Eureka Reels) • Pazar (Atölye Çağrısı CTA)</text>
+</g>
+
+</svg>

@@ -203,7 +203,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
   }
 
   function applyAlternative(alt: BrandConcept) {
-    const nextConcept = normalizeBrandConcept({
+    const nextConcept: BrandConcept = normalizeBrandConcept({
       ...alt,
       sampleVisualUrl: concept.sampleVisualUrl || alt.sampleVisualUrl,
     });
@@ -214,10 +214,12 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       secondaryColor: alt.secondaryColor || form.secondaryColor,
     };
     setForm(nextBrand);
-    updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
-    void saveConcept(nextConcept);
+    void updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept })
+      .then(() => setResult({ ok: true, message: "Yeni marka stili seçildi ve kaydedildi!" }))
+      .catch((error) => {
+        setResult({ ok: false, message: error instanceof Error ? error.message : "Marka stili kaydedilemedi." });
+      });
     setWizardOpen(false);
-    setResult({ ok: true, message: "Yeni marka stili seçildi ve kaydedildi!" });
   }
 
   async function generateKeyVisual() {
@@ -263,19 +265,13 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       const nextConcept = brandConcept ? normalizeBrandConcept(brandConcept) : concept;
       setForm(nextBrand);
       setConcept(nextConcept);
-      updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
-      const conceptSaved = brandConcept ? await saveConcept(nextConcept) : true;
+      await updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
       const parts: string[] = [];
       if (filledCount > 0) parts.push(`${filledCount} boş alan dolduruldu`);
       if (updatedCount > 0) parts.push(`${updatedCount} mevcut alan güncellendi`);
       if (parts.length === 0) parts.push("Marka alanları zaten güncel");
       const summary = parts.join(", ");
-      setResult({
-        ok: conceptSaved,
-        message: conceptSaved
-          ? `${summary} ve marka konsepti güncellendi.`
-          : `${summary}; ancak marka konsepti sunucuya kaydedilemedi.`,
-      });
+      setResult({ ok: true, message: `${summary} ve marka konsepti güncellendi.` });
     } catch (error) {
       setResult({ ok: false, message: error instanceof Error ? error.message : "Marka bilgileri alınamadı." });
     } finally {

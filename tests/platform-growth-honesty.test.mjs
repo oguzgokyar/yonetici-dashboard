@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {loader,request,result} from './growth-test-loader.mjs';
+test('unsupported measured performance and fake research claims fail closed',()=>{const {validateGrowthResult}=loader()('src/lib/strategy-growth-validation.ts');for(const claim of ['Geçen ay 500 takipçi kazandınız','Araştırma yaptık ve doğrulanmış outlier bulduk','Last month gained 500 followers']){const r=result();r.diagnosis=claim;assert.throws(()=>validateGrowthResult(r,'instagram',request.capacity),claim);}});

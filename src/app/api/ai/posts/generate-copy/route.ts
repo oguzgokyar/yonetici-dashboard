@@ -14,6 +14,11 @@ import {
   uniquePlatforms,
   type ContentFormatKind,
 } from "@/lib/social/platform-copy-rules";
+import {
+  cleanYouTubeShortsTitle,
+  cleanYouTubeLongTitle,
+  sanitizeAndDeduplicateHashtags,
+} from "@/lib/social/publishing-sanitizer";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -111,9 +116,9 @@ ${platformSpecs}
 
 GÖREV (THE AGENCY VIRAL PRODUCTION PROTOCOL):
 Yukarıdaki her bir platform için ayrı ayrı optimize edilmiş, birbirinin kopyası OLMAYAN, ilgili platformun algoritmasına %100 uyumlu Türkçe paylaşım metinlerini TEK BİR JSON nesnesi içinde üret:
-1. TIKTOK için: Asla uzun metin yazma! Maksimum 2 kısa cümle + izleyiciyi yoruma çekecek 1 açık soru (Örn: 'Sence 10 üzerinden kaç puan?').
+1. TIKTOK için: Asla uzun metin yazma! Maksimum 120-150 karakter vurucu kanca + izleyiciyi yoruma çekecek 1 açık soru (Örn: 'Sence 10 üzerinden kaç puan?').
 2. INSTAGRAM için: İlk satırı kaydırmayı durduran kanca yap, gövdeyi madde imleriyle okunabilir kur, sonuna mutlaka 'Daha sonra denemek için kaydet 📌 / Arkadaşına gönder 🚀' ekle.
-3. YOUTUBE için: Başlık 60-80 karakter arası, parçalı/tireli değil akıcı tek bir merak kancası ve arama niyetini birleştiren doğal Türkçe cümle olsun (Shorts ise sonuna ' #Shorts' ekle, uzun video ise asla #Shorts ekleme). 'tags' dizisine 10-12 adet aranabilir, kelime aralarında boşluk içeren Türkçe anahtar kelime/arama öbeği ekle.
+3. YOUTUBE için: Başlık 45-55 karakter arası doğal akıcı merak kancası olsun (Shorts ise sonuna ' #Shorts' ekle, toplam maksimum 65 karakter olsun ki mobilde ve ekranda kesilmesin; uzun video ise 60-75 karakter arası yap ve asla #Shorts ekleme). 'tags' dizisine 10-12 adet aranabilir, kelime aralarında boşluk içeren Türkçe anahtar kelime/arama öbeği ekle.
 4. FACEBOOK için: Güven, fayda ve topluluk odaklı samimi anlatı kur; açıklayıcı paragraf ve net eylem çağrısı ekle (en fazla 3 ilgili hashtag).
 5. X/TWITTER için: 280 karaktere kesinlikle uygun, vurucu kanca, doğrudan değer veya tartışma başlatan soru ekle (en fazla 2 hashtag).
 
@@ -210,15 +215,31 @@ export async function POST(request: Request) {
         trendHashtags,
         includeSets: Boolean(input.includeHashtagSets),
       });
+      let resolvedTitle = (generated.title || input.idea?.title || input.sourceTopic || "Sosyal Medya Gönderisi").trim();
+      const isShorts = platform === "youtube" && resolvedFormat !== "long_video";
+      if (platform === "youtube") {
+        resolvedTitle = isShorts
+          ? cleanYouTubeShortsTitle(resolvedTitle, 65)
+          : cleanYouTubeLongTitle(resolvedTitle, 75);
+      }
+
+      const sanitized = sanitizeAndDeduplicateHashtags({
+        caption: generated.caption || "",
+        hashtags: merged.visible,
+        platform,
+        title: resolvedTitle,
+        isShorts,
+      });
+
       const aiTags = normalizeSearchTagList(generated.tags || []);
       const tags = platform === "youtube"
-        ? (aiTags.length > 0 ? [...new Set([...aiTags, ...merged.tags])].slice(0, 15) : merged.tags.slice(0, 15))
+        ? (aiTags.length > 0 ? [...new Set([...aiTags, ...sanitized.tags])].slice(0, 15) : sanitized.tags.slice(0, 15))
         : [];
 
       copies[platform] = {
-        title: generated.title || input.idea?.title || input.sourceTopic || "Sosyal Medya Gönderisi",
-        caption: generated.caption || "",
-        hashtags: merged.visible.join(" "),
+        title: resolvedTitle,
+        caption: sanitized.cleanCaption,
+        hashtags: sanitized.cleanHashtags,
         tags,
         hashtagMeta: {
           ai: merged.aiAdded, savedSet: merged.setAdded,

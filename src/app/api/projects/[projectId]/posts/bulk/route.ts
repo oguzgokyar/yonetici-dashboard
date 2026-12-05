@@ -16,6 +16,11 @@ import {
   getTikTokQueueDir,
   ensureTikTokSchedulersRehydrated,
 } from "@/lib/server/tiktok-exact-scheduler";
+import {
+  cleanYouTubeShortsTitle,
+  cleanYouTubeLongTitle,
+  sanitizeAndDeduplicateHashtags,
+} from "@/lib/social/publishing-sanitizer";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -125,25 +130,46 @@ export async function POST(request: Request, context: Context) {
           const targetCaption = target.caption !== undefined ? target.caption.trim() : item.caption || "";
           const targetHashtags = target.hashtags !== undefined ? target.hashtags.trim() : item.hashtags || "";
 
-          let fullCaption = targetCaption;
-          if (targetHashtags) {
-            const formattedTags = targetHashtags
-              .split(/[\s,]+/)
-              .map((t) => (t.startsWith("#") ? t : `#${t}`))
-              .join(" ");
-            fullCaption = `${targetCaption}\n\n${formattedTags}`.trim();
-          }
-
           const targetAccount = database
             .prepare("SELECT identifier FROM project_social_accounts WHERE project_id=? AND integration_id=?")
             .get(projectId, target.integrationId) as { identifier?: string } | undefined;
           const platformIdentifier = targetAccount?.identifier || "instagram";
+          const isYt = platformIdentifier.includes("youtube");
+          const isShortsYt = isYt && (targetPostType === "reel" || (packageItems && packageItems.length > 0));
+
+          const sanitized = sanitizeAndDeduplicateHashtags({
+            caption: targetCaption,
+            hashtags: targetHashtags,
+            platform: platformIdentifier,
+            title: target.title || itemTitle,
+            isShorts: isShortsYt,
+          });
+
+          const fullCaption = sanitized.combinedFullCaption;
+          const cleanHashtags = sanitized.cleanHashtags;
+
+          const finalTargetTitle = isYt
+            ? (isShortsYt
+                ? cleanYouTubeShortsTitle(target.title || target.youtubeSettings?.title || itemTitle, 65)
+                : cleanYouTubeLongTitle(target.title || target.youtubeSettings?.title || itemTitle, 80))
+            : (target.title || itemTitle);
+
+          const effectiveYoutubeSettings: YouTubePostSettings | undefined = isYt
+            ? {
+                title: finalTargetTitle,
+                type: target.youtubeSettings?.type || "public",
+                selfDeclaredMadeForKids: target.youtubeSettings?.selfDeclaredMadeForKids || "no",
+                tags: target.youtubeSettings?.tags && target.youtubeSettings.tags.length > 0
+                  ? target.youtubeSettings.tags
+                  : sanitized.tags,
+              }
+            : undefined;
 
           // YouTube için görsel paketini otomatik YouTube Shorts MP4 videosuna dönüştür
           let effectivePostizMediaList = postizMediaList;
           let effectivePostType = targetPostType;
 
-          if (platformIdentifier.includes("youtube") && packageItems && packageItems.length > 0) {
+          if (isYt && packageItems && packageItems.length > 0) {
             try {
               const videoRes = await convertImagesToYouTubeVideo({
                 imageUrls: packageItems.map((_, i) => `/api/assets/${mediaPackageId}_${i}`),
@@ -166,7 +192,7 @@ export async function POST(request: Request, context: Context) {
             const relVideoUrl = target.relatedVideoUrl || item.relatedVideoUrl || null;
 
             const postizResult = await createUnifiedSocialPost({
-              title: target.title || itemTitle,
+              title: finalTargetTitle,
               type: targetScheduleType,
               date: targetScheduledAt,
               integrationId: target.integrationId,
@@ -174,7 +200,7 @@ export async function POST(request: Request, context: Context) {
               caption: fullCaption,
               media: effectivePostizMediaList,
               postType: effectivePostType,
-              youtubeSettings: target.youtubeSettings,
+              youtubeSettings: effectiveYoutubeSettings,
               tiktokSettings: target.tiktokSettings,
               isAiGenerated: isAi === 1,
               relatedVideoUrl: relVideoUrl || undefined,
@@ -201,10 +227,10 @@ export async function POST(request: Request, context: Context) {
               .run(
                 postId,
                 projectId,
-                target.title || itemTitle,
+                finalTargetTitle,
                 postizMediaList[0]?.path || "",
                 targetCaption,
-                targetHashtags,
+                cleanHashtags,
                 finalStatus,
                 targetScheduleType,
                 targetScheduledAt || null,
@@ -387,15 +413,6 @@ export async function POST(request: Request, context: Context) {
         );
         const targetHashtags = target.hashtags !== undefined ? target.hashtags.trim() : item.hashtags || "";
 
-        let fullCaption = targetCaption;
-        if (targetHashtags) {
-          const formattedTags = targetHashtags
-            .split(/[\s,]+/)
-            .map((t) => (t.startsWith("#") ? t : `#${t}`))
-            .join(" ");
-          fullCaption = `${targetCaption}\n\n${formattedTags}`.trim();
-        }
-
         const targetAccount = database
           .prepare("SELECT identifier, tiktok_method FROM project_social_accounts WHERE project_id=? AND integration_id=?")
           .get(projectId, target.integrationId) as { identifier?: string; tiktok_method?: string } | undefined;
@@ -404,6 +421,37 @@ export async function POST(request: Request, context: Context) {
         const isAi = target.isAiGenerated !== undefined ? (target.isAiGenerated ? 1 : 0) : item.isAiGenerated !== undefined ? (item.isAiGenerated ? 1 : 0) : 1;
         const relPostId = target.relatedPostId || item.relatedPostId || null;
         const relVideoUrl = target.relatedVideoUrl || item.relatedVideoUrl || null;
+
+        const isYt = platformIdentifier.includes("youtube");
+        const isShortsYt = isYt && (targetPostType === "reel" || isVideo);
+
+        const sanitized = sanitizeAndDeduplicateHashtags({
+          caption: targetCaption,
+          hashtags: targetHashtags,
+          platform: platformIdentifier,
+          title: targetTitle,
+          isShorts: isShortsYt,
+        });
+
+        const fullCaption = sanitized.combinedFullCaption;
+        const cleanHashtags = sanitized.cleanHashtags;
+
+        const finalTargetTitle = isYt
+          ? (isShortsYt
+              ? cleanYouTubeShortsTitle(target.title || target.youtubeSettings?.title || itemTitle, 65)
+              : cleanYouTubeLongTitle(target.title || target.youtubeSettings?.title || itemTitle, 80))
+          : targetTitle;
+
+        const effectiveYoutubeSettings: YouTubePostSettings | undefined = isYt
+          ? {
+              title: finalTargetTitle,
+              type: target.youtubeSettings?.type || "public",
+              selfDeclaredMadeForKids: target.youtubeSettings?.selfDeclaredMadeForKids || "no",
+              tags: target.youtubeSettings?.tags && target.youtubeSettings.tags.length > 0
+                ? target.youtubeSettings.tags
+                : sanitized.tags,
+            }
+          : undefined;
 
         // TikTok Tarayıcı Yükleme Modu Kontrolü
         if (platformIdentifier.includes("tiktok") && effectiveTiktokMethod === "browser" && isVideo) {
@@ -430,7 +478,7 @@ export async function POST(request: Request, context: Context) {
                   targetTitle,
                   item.mediaUrl || "",
                   targetCaption,
-                  targetHashtags,
+                  cleanHashtags,
                   targetScheduledAt,
                   target.integrationId,
                   targetPostType,
@@ -498,7 +546,7 @@ export async function POST(request: Request, context: Context) {
                 targetTitle,
                 postizMedia?.path || item.mediaUrl || "",
                 targetCaption,
-                targetHashtags,
+                cleanHashtags,
                 finalStatus,
                 finalSchedType,
                 null,
@@ -531,7 +579,7 @@ export async function POST(request: Request, context: Context) {
             postizMedia = await uploadSocialMedia(fileBuffer, filename, mimeType);
           }
           const postizResult = await createUnifiedSocialPost({
-            title: target.title || itemTitle,
+            title: finalTargetTitle,
             type: targetScheduleType,
             date: targetScheduledAt,
             integrationId: target.integrationId,
@@ -539,7 +587,7 @@ export async function POST(request: Request, context: Context) {
             caption: fullCaption,
             media: postizMedia ? [{ id: postizMedia.id, path: postizMedia.path }] : [],
             postType: targetPostType,
-            youtubeSettings: target.youtubeSettings,
+            youtubeSettings: effectiveYoutubeSettings,
             tiktokSettings: target.tiktokSettings,
             isAiGenerated: isAi === 1,
             relatedVideoUrl: relVideoUrl || undefined,
@@ -566,11 +614,11 @@ export async function POST(request: Request, context: Context) {
             .run(
               postId,
               projectId,
-              target.title || itemTitle,
+              finalTargetTitle,
               isVideo ? "video" : "image",
               postizMedia ? postizMedia.path : item.mediaUrl || "",
               targetCaption,
-              targetHashtags,
+              cleanHashtags,
               finalStatus,
               targetScheduleType,
               targetScheduledAt || null,

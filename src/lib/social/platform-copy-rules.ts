@@ -10,9 +10,9 @@ export const PLATFORM_COPY_RULES: Record<SocialPlatform, string> = {
 - Asla yapay jenerik reklam dili kullanma; 5-8 adet içerikle doğrudan ilgili Türkçe hashtag üret.`,
 
   youtube: `YouTube: Agency Agents (Video Optimization Specialist) video kuralları geçerlidir:
-- Başlık: 60-80 karakter arasında, parçalı veya yapay eklemeli değil; doğal, akıcı tek bir Türkçe cümle olarak hem merak uyandırmalı (CTR) hem de arama niyetini (SEO) karşılamalıdır. Başlıkta en fazla 1 emoji kullanılabilir. Dikey video/Shorts ise başlığın sonuna ' #Shorts' eklenmelidir; yatay uzun videolarda ASLA #Shorts eklenmez.
+- Başlık: YouTube Shorts için 45-55 karakter arasında (sonuna ' #Shorts' eklendiğinde toplam en fazla 65 karakter olacak şekilde), parçalı veya tireli değil; doğal, akıcı tek bir Türkçe merak kancası ve arama niyetini birleştiren cümle olsun. Böylece mobilde ve Shorts oynatıcı ekranında başlık asla kesilmez. Yatay uzun videolarda 60-75 karakter arası arama odaklı başlık kullanılır ve ASLA #Shorts eklenmez.
 - Açıklama: Shorts için 2-3 cümlelik öz anlatım ve kanala abone olmaya davet eden net CTA. Uzun video için video içeriğini özetleyen, ana kazanımları sunan ve bölüm akışını (00:00 Giriş, vb.) içeren zengin açıklama.
-- Görünür Hashtag: Açıklama sonunda en fazla 3 görünür hashtag (#Shorts dahil, asla #instagram veya #tiktok kullanma).
+- Görünür Hashtag: Açıklama sonunda en fazla 3 görünür hashtag (başlıkta zaten #Shorts varsa açıklamada #Shorts TEKRAR ETME, asla #instagram veya #tiktok kullanma).
 - Arka Plan Arama Etiketleri (tags): YouTube algoritmasının videoyu doğru aramalarda önermesi için 10-15 adet temiz, kelime aralarında boşluk içeren arama anahtar kelimesi/terimi üret (Örn: 'çocuklar için robotik', 'evde kolay deneyler').`,
 
   tiktok: `TikTok: Agency Agents (TikTok Strategist) viral kuralları geçerlidir:
@@ -40,7 +40,7 @@ export function getPlatformFormatRule(
     if (format === "long_video") {
       return "FORMAT HEDEFİ: YouTube Yatay / Uzun Video (16:9). Başlık: Arama odaklı, yüksek tıklamalı ve net değer vaat eden akıcı tek bir cümle (asla #Shorts ekleme). Açıklama: Kapsamlı video özeti, kazanım maddeleri, bölüm zaman damgaları (00:00 Giriş, vb.) ve kanala abone olma çağrısı.";
     }
-    return "FORMAT HEDEFİ: YouTube Shorts (Dikey Video). Başlık: 60-80 karakterde akıcı tek parça merak kancası ve arama niyetini birleştiren doğal cümle + ' #Shorts' (kesik veya tireli parçalar halinde yazma). Açıklama: 2-3 cümlelik hap anlatım ve abone olmaya yönlendiren CTA.";
+    return "FORMAT HEDEFİ: YouTube Shorts (Dikey Video). Başlık: 45-55 karakterde akıcı tek parça merak kancası ve arama niyetini birleştiren doğal Türkçe cümle + ' #Shorts' (kesinlikle tireli/parçalı yazma, mobilde kesilmemesi için son haliyle toplam 65 karakteri geçmesin). Açıklama: 2-3 cümlelik hap anlatım ve abone olmaya yönlendiren CTA.";
   }
 
   if (platform === "tiktok") {

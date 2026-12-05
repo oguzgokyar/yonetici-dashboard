@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Aydos Kalesi — FigJam Strateji ve Eylem Panosu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-6 md:p-10">
+  <div class="max-w-[2750px] mx-auto space-y-6">
+    
+    <!-- Top Action Bar -->
+    <div class="bg-slate-800 border border-slate-700/80 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 bg-purple-600/30 text-purple-300 border border-purple-500/40 rounded-lg text-xs font-bold tracking-wider uppercase">FigJam %100 Uyumlu</span>
+          <h1 class="text-2xl font-black text-white">“Hafızadan Geleceğe Aydos” FigJam Panosu</h1>
+        </div>
+        <p class="text-sm text-slate-400 mt-1">Aydos Kalesi Kültürel Miras ve Yaratıcı Ekonomi Projesi • 5 Faz, 23 Alt Çalışma Paketi</p>
+      </div>
+      
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Button 1: Copy Clean SVG -->
+        <button id="copySvgBtn" onclick="copyCleanSvg()" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-sm transition shadow-lg flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+          <span id="copySvgText">Temiz FigJam SVG Kopyala</span>
+        </button>
+
+        <!-- Button 2: Copy Tabular Stickies -->
+        <button id="copyTsvBtn" onclick="copyTsvData()" class="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-sm transition shadow-lg flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <span id="copyTsvText">Tablo / Stickies Kopyala</span>
+        </button>
+
+        <!-- Button 3: Download Clean SVG -->
+        <a href="aydos_figjam_board.svg" download="aydos_figjam_board.svg" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold rounded-xl text-sm transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+          SVG İndir
+        </a>
+
+        <!-- Button 4: Download CSV -->
+        <a href="aydos_figjam_stickies.csv" download="aydos_figjam_stickies.csv" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold rounded-xl text-sm transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          CSV İndir
+        </a>
+      </div>
+    </div>
+
+    <!-- Explanation & Instructions Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      
+      <!-- Card 1 -->
+      <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-5 space-y-2">
+        <div class="flex items-center gap-2 text-indigo-300 font-bold text-sm">
+          <span>✨</span>
+          <span>1. YÖNTEM: Yenilenmiş Temiz SVG (Doğrudan FigJam)</span>
+        </div>
+        <p class="text-xs text-indigo-200/80 leading-relaxed">
+          Önceki SVG'deki gölge filtreleri (<code class="bg-indigo-900/60 px-1 py-0.5 rounded">&lt;filter&gt;</code>) ve desen dolguları (<code class="bg-indigo-900/60 px-1 py-0.5 rounded">&lt;pattern&gt;</code>) FigJam'in beyaz tahta motorunu bozuyordu. Bunlar tamamen kaldırıldı ve <strong>FigJam uyumlu saf vektörlere</strong> dönüştürüldü.
+        </p>
+        <p class="text-xs text-emerald-400 font-semibold pt-1">
+          👉 "Temiz FigJam SVG Kopyala" butonuna basın ve FigJam'de <code>Ctrl + V</code> yapın.
+        </p>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="bg-amber-950/40 border border-amber-500/30 rounded-xl p-5 space-y-2">
+        <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
+          <span>📌</span>
+          <span>2. YÖNTEM: Yerel FigJam "Convert to Stickies"</span>
+        </div>
+        <p class="text-xs text-amber-200/80 leading-relaxed">
+          Tüm 23 çalışma paketini FigJam'in kendi resmi yapışkan not nesnelerine dönüştürmek için:
+        </p>
+        <ol class="text-xs text-amber-200/90 list-decimal list-inside space-y-1 pt-1">
+          <li><strong>"Tablo / Stickies Kopyala"</strong> butonuna basın.</li>
+          <li>FigJam'de <code>Ctrl + V</code> ile yapıştırın (FigJam tablo olarak açar).</li>
+          <li>Tablo seçiliyken <code>Ctrl + /</code> basıp <strong>"Convert to stickies"</strong> yazın ve Enter'a basın!</li>
+        </ol>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="bg-purple-950/40 border border-purple-500/30 rounded-xl p-5 space-y-2">
+        <div class="flex items-center gap-2 text-purple-300 font-bold text-sm">
+          <span>⚡</span>
+          <span>3. YÖNTEM: Figma Design'dan FigJam'e Aktarma</span>
+        </div>
+        <p class="text-xs text-purple-200/80 leading-relaxed">
+          Zaten Figma Design dosyanızda tasarım sorunsuz duruyorsa:
+        </p>
+        <ol class="text-xs text-purple-200/90 list-decimal list-inside space-y-1 pt-1">
+          <li>Figma Design'daki panoyu seçip <code>Ctrl + C</code> yapın.</li>
+          <li>FigJam tahtanıza geçip <code>Ctrl + V</code> ile yapıştırın.</li>
+          <li>Sağ tıklayıp <strong>"Ungroup" (Ctrl + Shift + G)</strong> dediğinizde serbest FigJam nesnelerine çözülür.</li>
+        </ol>
+      </div>
+
+    </div>
+
+    <!-- Canvas Preview Box -->
+    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 shadow-2xl overflow-x-auto">
+      <div id="svgContainer" class="w-[2650px] min-w-[2650px]">
+        <svg width="2650" height="1750" viewBox="0 0 2650 1750" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="2650" height="1750" fill="#F1F5F9" />
+  <!-- HEADER -->
+  <g transform="translate(60, 40)">
+    <rect width="2530" height="90" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="25" y="24" width="85" height="32" rx="8" fill="#8B5CF6" />
+    <text x="67" y="45" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">FIGJAM</text>
+    <text x="130" y="47" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="#0F172A">“HAFIZADAN GELECEĞE AYDOS” EYLEM VE STRATEJİ PANOSU</text>
+    <text x="130" y="74" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="500" fill="#475569">Aydos Kalesi Kültürel Miras ve Yaratıcı Ekonomi Geliştirme Projesi • 5 Ana Faz, 23 Alt Çalışma Paketi &amp; Değer Zinciri</text>
+    <rect x="2170" y="26" width="335" height="36" rx="8" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5" />
+    <text x="2337" y="49" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#334155">📍 Aydos Kalesi • Yaratıcı Ekonomi</text>
+  </g>
+  <!-- COLUMN 1 -->
+  <g transform="translate(60, 150)">
+    <rect width="485" height="1420" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="14" y="14" width="457" height="70" rx="12" fill="#D2E8FF" stroke="#A8D1FF" stroke-width="1.5" />
+    <text x="28" y="38" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#003D7A" letter-spacing="0.8">FAZ 1</text>
+    <text x="28" y="62" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#003D7A">1. Hazırlık Faaliyetleri</text>
+    <text x="453" y="52" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#003D7A">7 Faaliyet</text>
+    <!-- Sticky: Proje Ofisinin Kurulması -->
+    <g transform="translate(18, 100)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#6366F1" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0E7FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#3730A3">1.1 • PROJE OFİSİ</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Proje Ofisinin Kurulması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Fiziksel yönetim merkezi ve idari hub kurulumu</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Paydaş koordinasyonu ve idari/mali takip masası</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#4338CA">📍 İdari Koordinasyon Merkezi</text>
+    </g>
+    <!-- Sticky: Proje Ekibinin Oluşturulması -->
+    <g transform="translate(18, 270)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#6366F1" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0E7FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#3730A3">1.2 • EKİP & KADRO</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Proje Ekibinin Oluşturulması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Proje koordinatörü, sanat küratörü ve tasarımcı kadrosu</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• 3D modelleme uzmanları, tarih/arkeoloji danışmanları</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#4338CA">👥 Multidisipliner Uzman Havuzu</text>
+    </g>
+    <!-- Sticky: Hedef Gruba Ulaşılması -->
+    <g transform="translate(18, 440)">
+      <rect width="449" height="154" rx="12" fill="#FFF9B8" stroke="#E6DE7A" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#EAB308" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#FEF08A" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#854D0E">1.3 • HEDEF KİTLE</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#713F12">Hedef Gruba Ulaşılması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• Eğitimci sanat uzmanlarının seçimi ve davet süreçleri</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• Program yararlanıcısı genç yetenekler (18-29 yaş)</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#A16207">🎯 Sanatçılar + Genç Girişimciler</text>
+    </g>
+    <!-- Sticky: Satın Almaların Yapılması -->
+    <g transform="translate(18, 610)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#6366F1" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0E7FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#3730A3">1.4 • SATIN ALMA</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Satın Almaların Yapılması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• 3D tarayıcılar, fotogrametri donanımları, iş istasyonları</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Seramik fırınları, ahşap/tekstil tezgâhları, sarf malzemeleri</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#4338CA">📦 Donanım & Üretim Ekipmanları</text>
+    </g>
+    <!-- Sticky: Eğitim & Üretim Mekanları -->
+    <g transform="translate(18, 780)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#10B981" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#DCFCE7" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#166534">1.5 • ATÖLYELER</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Eğitim & Üretim Mekanları</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Dijital sanat & hikaye tasarım laboratuvarı kurulumu</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Fiziksel el sanatları atölyeleri (seramik, ahşap, tekstil, takı)</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803D">🛠️ Hibrit Sanat & Zanaat Mekanları</text>
+    </g>
+    <!-- Sticky: Eğitim İçeriğinin Oluşturulması -->
+    <g transform="translate(18, 950)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#6366F1" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0E7FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#3730A3">1.6 • MÜFREDAT</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Eğitim İçeriğinin Oluşturulması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Geleneksel motif dili, sembolizm & miras müfredatı</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Dijital sanat araçları, 3D modelleme & prototipleme içeriği</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#4338CA">📚 Teorik + Uygulamalı Ders Modülleri</text>
+    </g>
+    <!-- Sticky: Motif & Desen Kütüphanesi Alanı -->
+    <g transform="translate(18, 1120)">
+      <rect width="449" height="154" rx="12" fill="#EED7FE" stroke="#DDB8FD" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#A855F7" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#F3E8FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#6B21A8">1.7 • MOTİF HUB</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#581C87">Motif & Desen Kütüphanesi Alanı</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#581C87">• Fiziksel numune/koleksiyon odası ve arşivleme istasyonu</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#581C87">• Dijital sunucu, veritabanı tarama ve kütüphane arayüzü</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#7E22CE">🏛️ Fiziksel & Dijital Desen Merkezi</text>
+    </g>
+  </g>
+  <!-- COLUMN 2 -->
+  <g transform="translate(571, 150)">
+    <rect width="485" height="1420" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="14" y="14" width="457" height="70" rx="12" fill="#D8F5A2" stroke="#BCE678" stroke-width="1.5" />
+    <text x="28" y="38" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#2B5200" letter-spacing="0.8">FAZ 2</text>
+    <text x="28" y="62" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#2B5200">2. Tasarım Arşivleri</text>
+    <text x="453" y="52" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#2B5200">2 Büyük Veritabanı</text>
+    <!-- Sticky: Aydos Kalesi Akademik Arşivleme -->
+    <g transform="translate(18, 100)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#10B981" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#DCFCE7" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#166534">2.1 • AYDOS AKADEMİK & 3D</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Aydos Kalesi Akademik Arşivleme</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Tarihsel kazı kayıtları, rölöve, restitüsyon raporları</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Drone ile fotogrametri ve 3D dijital modelleme</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Kalenin VR/AR uyumlu 'Dijital İkiz' (Digital Twin) modeli</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803D">📡 Çıktı: Kalenin 3D Etkileşimli Modeli</text>
+    </g>
+    <!-- Sticky: 81 İlin Motif ve Desen Verileri -->
+    <g transform="translate(18, 292)">
+      <rect width="449" height="198" rx="12" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="198" rx="4" fill="#10B981" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#DCFCE7" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#166534">2.2 • 81 İL MOTİF & DESEN</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">81 İlin Motif ve Desen Verileri</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Selçuklu ve Osmanlı mimari, çini, taş ve tezhip motifleri</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Anadolu geleneksel dokuma, kilim, oya, seramik ve ahşap desenleri</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• Vektörel Çizim & Sınıflandırma: SVG, AI formatlarında taksonomik arşiv</text>
+      <text x="22" y="148" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#166534">• İl, dönem, anlam ve malzeme etiketli akıllı desen kataloğu</text>
+      <text x="22" y="180" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803D">💎 Türkiye'nin En Kapsamlı Desen Havuzu</text>
+    </g>
+    <!-- Sticky: Stratejik Besleme Notu -->
+    <g transform="translate(18, 506)">
+      <rect width="449" height="176" rx="12" fill="#D8F5A2" stroke="#BCE678" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#84CC16" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#ECFCCB" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#3F6212">⚡ BESLEME AKIŞI</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#365314">Stratejik Besleme Notu</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#365314">• Bu arşiv Faz 3'teki tüm eserlerin çekirdek genetiğidir.</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#365314">• 2.1 3D Model ➔ 3.3.1 Hologram ve Işık Serisi</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#365314">• 2.2 Motif Arşivi ➔ 3.2.1 Kütüphane & 3.3.2 El Sanatları</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#4D7C0F">➡️ Faz 3 Üretimlerine Doğrudan Bağlantı</text>
+    </g>
+  </g>
+  <!-- COLUMN 3 -->
+  <g transform="translate(1082, 150)">
+    <rect width="485" height="1420" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="14" y="14" width="457" height="70" rx="12" fill="#FFE0C2" stroke="#FFC285" stroke-width="1.5" />
+    <text x="28" y="38" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#7A3300" letter-spacing="0.8">FAZ 3</text>
+    <text x="28" y="62" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#7A3300">3. Yaratıcı Ekonomi Programı</text>
+    <text x="453" y="52" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#7A3300">Eğitim & 3 Üretim Kolu</text>
+    <!-- Sticky: Teorik Eğitimlerin Verilmesi -->
+    <g transform="translate(18, 100)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#F59E0B" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#FEF3C7" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#92400E">3.1 • TEORİK DERSLER</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Teorik Eğitimlerin Verilmesi</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Kültürel miras okuryazarlığı, sembolizm ve tarih bilinci</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Yaratıcı girişimcilik, telif hakları ve markalaşma</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#B45309">🎓 Sanatçılar ve Gençler İçin Ortak Sınıf</text>
+    </g>
+    <!-- Sticky: Ortak Üretim Süreçleri (4 Alan) -->
+    <g transform="translate(18, 270)">
+      <rect width="449" height="198" rx="12" fill="#FFF9B8" stroke="#E6DE7A" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="198" rx="4" fill="#EAB308" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#FEF08A" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#854D0E">3.2 • ETKİLEŞİMLİ ORTAK ÜRETİM</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#713F12">Ortak Üretim Süreçleri (4 Alan)</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• 3.2.1 Motif ve Desen Kütüphanesi Ürünleri</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• 3.2.2 Dijital Sanat Desenleri & Hikâye Tasarımı (Efsane & Tarih)</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• 3.2.3 El Sanatı Tasarımları & İlk Prototipler</text>
+      <text x="22" y="148" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#713F12">• 3.2.4 Kamusal Sanat Çalışmaları & Ölçekli Maketler</text>
+      <text x="22" y="180" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#A16207">🤝 Usta Zanaatkar & Genç Tasarımcı İş Birliği</text>
+    </g>
+    <!-- Sticky: Dijital Sanat Ürünlerinin Yapılması -->
+    <g transform="translate(18, 484)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#10B981" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#DCFCE7" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#166534">3.3.1 • DİJİTAL ESERLER</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Dijital Sanat Ürünlerinin Yapılması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Hologram ve interaktif ışık tasarımları</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• 8 Eserlik Kronolojik Dijital Sanat Serisi (Tarihsel Akış)</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803D">💎 Yeni Medya & Holografik Sergi Eserleri</text>
+    </g>
+    <!-- Sticky: El Sanatları Ürünlerinin Üretimi -->
+    <g transform="translate(18, 654)">
+      <rect width="449" height="154" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="154" rx="4" fill="#EC4899" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#FCE7F3" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#9D174D">3.3.2 • EL SANATLARI</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">El Sanatları Ürünlerinin Üretimi</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Tekstil koleksiyonu (özel dokuma, ipek eşarp, giyim)</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Takı, çağdaş seramik, ahşap koleksiyonu ve satış prototipleri</text>
+      <text x="22" y="136" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#BE185D">💎 Özgün ve Tescilli 'Aydos Koleksiyonu'</text>
+    </g>
+    <!-- Sticky: Kamusal Sanat & Yerleştirmeler -->
+    <g transform="translate(18, 824)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#3B82F6" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#DBEAFE" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#1E40AF">3.3.3 • KAMUSAL SANAT</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Kamusal Sanat & Yerleştirmeler</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Motif Küreleri (Açık alan heykelsi aydınlatma yerleştirmeleri)</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Motif Bankları (Geleneksel motifli kentsel donatılar)</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Desen Duvarları (Aydos ve şehir mekanına kabartma duvarlar)</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#1D4ED8">💎 Açık Alan Kalıcı Kentsel İmzalar</text>
+    </g>
+  </g>
+  <!-- COLUMN 4 -->
+  <g transform="translate(1593, 150)">
+    <rect width="485" height="1420" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="14" y="14" width="457" height="70" rx="12" fill="#EED7FE" stroke="#DDB8FD" stroke-width="1.5" />
+    <text x="28" y="38" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#52007A" letter-spacing="0.8">FAZ 4</text>
+    <text x="28" y="62" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#52007A">4. Sanat Platformu & Değer Zinciri</text>
+    <text x="453" y="52" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#52007A">Pazar & Sürdürülebilirlik</text>
+    <!-- Sticky: Dijital Erişim & Tanıtım Altyapısı -->
+    <g transform="translate(18, 100)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#8B5CF6" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#F3E8FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#6B21A8">4.1 • DİJİTAL PLATFORM</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Dijital Erişim & Tanıtım Altyapısı</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Aydos Sanat Platformu web & mobil portalı</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Çevrim içi 3D sanal sergi ve açık desen kütüphanesi erişimi</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Sanatçı profilleri, eser tescili ve dijital portfolyo alanı</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#7E22CE">🌐 7/24 Küresel Kültürel Erişim</text>
+    </g>
+    <!-- Sticky: İş Birliği & Sektör Buluşması -->
+    <g transform="translate(18, 292)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#8B5CF6" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#F3E8FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#6B21A8">4.2 • B2B SEKTÖR BULUŞMASI</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">İş Birliği & Sektör Buluşması</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Aydos Yaratıcı Endüstriler Sektör Buluşması</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Mimarlar, moda tasarımcıları, oteller ve koleksiyonerlerle B2B ağlar</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Motiflerin kurumsal tasarımlara lisanslanması</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#7E22CE">🤝 Sektörler Arası Ticari Ağlar</text>
+    </g>
+    <!-- Sticky: Ekonomik Değer Yaratma -->
+    <g transform="translate(18, 484)">
+      <rect width="449" height="176" rx="12" fill="#FCD4DF" stroke="#F8A8BE" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#EC4899" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#FCE7F3" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#9D174D">4.3 • GELİR & KOOPERATİF</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#831843">Ekonomik Değer Yaratma</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#831843">• Aydos Fiziksel Konsept Satış Ofisi ve Mağazası</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#831843">• Sanatçı & Zanaatkar Kooperatif Yapısı (Adil gelir modeli)</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#831843">• Üretici gençlere sürekli telif ve doğrudan satış geliri</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#BE185D">💰 Kendi Kendini Finanse Eden Model</text>
+    </g>
+    <!-- Sticky: Yaygınlaştırma & Aydos Festivali -->
+    <g transform="translate(18, 676)">
+      <rect width="449" height="176" rx="12" fill="#EED7FE" stroke="#DDB8FD" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#A855F7" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#F3E8FF" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#6B21A8">4.4 • BÜYÜK FESTİVAL</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#581C87">Yaygınlaştırma & Aydos Festivali</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#581C87">• Aydos Kültürel Miras ve Yaratıcı Endüstriler Festivali</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#581C87">• Aydos Kalesi açık hava dijital hologram & ışık şovları</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#581C87">• Canlı zanaat atölyeleri, paneller, defile ve sergiler</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#7E22CE">🎉 Projenin Zirve Noktası (Grand Finale)</text>
+    </g>
+  </g>
+  <!-- COLUMN 5 -->
+  <g transform="translate(2104, 150)">
+    <rect width="485" height="1420" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="14" y="14" width="457" height="70" rx="12" fill="#D2E8FF" stroke="#A8D1FF" stroke-width="1.5" />
+    <text x="28" y="38" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#003D7A" letter-spacing="0.8">FAZ 5</text>
+    <text x="28" y="62" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#003D7A">5. Tanıtım Faaliyetleri</text>
+    <text x="453" y="52" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#003D7A">İletişim & Kamu Diplomasisi</text>
+    <!-- Sticky: Kültür Sanat Etkinlikleri (Yıl Boyu) -->
+    <g transform="translate(18, 100)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#0EA5E9" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0F2FE" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0369A1">5.1 • SANAT ETKİNLİKLERİ</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Kültür Sanat Etkinlikleri (Yıl Boyu)</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Üniversitelerde 'Hafızadan Geleceğe' seminerleri</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Kültür merkezlerinde gezici mini sergiler ve atölyeler</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Gençlere yönelik açık tasarım kampları</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0284C7">🎨 Yıl Boyunca Yaşayan Sanat Takvimi</text>
+    </g>
+    <!-- Sticky: Kamu Diplomasisi & Ortaklıklar -->
+    <g transform="translate(18, 292)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#0EA5E9" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0F2FE" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0369A1">5.2 • RESMİ DİPLOMASİ</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Kamu Diplomasisi & Ortaklıklar</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Kültür ve Turizm Bakanlığı & Yerel Yönetimler iş birliği</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• UNESCO ve uluslararası kültür fonları ile temas</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Aydos'un uluslararası yaratıcı şehirler ağına entegrasyonu</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0284C7">🏛️ Ulusal ve Uluslararası Resmî Temsil</text>
+    </g>
+    <!-- Sticky: Özel Programlar & Davetliler -->
+    <g transform="translate(18, 484)">
+      <rect width="449" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#0EA5E9" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#E0F2FE" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0369A1">5.3 • VIP & KÜRATÖR TURU</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0F172A">Özel Programlar & Davetliler</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Sanat eleştirmenleri, yabancı ataşeler ve küratör grupları</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Basın mensuplarına özel gece kalesi hologram turları</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#334155">• Aydos Kalesi Efsanesi özel deneyim rotası</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0284C7">⭐ Küratöryel Rehberli Özel Turlar</text>
+    </g>
+    <!-- Sticky: Sosyal Medya & Dijital Anlatı -->
+    <g transform="translate(18, 676)">
+      <rect width="449" height="176" rx="12" fill="#D2E8FF" stroke="#A8D1FF" stroke-width="1.8" />
+      <rect x="0" y="0" width="8" height="176" rx="4" fill="#0284C7" />
+      <rect x="22" y="14" width="220" height="22" rx="6" fill="#BAE6FD" />
+      <text x="30" y="29" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0369A1">5.4 • SOSYAL MEDYA</text>
+      <text x="22" y="58" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0C4A6E">Sosyal Medya & Dijital Anlatı</text>
+      <text x="22" y="82" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#0C4A6E">• Belgesel formatında mini video serisi (YouTube/Instagram)</text>
+      <text x="22" y="104" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#0C4A6E">• 'Mirasın Hikâyesi' temalı Reels ve TikTok içerikleri</text>
+      <text x="22" y="126" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#0C4A6E">• Atölye üretim aşamaları (Behind The Scenes) kayıtları</text>
+      <text x="22" y="158" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0284C7">📱 360° Çok Kanallı Dijital Kampanya</text>
+    </g>
+  </g>
+  <!-- FOOTER BAR -->
+  <g transform="translate(60, 1590)">
+    <rect width="2530" height="120" rx="16" fill="#0F172A" />
+    <text x="35" y="44" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#F8FAFC">🎯 4 TEMEL MİHENK TAŞI VE ÇIKTI TAAHHÜTLERİ</text>
+    <text x="35" y="74" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="#94A3B8">Hazırlıktan festivale kadar tüm iş paketleri birbirini besleyen tek bir yaratıcı ekonomi değer zincirinde birleşir.</text>
+    <g transform="translate(700, 22)">
+      <rect width="435" height="76" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5" />
+      <text x="18" y="32" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#38BDF8">1. KÜLTÜREL HAFIZA</text>
+      <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#CBD5E1">81 İl Motif Veritabanı + 3D Aydos Dijital İkizi</text>
+    </g>
+    <g transform="translate(1155, 22)">
+      <rect width="435" height="76" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5" />
+      <text x="18" y="32" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#34D399">2. FİZİKSEL & DİJİTAL ESERLER</text>
+      <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#CBD5E1">8 Eserlik Hologram/Işık Serisi + El Sanatı Koleksiyonu + Motif Küre/Bank/Duvar</text>
+    </g>
+    <g transform="translate(1610, 22)">
+      <rect width="435" height="76" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5" />
+      <text x="18" y="32" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#C084FC">3. SÜRDÜRÜLEBİLİR GELİR</text>
+      <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#CBD5E1">Sanatçı Kooperatifi + Çevrim İçi Satış Platformu + Konsept Mağaza</text>
+    </g>
+    <g transform="translate(2065, 22)">
+      <rect width="435" height="76" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5" />
+      <text x="18" y="32" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#F472B6">4. BÜYÜK ŞEHİR FESTİVALİ</text>
+      <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#CBD5E1">Aydos Kültürel Miras Festivali + Kamu Diplomasisi & 360° İletişim</text>
+    </g>
+  </g>
+</svg>
+      </div>
+    </div>
+
+  </div>
+
+  <textarea id="tsvDataHolder" class="hidden">Faz	Çalışma Paketi Kodu	Başlık	Detaylar & Çıktı	Kategori
+1. Hazırlık Faaliyetleri	1.1	Proje Ofisinin Kurulması	Fiziksel yönetim merkezi ve idari koordinasyon hub'ı kurulumu	İdari Altyapı
+1. Hazırlık Faaliyetleri	1.2	Proje Ekibinin Oluşturulması	Koordinatör, sanat küratörü, 3D modelleme ve arkeoloji uzman kadrosu	İnsan Kaynağı
+1. Hazırlık Faaliyetleri	1.3	Hedef Gruba Ulaşılması	Eğitimci sanat uzmanları ve 18-29 yaş program yararlanıcısı genç yetenekler	Hedef Kitle
+1. Hazırlık Faaliyetleri	1.4	Satın Almaların Yapılması	3D fotogrametri donanımları, iş istasyonları, seramik/ahşap/tekstil tezgahları	Ekipman
+1. Hazırlık Faaliyetleri	1.5	Eğitim & Üretim Mekanları	Dijital sanat laboratuvarı ve geleneksel el sanatları üretim atölyeleri	Fiziksel Mekan
+1. Hazırlık Faaliyetleri	1.6	Eğitim İçeriğinin Oluşturulması	Kültürel miras, 3D modelleme, motif sembolizmi ve girişimcilik müfredatı	Müfredat
+1. Hazırlık Faaliyetleri	1.7	Motif & Desen Kütüphanesi Hub'ı	Fiziksel numune odası ve dijital kütüphane sunucu altyapısı	Kütüphane
+2. Tasarım Arşivleri	2.1	Aydos Kalesi Akademik Arşiv & 3D	Arkeolojik kazı raporları, drone ile fotogrametri ve kalenin 3D Dijital İkiz modeli	3D Dijital İkiz
+2. Tasarım Arşivleri	2.2	81 İlin Motif ve Desen Verileri	Selçuklu/Osmanlı ve Anadolu geleneksel motiflerinin taranarak vektörel (SVG/AI) arşivlenmesi	81 İl Arşivi
+3. Yaratıcı Ekonomi Programı	3.1	Teorik Eğitimlerin Verilmesi	Kültürel miras, motif sembolizmi, telif hakları ve yaratıcı girişimcilik seminerleri	Eğitim
+3. Yaratıcı Ekonomi Programı	3.2.1	Motif Kütüphanesi Ürünleri	Gençler ve sanat uzmanlarının ortak katalog, pafta ve dijital desen asset kitleri	Ortak Üretim
+3. Yaratıcı Ekonomi Programı	3.2.2	Dijital Sanat Desenleri & Hikâye	Aydos Kalesi fethi, efsanesi ve tarihi anlatılarının görsel storyboard senaryoları	Ortak Üretim
+3. Yaratıcı Ekonomi Programı	3.2.3	El Sanatı Tasarım & Prototipler	Geleneksel desenlerin seramik, ahşap, tekstil ürünlerine dökülen ilk prototipleri	Ortak Üretim
+3. Yaratıcı Ekonomi Programı	3.2.4	Kamusal Sanat Maketleri	Açık alan heykelsi donatılar için 1:10 ve 1:20 ölçekli kamusal yerleşim maketleri	Ortak Üretim
+3. Yaratıcı Ekonomi Programı	3.3.1	Dijital Sanat Eserleri Üretimi	Hologram, interaktif ışık tasarımları ve 8 eserlik kronolojik dijital sanat serisi	Nihai Eser
+3. Yaratıcı Ekonomi Programı	3.3.2	El Sanatları Koleksiyonu	Tekstil (ipek eşarp/dokuma), takı, çağdaş seramik ve ahşap fiziksel satış koleksiyonu	Nihai Eser
+3. Yaratıcı Ekonomi Programı	3.3.3	Kamusal Sanat Yerleştirmeleri	Motif Küreleri, Motif Bankları ve Desen Duvarları açık alan kentsel donatıları	Nihai Eser
+4. Sanat Platformu & Değer Zinciri	4.1	Aydos Sanat Platformu	Web/Mobil çevrim içi 3D sanal sergi, açık kütüphane ve portfolyo platformu	Dijital Platform
+4. Yaratıcı Ekonomi Programı	4.2	Sektör Buluşması & B2B	Mimarlar, tasarımcılar, oteller ve yatırımcılarla ticari lisanslama ve B2B ağları	B2B Ağları
+4. Yaratıcı Ekonomi Programı	4.3	Satış Ofisi & Kooperatif	Fiziksel konsept mağaza ve üretici gençlere adil telif sağlayan kooperatif yapısı	Kooperatif & Satış
+4. Yaratıcı Ekonomi Programı	4.4	Aydos Kültürel Miras Festivali	Kale içi dijital hologram gösterileri, canlı atölyeler ve lansman festivali	Büyük Festival
+5. Tanıtım Faaliyetleri	5.1	Kültür Sanat Etkinlikleri	Üniversite seminerleri, gezici sergiler ve gençlik açık atölye günleri	Etkinlik
+5. Tanıtım Faaliyetleri	5.2	Kamu Diplomasisi	Bakanlıklar, UNESCO ve uluslararası kültürel fonlarla resmi temsil ağları	Kamu Diplomasisi
+5. Tanıtım Faaliyetleri	5.3	Özel Programlar & VIP Turlar	Sanat eleştirmenleri, yabancı ataşeler ve basına özel küratöryel gece turları	VIP Ağırlama
+5. Tanıtım Faaliyetleri	5.4	Sosyal Medya Yönetimi	Mini belgesel video serisi (YouTube/Reels/TikTok) ve 360° dijital iletişim	Dijital Medya
+</textarea>
+
+  <script>
+    async function copyCleanSvg() {
+      const btn = document.getElementById('copySvgBtn');
+      const text = document.getElementById('copySvgText');
+      try {
+        const svgElement = document.querySelector('#svgContainer svg');
+        const serializer = new XMLSerializer();
+        const svgString = serializer.serializeToString(svgElement);
+        await navigator.clipboard.writeText(svgString);
+        
+        btn.classList.remove('bg-purple-600', 'hover:bg-purple-500');
+        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+        text.innerText = 'Kopyalandı! (FigJam\'de Ctrl+V)';
+        
+        setTimeout(() => {
+          btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+          btn.classList.add('bg-purple-600', 'hover:bg-purple-500');
+          text.innerText = 'Temiz FigJam SVG Kopyala';
+        }, 3000);
+      } catch (err) {
+        console.error('Kopyalama hatası:', err);
+        alert('Lütfen "SVG İndir" butonunu kullanın.');
+      }
+    }
+
+    async function copyTsvData() {
+      const btn = document.getElementById('copyTsvBtn');
+      const text = document.getElementById('copyTsvText');
+      try {
+        const tsv = document.getElementById('tsvDataHolder').value;
+        await navigator.clipboard.writeText(tsv);
+        
+        btn.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+        text.innerText = 'Tablo Kopyalandı!';
+        
+        setTimeout(() => {
+          btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+          btn.classList.add('bg-amber-600', 'hover:bg-amber-500');
+          text.innerText = 'Tablo / Stickies Kopyala';
+        }, 3000);
+      } catch (err) {
+        console.error('Kopyalama hatası:', err);
+      }
+    }
+  </script>
+</body>
+</html>

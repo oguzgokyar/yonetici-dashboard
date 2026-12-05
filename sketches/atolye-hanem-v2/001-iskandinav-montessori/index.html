@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Atölye Hanem — İskandinav Montessori</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box} body{font-family:'Inter',sans-serif;background:#F5F1EB;color:#1A1A1A} .serif{font-family:'Instrument Serif',serif}</style>
+</head>
+<body class="antialiased">
+<div class="max-w-[1120px] mx-auto px-5 md:px-8 py-6">
+  <!-- header -->
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#1A1A1A] text-white grid place-items-center text-[13px] font-bold">◐</div>
+      <span class="font-bold tracking-tight">Atölye Hanem</span>
+      <span class="hidden md:inline text-[10px] tracking-[.14em] font-bold text-[#9A8F7D] border border-[#E8DDC8] bg-white px-2.5 py-1 rounded-full">KONSEPT A — İSKANDİNAV MONTESSORİ</span>
+    </div>
+    <span class="text-[11px] font-bold bg-[#1A1A1A] text-white px-3 py-1.5 rounded-full">Minimal • Doğal • Sakin</span>
+  </div>
+
+  <!-- HERO BOARD -->
+  <div class="mt-6 bg-white rounded-[24px] border border-[#E8DDC8] overflow-hidden shadow-[0_16px_40px_rgba(60,40,10,.08)]">
+    <div class="grid md:grid-cols-[1.15fr_.85fr]">
+      <div class="p-7 md:p-9">
+        <div class="inline-flex items-center gap-2 text-[10px] tracking-[.16em] font-bold text-[#C17C60]">— MONTESSORİ ESİNTİSİ • 7–14 YAŞ</div>
+        <h1 class="serif text-[38px] md:text-[48px] leading-[.9] mt-3">Sade olan<br><span class="italic font-normal text-[#7A9E7E]">akılda kalır.</span></h1>
+        <p class="mt-4 text-[13px] leading-6 text-[#6B6252] max-w-[520px]">Açık meşe, keten ve kâğıt dokusu. Az renk, çok malzeme. Çocuk gereksiz uyaran olmadan üretir; veli sakin bir estetikle karşılaşır. Premium ama soğuk değil.</p>
+        <div class="mt-6 flex flex-wrap gap-2">
+          <button onclick="toast()" class="h-10 px-5 rounded-full bg-[#1A1A1A] text-white text-[12px] font-bold">Bu konsepti seç</button>
+          <button onclick="toast('Palet kopyalandı')" class="h-10 px-4 rounded-full bg-white border border-[#E8DDC8] text-[12px] font-bold">Paleti kopyala</button>
+        </div>
+        <!-- palette -->
+        <div class="mt-7">
+          <div class="text-[10px] tracking-[.14em] font-bold text-[#9A8F7D]">PALET</div>
+          <div class="mt-3 flex gap-3 flex-wrap">
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full border border-black/10" style="background:#F5F1EB"></span><span class="text-[11px] font-bold">#F5F1EB<br><span class="font-normal text-[#9A8F7D]">Keten</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#D9C5A5"></span><span class="text-[11px] font-bold">#D9C5A5<br><span class="font-normal text-[#9A8F7D]">Meşe</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#C17C60"></span><span class="text-[11px] font-bold">#C17C60<br><span class="font-normal text-[#9A8F7D]">Kil</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#7A9E7E"></span><span class="text-[11px] font-bold">#7A9E7E<br><span class="font-normal text-[#9A8F7D]">Yosun</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#1A1A1A"></span><span class="text-[11px] font-bold text-[#1A1A1A]">#1A1A1A<br><span class="font-normal text-[#9A8F7D]">Mürekkep</span></span></div>
+          </div>
+        </div>
+        <!-- type -->
+        <div class="mt-6 grid grid-cols-2 gap-3">
+          <div class="bg-[#F5F1EB] rounded-xl p-3 border border-[#E8DDC8]"><div class="text-[10px] tracking-widest font-bold text-[#9A8F7D]">BAŞLIK</div><div class="serif text-[22px] leading-none mt-1">Instrument Serif</div><div class="text-[11px] text-[#6B6252]">Editoryal, zarif, ebeveyn gözüne premium</div></div>
+          <div class="bg-white rounded-xl p-3 border border-[#E8DDC8]"><div class="text-[10px] tracking-widest font-bold text-[#9A8F7D]">GÖVDE</div><div class="font-bold text-[13px] mt-1">Inter — temiz & okunaklı</div><div class="text-[11px] text-[#6B6252]">Küçük ekranlarda net</div></div>
+        </div>
+      </div>
+      <div class="bg-[#EDE6DA] p-4 md:p-5 flex flex-col gap-4">
+        <div class="rounded-[18px] overflow-hidden bg-white border border-[#E8DDC8]">
+          <img src="https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&q=80" class="w-full h-[240px] object-cover"/>
+          <div class="p-4">
+            <div class="text-[10px] tracking-[.14em] font-bold text-[#C17C60]">MEKAN GÖRSELİ — REFERANS</div>
+            <div class="font-bold mt-1">Açık ahşap, bol gün ışığı, düzenli malzeme rafları</div>
+            <div class="text-[11px] text-[#7A7D65] mt-1">Fotoğraf dili: doğal ışık, pastel değil — gerçek malzeme dokusu.</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-[#E8DDC8] text-center">
+            <div class="w-10 h-10 mx-auto rounded-xl bg-[#F5F1EB] border border-[#E8DDC8] grid place-items-center">◍</div>
+            <div class="text-[12px] font-extrabold mt-2">Logo</div><div class="text-[10px] text-[#9A8F7D]">ince serif + meşe simgesi</div>
+          </div>
+          <div class="bg-[#1A1A1A] rounded-2xl p-4 border border-[#1A1A1A] text-white">
+            <div class="text-[11px] font-bold opacity-70">SLOGAN ÖNERİSİ</div>
+            <div class="serif text-[18px] leading-tight mt-1">“Az eşya,<br>çok hayal.”</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MINI MOCK -->
+  <div class="mt-5 grid md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl border border-[#E8DDC8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#9A8F7D]">NAV MOCK</div>
+      <div class="mt-3 h-11 bg-[#F5F1EB] rounded-full border border-[#E8DDC8] flex items-center justify-between px-3"><span class="font-bold text-[12px]">Atölye Hanem</span><span class="h-7 px-3 rounded-full bg-[#1A1A1A] text-white text-[11px] font-bold grid place-items-center">Randevu</span></div>
+      <div class="mt-3 text-[11px] text-[#6B6252]">Çok sade navigasyon — veli yorulmaz.</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#E8DDC8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#9A8F7D]">ATÖLYE KARTI</div>
+      <div class="mt-3 rounded-xl overflow-hidden border border-[#E8DDC8] flex gap-3 p-3 bg-[#FFFCF6]"><img src="https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=200&q=80" class="w-16 h-16 rounded-lg object-cover"/><div><div class="text-[11px] font-bold text-[#C17C60]">7–9 yaş • 60 dk</div><div class="font-bold text-[13px]">Ahşap Atölyesi</div><div class="text-[11px] text-[#6B6252]">Kendi oyuncağını yap</div></div></div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#E8DDC8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#9A8F7D]">DOKU & DESEN</div>
+      <div class="mt-3 h-[88px] rounded-xl border border-[#E8DDC8] overflow-hidden flex">
+        <div class="flex-1" style="background:repeating-linear-gradient(90deg,#F5F1EB 0 12px,#EDE6DA 12px 13px)"></div>
+        <div class="flex-1 bg-[#D9C5A5]/30 grid place-items-center text-[10px] font-bold text-[#7A6250]">keten doku</div>
+        <div class="flex-1 bg-[#7A9E7E]/15 grid place-items-center text-[10px] font-bold text-[#5A7A5E]">yosun çizgi</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-6 text-center text-[11px] text-[#9A8F7D]">Konsept A — İskandinav Montessori • Karanlığın tam tersi: aydınlık, sade, doğal malzeme.</div>
+</div>
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#1A1A1A] text-white text-[12px] font-bold px-4 py-2.5 rounded-full hidden shadow-xl"></div>
+<script>function toast(m='Seçildi — diğer konseptlerle karşılaştıralım'){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),1800)}</script>
+</body>
+</html>

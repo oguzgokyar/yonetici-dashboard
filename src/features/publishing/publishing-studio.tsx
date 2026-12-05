@@ -27,6 +27,12 @@ import {
   Layers,
 } from "lucide-react";
 import { extractStockPublishingMetadata } from "@/lib/stock-publishing-metadata";
+import {
+  cleanYouTubeShortsTitle,
+  cleanYouTubeLongTitle,
+  truncatePreservingWords,
+  sanitizeAndDeduplicateHashtags,
+} from "@/lib/social/publishing-sanitizer";
 import { useProjects } from "@/features/projects/projects-context";
 import {
   MultiPlatformPreview,
@@ -552,7 +558,7 @@ export function PublishingStudio({
     const rawTitle = extracted.title || fallbackTitle;
     const rawDesc = extracted.description || fallbackDesc;
 
-    setGlobalTitle(rawTitle.slice(0, 50));
+    setGlobalTitle(truncatePreservingWords(rawTitle, 75));
     setGlobalCaption(rawDesc || rawTitle);
 
     if (extracted.hashtags) {
@@ -614,12 +620,27 @@ export function PublishingStudio({
       setChannelData((current) => {
         const next = { ...current };
         for (const intId of selectedIntegrationIds) {
-          const copy = copies[platformByIntegration[intId]];
+          const plat = platformByIntegration[intId];
+          const copy = copies[plat];
           if (!copy) continue;
-          next[intId] = {
-            title: copy.title?.slice(0, 100) || globalTitle,
+          const isYt = plat === "youtube";
+          const isShorts = isYt && (current[intId]?.postType === "reel" || globalPostType === "reel");
+          const finalTitle = isYt
+            ? (isShorts ? cleanYouTubeShortsTitle(copy.title || globalTitle, 65) : cleanYouTubeLongTitle(copy.title || globalTitle, 75))
+            : truncatePreservingWords(copy.title || globalTitle, 90);
+
+          const sanitized = sanitizeAndDeduplicateHashtags({
             caption: copy.caption || globalCaption,
             hashtags: copy.hashtags || "",
+            platform: plat,
+            title: finalTitle,
+            isShorts,
+          });
+
+          next[intId] = {
+            title: finalTitle,
+            caption: sanitized.cleanCaption,
+            hashtags: sanitized.cleanHashtags,
             postType: current[intId]?.postType || globalPostType,
           };
         }
@@ -1162,11 +1183,27 @@ export function PublishingStudio({
 
       const platformData: Record<string, { title: string; caption: string; hashtags: string; tags?: string[] }> = {};
       for (const p of platforms) {
-        platformData[p] = {
-          title: rawTitle,
+        const isYt = p === "youtube";
+        const isTt = p === "tiktok";
+        const initTitle = isYt
+          ? (isVideo ? cleanYouTubeShortsTitle(rawTitle, 65) : cleanYouTubeLongTitle(rawTitle, 75))
+          : isTt
+          ? truncatePreservingWords(rawTitle, 75)
+          : truncatePreservingWords(rawTitle, 85);
+
+        const initSanitized = sanitizeAndDeduplicateHashtags({
           caption: rawDesc || rawTitle,
           hashtags: extracted.hashtags || "",
-          tags: [],
+          platform: p,
+          title: initTitle,
+          isShorts: isYt && isVideo,
+        });
+
+        platformData[p] = {
+          title: initTitle,
+          caption: isTt ? truncatePreservingWords(initSanitized.cleanCaption, 150) : initSanitized.cleanCaption,
+          hashtags: initSanitized.cleanHashtags,
+          tags: isYt ? initSanitized.tags : [],
         };
       }
 
@@ -1195,19 +1232,39 @@ export function PublishingStudio({
           const aiData = await aiRes.json();
           const copies = (aiData.copies || {}) as Record<string, { title?: string; caption?: string; hashtags?: string; tags?: string[] }>;
           for (const p of platforms) {
-            const copy = copies[p] || (p === platforms[0] ? aiData.copy : undefined);
-            if (copy) {
-              platformData[p] = {
-                title: copy.title ? copy.title.slice(0, 100) : rawTitle,
+            const copy = copies[p] || copies[p.toLowerCase()];
+            if (copy && (copy.title || copy.caption)) {
+              const isYt = p === "youtube";
+              const isTt = p === "tiktok";
+              const cleanTitle = isYt
+                ? (isVideo ? cleanYouTubeShortsTitle(copy.title || rawTitle, 65) : cleanYouTubeLongTitle(copy.title || rawTitle, 75))
+                : isTt
+                ? truncatePreservingWords(copy.title || rawTitle, 75)
+                : truncatePreservingWords(copy.title || rawTitle, 90);
+
+              const sanitized = sanitizeAndDeduplicateHashtags({
                 caption: copy.caption || rawDesc || rawTitle,
                 hashtags: copy.hashtags || extracted.hashtags || "",
-                tags: Array.isArray(copy.tags) ? copy.tags : [],
+                platform: p,
+                title: cleanTitle,
+                isShorts: isYt && isVideo,
+              });
+
+              const ytTags = isYt
+                ? (Array.isArray(copy.tags) && copy.tags.length > 0 ? copy.tags : sanitized.tags)
+                : [];
+
+              platformData[p] = {
+                title: cleanTitle,
+                caption: isTt ? truncatePreservingWords(sanitized.cleanCaption, 160) : sanitized.cleanCaption,
+                hashtags: sanitized.cleanHashtags,
+                tags: ytTags,
               };
             }
           }
         }
       } catch {
-        // AI isteğinde hata olursa ham meta ile devam etsin
+        // AI isteğinde hata olursa platforma özel temizlenmiş fallback ile devam eder
       }
 
       results[index] = {
@@ -1252,20 +1309,24 @@ export function PublishingStudio({
   function updateBulkItem(
     id: string,
     platform: string,
-    field: "title" | "caption" | "hashtags",
-    value: string
+    field: "title" | "caption" | "hashtags" | "tags",
+    value: string | string[]
   ) {
     setBulkItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const currentPlat = item.platformData[platform] || { title: "", caption: "", hashtags: "" };
+        const currentPlat = item.platformData[platform] || { title: "", caption: "", hashtags: "", tags: [] };
+        const resolvedValue =
+          field === "tags"
+            ? (Array.isArray(value) ? value : value.split(/[,;\n]+/).map((t) => t.trim().replace(/^#+/, "")).filter(Boolean))
+            : value;
         return {
           ...item,
           platformData: {
             ...item.platformData,
             [platform]: {
               ...currentPlat,
-              [field]: value,
+              [field]: resolvedValue,
             },
           },
         };
@@ -1319,31 +1380,42 @@ export function PublishingStudio({
         const isYt = pKey === "youtube";
         const isTt = pKey === "tiktok";
 
-        return {
-          integrationId: intId,
-          title: pContent.title,
+        const sanitized = sanitizeAndDeduplicateHashtags({
           caption: pContent.caption,
           hashtags: pContent.hashtags,
+          platform: pKey,
+          title: pContent.title,
+          isShorts: isYt && isVideo,
+        });
+
+        const targetFinalTitle = isYt
+          ? (isVideo ? cleanYouTubeShortsTitle(pContent.title, 65) : cleanYouTubeLongTitle(pContent.title, 80))
+          : isTt
+          ? truncatePreservingWords(pContent.title, 80)
+          : truncatePreservingWords(pContent.title, 90);
+
+        return {
+          integrationId: intId,
+          title: targetFinalTitle,
+          caption: sanitized.cleanCaption,
+          hashtags: sanitized.cleanHashtags,
           postType: (isVideo ? "reel" : "post") as "post" | "reel" | "story",
           scheduleType: bulkScheduleMode === "draft" ? "draft" : bulkScheduleMode === "now" ? "now" : "schedule",
           scheduledAt: formattedDate,
           youtubeSettings: isYt
             ? {
-                title: pContent.title.slice(0, 100),
+                title: targetFinalTitle,
                 type: "public" as const,
                 selfDeclaredMadeForKids: "no" as const,
                 tags: (() => {
-                  const aiTags = pContent.tags || [];
-                  const visibleTags = pContent.hashtags
-                    ? pContent.hashtags.split(/\s+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean)
-                    : [];
-                  return [...new Set([...aiTags, ...visibleTags])].slice(0, 15);
+                  const customTags = pContent.tags || [];
+                  return (customTags.length > 0 ? customTags : sanitized.tags).slice(0, 15);
                 })(),
               }
             : undefined,
           tiktokSettings: isTt
             ? {
-                title: pContent.title.slice(0, 90),
+                title: targetFinalTitle,
                 content_posting_method: "DIRECT_POST" as const,
                 privacy_level: "SELF_ONLY" as const,
                 video_made_with_ai: item.isAiGenerated !== undefined ? item.isAiGenerated : isAiGenerated,
@@ -1438,43 +1510,46 @@ export function PublishingStudio({
 
       const rawTitle = getChannelValue(intId, "title");
       const caption = getChannelValue(intId, "caption");
-      let hashtags = getChannelValue(intId, "hashtags");
+      const hashtags = getChannelValue(intId, "hashtags");
       const postType = getChannelValue(intId, "postType") as "post" | "reel" | "story";
+      const isShorts = isYt && (postType === "reel" || isVideo);
 
-      // YouTube / TikTok channel-specific hashtag cleanup
-      if (isYt) {
-        // Strip platform-inappropriate or random dev tags from YouTube
-        hashtags = hashtags
-          .split(/\s+/)
-          .filter((t) => !/^#(instagram|tiktok|facebook|dd[a-z0-9_-]{6,}|studiotoylab)/i.test(t))
-          .join(" ");
-      }
+      const sanitized = sanitizeAndDeduplicateHashtags({
+        caption,
+        hashtags,
+        platform: isYt ? "youtube" : isTt ? "tiktok" : "instagram",
+        title: rawTitle,
+        isShorts,
+      });
+
+      const finalTargetTitle = isYt
+        ? (isShorts ? cleanYouTubeShortsTitle(rawTitle || "Video", 65) : cleanYouTubeLongTitle(rawTitle || "Video", 80))
+        : isTt
+        ? truncatePreservingWords(rawTitle || "Video", 80)
+        : truncatePreservingWords(rawTitle || (isPackage ? selectedMedia?.prompt || "Canva Paketi" : isVideo ? "Video Paylaşımı" : "Görsel Paylaşımı"), 90);
 
       return {
         integrationId: intId,
-        title: rawTitle || (isPackage ? selectedMedia?.prompt : isVideo ? "Video Paylaşımı" : "Görsel Paylaşımı"),
-        caption,
-        hashtags,
+        title: finalTargetTitle,
+        caption: sanitized.cleanCaption,
+        hashtags: sanitized.cleanHashtags,
         postType,
         scheduleType,
         scheduledAt: formattedDate,
         youtubeSettings: isYt
           ? {
-              title: (rawTitle || "Video Paylaşımı").slice(0, 100),
+              title: finalTargetTitle,
               type: "public" as const,
               selfDeclaredMadeForKids: "no" as const,
               tags: (() => {
                 const aiTags = channelYouTubeTags[intId] || [];
-                const visibleTags = hashtags
-                  ? hashtags.split(/\s+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean)
-                  : [];
-                return [...new Set([...aiTags, ...visibleTags])].slice(0, 15);
+                return (aiTags.length > 0 ? aiTags : sanitized.tags).slice(0, 15);
               })(),
             }
           : undefined,
         tiktokSettings: isTt
           ? {
-              title: (rawTitle || "Video Paylaşımı").slice(0, 90),
+              title: finalTargetTitle,
               content_posting_method: "DIRECT_POST" as const,
               privacy_level: "SELF_ONLY" as const,
               video_made_with_ai: isAiGenerated,
@@ -2128,9 +2203,16 @@ export function PublishingStudio({
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 {/* Title */}
                 <div>
-                  <label className="input-label" style={{ fontSize: "11px", fontWeight: 700 }}>
-                    Başlık / Konsept
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label className="input-label" style={{ fontSize: "11px", fontWeight: 700 }}>
+                      Başlık / Konsept
+                    </label>
+                    {activeFormTab && activeFormTab !== "all" && accounts.find((a) => a.integrationId === activeFormTab)?.identifier?.includes("youtube") && (
+                      <span style={{ fontSize: "9.5px", color: "var(--muted)" }}>
+                        Shorts için ideal 45-65 karakter
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={
@@ -2556,6 +2638,30 @@ export function PublishingStudio({
                     className="custom-input"
                   />
                 </div>
+
+                {/* YouTube Arama Etiketleri (tags) - Tekli Yayınlama Formunda */}
+                {activeFormTab && activeFormTab !== "all" && accounts.find((a) => a.integrationId === activeFormTab)?.identifier?.includes("youtube") && (
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label className="input-label" style={{ fontSize: "11px", fontWeight: 700, color: "#ef4444" }}>
+                        YouTube Arama Etiketleri (tags)
+                      </label>
+                      <span style={{ fontSize: "9.5px", color: "var(--muted)" }}>
+                        {(channelYouTubeTags[activeFormTab] || []).length} / 15 etiket
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={(channelYouTubeTags[activeFormTab] || []).join(", ")}
+                      onChange={(e) => {
+                        const parsed = e.target.value.split(/[,;\n]+/).map((t) => t.trim().replace(/^#+/, "")).filter(Boolean);
+                        setChannelYouTubeTags((prev) => ({ ...prev, [activeFormTab]: parsed }));
+                      }}
+                      placeholder="robotik kodlama, çocuklar için bilim (virgülle ayırın)..."
+                      className="custom-input"
+                    />
+                  </div>
+                )}
 
                 {/* Post Type Selector */}
                 <div>
@@ -3821,6 +3927,7 @@ export function PublishingStudio({
                               </label>
                               <span style={{ fontSize: "9.5px", color: "var(--muted)" }}>
                                 {activeContent.title?.length || 0} karakter
+                                {bulkActivePlatform === "youtube" && " (Shorts için ideal 45-65 kr)"}
                               </span>
                             </div>
                             <textarea
@@ -3889,6 +3996,33 @@ export function PublishingStudio({
                               }}
                             />
                           </div>
+
+                          {/* YOUTUBE İÇİN ARAMA ETİKETLERİ (TAGS) */}
+                          {bulkActivePlatform === "youtube" && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <label style={{ fontSize: "10px", fontWeight: 700, color: "#ef4444", textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                                  YouTube Arama Etiketleri (tags)
+                                </label>
+                                <span style={{ fontSize: "9.5px", color: "var(--muted)" }}>
+                                  {(activeContent.tags || []).length} / 15 etiket
+                                </span>
+                              </div>
+                              <input
+                                type="text"
+                                value={(activeContent.tags || []).join(", ")}
+                                onChange={(e) => updateBulkItem(item.id, "youtube", "tags", e.target.value)}
+                                placeholder="robotik kodlama, çocuklar için bilim, stem atölyesi (virgülle ayırın)..."
+                                className="custom-input"
+                                style={{
+                                  height: "32px",
+                                  fontSize: "11px",
+                                  padding: "4px 8px",
+                                  color: "#334155",
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

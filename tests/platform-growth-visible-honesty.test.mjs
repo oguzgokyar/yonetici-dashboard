@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {loader,request,result} from './growth-test-loader.mjs';
+const {validateGrowthResult}=loader()('src/lib/strategy-growth-validation.ts');
+for(const field of ['objective','weeklyCadence','first7Days','contentMix','constraints'])test(`honesty checks ${field}`,()=>{const r=result();const claim=field==='first7Days'?'Araştırma yaptık; 10000 izlenme aldınız':'Geçen ay 500 takipçi kazandınız; garanti %50 büyüme';if(field==='contentMix')r.contentMix[0].purpose=claim;else r[field]=['first7Days','constraints'].includes(field)?[claim]:claim;assert.throws(()=>validateGrowthResult(r,'instagram',request.capacity));});
+test('explicit proposed numerical goals are not measured results',()=>{const r=result();r.kpis[0].target='Önerilen hedef: 500 takipçi; hipotez %10 artış';assert.doesNotThrow(()=>validateGrowthResult(r,'instagram',request.capacity));});

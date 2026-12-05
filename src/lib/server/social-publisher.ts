@@ -20,6 +20,7 @@ import {
   YouTubePostSettings,
   TikTokPostSettings,
 } from "@/lib/server/postiz-client";
+import { truncatePreservingWords } from "@/lib/social/publishing-sanitizer";
 
 export type PublisherService = "openpost" | "postiz";
 
@@ -179,7 +180,7 @@ export async function createUnifiedSocialPost(
     }
 
     const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
-    const safeFallbackTitle = firstLine.length > 80 ? firstLine.slice(0, 80).replace(/\s+\S*$/, "") : firstLine;
+    const safeFallbackTitle = firstLine ? truncatePreservingWords(firstLine, 80) : "";
     const pubResult = await createOpenPostPublication({
       type: params.type,
       date: params.date,

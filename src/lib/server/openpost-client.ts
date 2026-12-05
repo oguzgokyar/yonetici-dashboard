@@ -2,6 +2,7 @@ import "server-only";
 
 import { getDatabase } from "@/lib/server/database";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/server/secrets";
+import { truncatePreservingWords } from "@/lib/social/publishing-sanitizer";
 
 export type OpenPostConfig = {
   enabled: boolean;
@@ -339,7 +340,7 @@ export async function uploadMediaToOpenPost(
   const uploadRes = await fetch(uploadTargetUrl, {
     method: sessionData.upload.method || "PUT",
     headers: uploadHeaders,
-    body: fileBuffer,
+    body: fileBuffer as unknown as BodyInit,
     signal: AbortSignal.timeout(120_000),
   });
 
@@ -451,7 +452,7 @@ export async function createOpenPostPublication(
         }
         if (Object.keys(settings).length > 0) {
           const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
-          const safeFallbackTitle = firstLine.length > 80 ? firstLine.slice(0, 80).replace(/\s+\S*$/, "") : firstLine;
+          const safeFallbackTitle = firstLine ? truncatePreservingWords(firstLine, 80) : "";
           renditions.push({
             social_account_id: accId,
             title: params.title || safeFallbackTitle || "Gönderi",
@@ -466,7 +467,7 @@ export async function createOpenPostPublication(
   }
 
   const firstCaptionLine = params.caption ? params.caption.split("\n")[0].trim() : "";
-  const effectivePayloadTitle = params.title || (firstCaptionLine.length > 80 ? firstCaptionLine.slice(0, 80).replace(/\s+\S*$/, "") : firstCaptionLine) || "Gönderi";
+  const effectivePayloadTitle = params.title || (firstCaptionLine ? truncatePreservingWords(firstCaptionLine, 80) : "") || "Gönderi";
 
   const payload: Record<string, unknown> = {
     workspace_id: targetWorkspaceId,

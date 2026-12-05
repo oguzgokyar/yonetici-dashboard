@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Atölye Hanem — Neşeli Sınıf</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box} body{font-family:'Nunito',sans-serif;background:#F7FBFF;color:#1E2A3A}
+h1,h2,h3{font-family:'Fredoka',sans-serif}
+</style>
+</head>
+<body class="antialiased">
+<nav class="sticky top-0 z-30 bg-white border-b border-[#E6EEF7]">
+  <div class="max-w-[1160px] mx-auto px-6 h-[64px] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#3B82F6] grid place-items-center text-white font-extrabold">AH</div>
+      <span class="font-extrabold text-[17px]" style="font-family:'Fredoka'">Atölye Hanem</span>
+      <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#EFF6FF] border border-[#DBEAFE] px-2.5 py-1 rounded-full text-[#3B82F6]">● Canlı kontenjan</span>
+    </div>
+    <div class="hidden md:flex items-center gap-2 text-[12px] font-bold">
+      <a class="px-3 py-1.5 rounded-full hover:bg-[#F1F5F9]">Program</a><a class="px-3 py-1.5 rounded-full hover:bg-[#F1F5F9]">Fiyatlar</a><a class="px-3 py-1.5 rounded-full hover:bg-[#F1F5F9]">SSS</a>
+    </div>
+    <button onclick="toast()" class="h-9 px-5 rounded-full bg-[#3B82F6] text-white font-extrabold text-[13px] shadow">Hemen Başla</button>
+  </div>
+</nav>
+
+<section class="max-w-[1160px] mx-auto px-6 pt-7">
+  <div class="grid md:grid-cols-2 gap-6 items-center">
+    <div>
+      <div class="inline-flex items-center gap-2 bg-[#FEF3C7] border border-[#FDE68A] rounded-full px-3 py-1"><span class="text-[16px]">🎒</span><span class="text-[11px] font-extrabold">İLKOKUL & ORTAOKUL • HAFTA SONU & HAFTA İÇİ</span></div>
+      <h1 class="mt-4 text-[40px] md:text-[46px] leading-[0.95] font-extrabold">Okuldan sonra<br><span class="text-[#3B82F6]">en sevdiği yer</span> <span class="inline-block bg-[#FEF08A] px-2 rounded-lg">olsun.</span></h1>
+      <p class="mt-4 text-[14px] leading-6 text-[#64748B] max-w-[500px]">Renkli, güvenli ve eğlenceli atölyelerde çocuklar üretir, sosyalleşir, ekran yorgunluğunu atar. Veli her adımı şeffaf takip eder.</p>
+      <div class="mt-5 flex gap-3">
+        <button onclick="openModal()" class="h-11 px-6 rounded-full bg-[#111827] text-white font-extrabold text-[13px]">Deneme dersi al</button>
+        <button class="h-11 px-5 rounded-full bg-white border border-[#E2E8F0] font-bold text-[13px]">Broşürü indir</button>
+      </div>
+      <div class="mt-6 grid grid-cols-3 gap-3 max-w-[420px]">
+        <div class="bg-white rounded-2xl border border-[#E6EEF7] p-3 text-center"><div class="text-[20px]">👩‍🏫</div><div class="text-[11px] font-extrabold">Sertifikalı</div><div class="text-[10px] text-[#64748B]">Eğitmen</div></div>
+        <div class="bg-white rounded-2xl border border-[#E6EEF7] p-3 text-center"><div class="text-[20px]">🧼</div><div class="text-[11px] font-extrabold">Hijyenik</div><div class="text-[10px] text-[#64748B]">Atölye</div></div>
+        <div class="bg-white rounded-2xl border border-[#E6EEF7] p-3 text-center"><div class="text-[20px]">📸</div><div class="text-[11px] font-extrabold">Fotoğraflı</div><div class="text-[10px] text-[#64748B]">Rapor</div></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-[24px] border border-[#E6EEF7] p-4 shadow-sm">
+      <div class="flex items-center justify-between"><span class="text-[11px] font-extrabold tracking-widest text-[#94A3B8]">BU HAFTANIN TAKVİMİ</span><button onclick="toast()" class="text-[11px] font-bold text-[#3B82F6]">Tümünü gör →</button></div>
+      <div id="cal" class="mt-3 grid gap-2"></div>
+      <div class="mt-4 bg-[#EFF6FF] rounded-xl p-3 flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-white grid place-items-center border border-[#DBEAFE]">🎁</div>
+        <div class="text-[12px]"><b>İlk ders hediye!</b> <span class="text-[#64748B]">Memnun kalmazsan ücret yok.</span></div>
+        <button onclick="toast()" class="ml-auto text-[11px] font-extrabold text-[#3B82F6]">Detay</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="max-w-[1160px] mx-auto px-6 pt-8">
+  <div class="flex items-center justify-between"><h2 class="text-[22px] font-extrabold">Yaş grubuna göre keşfet</h2><span class="text-[11px] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-1 rounded-full font-bold">Malzemeler dahil</span></div>
+  <div class="grid md:grid-cols-4 gap-4 mt-4">
+    <div class="bg-[#FFF7ED] rounded-2xl p-5 border border-[#FFEDD5]"><div class="text-[28px]">🧒</div><div class="font-extrabold mt-2">7–8 Yaş</div><p class="text-[12px] text-[#6B7280] mt-1">Oyunla öğrenme, kısa odaklı atölyeler.</p><button onclick="toast()" class="mt-3 text-[11px] font-extrabold text-[#EA580C]">Programı gör →</button></div>
+    <div class="bg-[#EFF6FF] rounded-2xl p-5 border border-[#DBEAFE]"><div class="text-[28px]">🎨</div><div class="font-extrabold mt-2">9–10 Yaş</div><p class="text-[12px] text-[#6B7280] mt-1">El becerisi ve yaratıcı düşünme.</p><button onclick="toast()" class="mt-3 text-[11px] font-extrabold text-[#2563EB]">Programı gör →</button></div>
+    <div class="bg-[#F0FDF4] rounded-2xl p-5 border border-[#DCFCE7]"><div class="text-[28px]">🔬</div><div class="font-extrabold mt-2">11–12 Yaş</div><p class="text-[12px] text-[#6B7280] mt-1">Deney, kodlama ve proje üretimi.</p><button onclick="toast()" class="mt-3 text-[11px] font-extrabold text-[#16A34A]">Programı gör →</button></div>
+    <div class="bg-[#FEF2F2] rounded-2xl p-5 border border-[#FECACA]"><div class="text-[28px]">🚀</div><div class="font-extrabold mt-2">13–14 Yaş</div><p class="text-[12px] text-[#6B7280] mt-1">Portfolyo ve ortaokul projeleri.</p><button onclick="toast()" class="mt-3 text-[11px] font-extrabold text-[#DC2626]">Programı gör →</button></div>
+  </div>
+</section>
+
+<section class="max-w-[1160px] mx-auto px-6 py-8">
+  <div class="bg-[#111827] rounded-[24px] p-6 md:p-8 text-white flex flex-col md:flex-row gap-6 items-center">
+    <div class="flex-1"><h3 class="text-[20px] font-extrabold">Veli bekleme alanı + canlı izleme</h3><p class="text-[13px] text-[#9CA3AF] mt-1">Ders sırasında camlı izleme ve fotoğraflı özet. Çocuk güvende, veli huzurlu.</p><div class="mt-4 flex gap-2"><span class="bg-white/10 border border-white/15 px-3 py-1.5 rounded-full text-[11px] font-bold">☕ Ücretsiz ikram</span><span class="bg-white/10 border border-white/15 px-3 py-1.5 rounded-full text-[11px] font-bold">📶 Wi-Fi</span><span class="bg-white/10 border border-white/15 px-3 py-1.5 rounded-full text-[11px] font-bold">🅿️ Kolay ulaşım</span></div></div>
+    <div class="bg-white rounded-2xl p-3 w-full md:w-[320px] text-[#111827]">
+      <div class="flex items-center gap-2 text-[11px] font-extrabold"><span class="w-2 h-2 bg-emerald-500 rounded-full"></span> CANLI SINIF • 6/8 dolu</div>
+      <img src="https://images.unsplash.com/photo-1509062522246-3755977927d7?w=600&q=80" class="w-full h-[160px] object-cover rounded-xl mt-3"/>
+      <div class="mt-3 flex items-center justify-between text-[11px] font-bold"><span>Seramik Atölyesi</span><span class="text-[#3B82F6]">14:00–15:30</span></div>
+    </div>
+  </div>
+</section>
+
+<div id="modal" class="fixed inset-0 hidden z-40">
+  <div class="absolute inset-0 bg-black/40" onclick="closeModal()"></div>
+  <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl p-6 w-[92%] max-w-[420px] shadow-xl">
+    <h3 class="font-extrabold text-[16px]">Deneme dersi başvurusu</h3><p class="text-[12px] text-[#64748B] mt-1">Formu doldur, ekibimiz 2 saat içinde dönüş yapsın.</p>
+    <div class="mt-4 grid gap-3">
+      <input placeholder="Veli adı soyadı" class="h-10 rounded-xl border border-[#E2E8F0] px-3 text-[13px]"/>
+      <input placeholder="Telefon" class="h-10 rounded-xl border border-[#E2E8F0] px-3 text-[13px]"/>
+      <select class="h-10 rounded-xl border border-[#E2E8F0] px-3 text-[13px]"><option>7–8 yaş</option><option>9–10 yaş</option><option>11–12 yaş</option><option>13–14 yaş</option></select>
+    </div>
+    <button onclick="submitM()" class="mt-4 w-full h-10 rounded-full bg-[#3B82F6] text-white font-extrabold text-[13px]">Gönder</button>
+  </div>
+</div>
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#111827] text-white text-[12px] font-bold px-4 py-2.5 rounded-full hidden"></div>
+
+<script>
+const cal=[
+  {d:'Pzt',t:'Minik Marangoz',age:'7–9',time:'16:30',fill:5,total:8,color:'bg-amber-400'},
+  {d:'Sal',t:'Seramik Canavarlar',age:'8–12',time:'14:00',fill:7,total:8,color:'bg-emerald-400'},
+  {d:'Çar',t:'Kodla & Oynat',age:'10–14',time:'17:00',fill:3,total:8,color:'bg-blue-400'},
+  {d:'Per',t:'Doğa Kaşifleri',age:'7–10',time:'15:00',fill:6,total:8,color:'bg-lime-400'},
+  {d:'Cum',t:'Robotik Başlangıç',age:'11–14',time:'16:00',fill:4,total:8,color:'bg-violet-400'},
+];
+function renderCal(){
+  document.getElementById('cal').innerHTML=cal.map(c=>`
+    <div class="flex items-center gap-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3 py-2.5">
+      <div class="w-11 h-11 rounded-lg bg-white border border-[#E2E8F0] grid place-items-center leading-none"><span class="text-[10px] font-extrabold text-[#94A3B8]">${c.d}</span><span class="text-[11px] font-extrabold">${c.time}</span></div>
+      <div class="flex-1 min-w-0"><div class="text-[12px] font-extrabold truncate">${c.t}</div><div class="text-[11px] text-[#64748B]">${c.age} • ${c.fill}/${c.total} dolu</div></div>
+      <div class="w-[70px] h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden"><div class="h-full ${c.color}" style="width:${c.fill/c.total*100}%"></div></div>
+      <button onclick="toast('Yer ayırtıldı!')" class="h-7 px-3 rounded-full bg-[#111827] text-white text-[11px] font-bold shrink-0">Ayırt</button>
+    </div>
+  `).join('');
+}
+function toast(m='Demo — yakında aktif!'){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),1800)}
+function openModal(){document.getElementById('modal').classList.remove('hidden')}
+function closeModal(){document.getElementById('modal').classList.add('hidden')}
+function submitM(){toast('Başvurun alındı — 2 saat içinde dönüş!');closeModal()}
+renderCal();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { BrandConcept, emptyBrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
 
 export type BrandProfile = {
@@ -31,7 +31,7 @@ type ProjectsContextValue = {
   projects: Project[];
   ready: boolean;
   createProject: (name: string) => Project;
-  updateProject: (id: string, updates: Partial<Pick<Project, "name" | "brand" | "brandConcept">>) => void;
+  updateProject: (id: string, updates: Partial<Pick<Project, "name" | "brand" | "brandConcept">>) => Promise<boolean>;
   deleteProject: (id: string) => void;
   getProject: (id: string) => Project | undefined;
 };
@@ -81,6 +81,8 @@ function slugify(value: string) {
 
 export function ProjectsProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
+  const projectsRef = useRef<Project[]>([]);
+  const pendingWrites = useRef<Map<string, Promise<void>>>(new Map());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -95,7 +97,9 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(parsed) && parsed.length > 0) {
             const cleanList = parsed.filter((p) => !isMockProject(p));
             if (!cancelled && cleanList.length > 0) {
-              setProjects(cleanList.map(normalizeProject));
+              const cached = cleanList.map(normalizeProject);
+              projectsRef.current = cached;
+              setProjects(cached);
             }
           }
         }
@@ -109,6 +113,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
           if (!cancelled && Array.isArray(serverProjects)) {
             const cleanServerList = serverProjects.filter((p) => !isMockProject(p));
             const normalized = cleanServerList.map(normalizeProject);
+            projectsRef.current = normalized;
             setProjects(normalized);
             if (typeof window !== "undefined") {
               window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
@@ -144,7 +149,8 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
           brand: emptyBrand,
           brandConcept: emptyBrandConcept,
         };
-        const nextList = [newProject, ...projects];
+        const nextList = [newProject, ...projectsRef.current];
+        projectsRef.current = nextList;
         setProjects(nextList);
         if (typeof window !== "undefined") {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextList));
@@ -163,7 +169,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       },
       updateProject(id, updates) {
         let updatedTarget: Project | null = null;
-        const nextList = projects.map((project) => {
+        const nextList = projectsRef.current.map((project) => {
           if (project.id === id) {
             updatedTarget = { ...project, ...updates };
             return updatedTarget;
@@ -171,23 +177,36 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
           return project;
         });
 
+        projectsRef.current = nextList;
         setProjects(nextList);
         if (typeof window !== "undefined") {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextList));
         }
 
-        if (updatedTarget) {
-          fetch("/api/projects", {
+        if (!updatedTarget) return Promise.resolve(false);
+        const target = updatedTarget;
+        const previous = pendingWrites.current.get(id) || Promise.resolve();
+        const write = previous.catch(() => {}).then(async () => {
+          const response = await fetch("/api/projects", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ project: updatedTarget }),
-          }).catch((err) => {
-            console.error("[ProjectsContext] Failed to persist updated project:", err);
+            body: JSON.stringify({ project: target }),
           });
-        }
+          const body = await response.json() as { ok?: boolean; message?: string };
+          if (!response.ok || !body.ok) throw new Error(body.message || "Proje kaydedilemedi.");
+        });
+        pendingWrites.current.set(id, write);
+        void write.finally(() => {
+          if (pendingWrites.current.get(id) === write) pendingWrites.current.delete(id);
+        }).catch(() => {});
+        return write.then(() => true).catch((error) => {
+          console.error("[ProjectsContext] Failed to persist updated project:", error);
+          throw error;
+        });
       },
       deleteProject(id) {
-        const nextList = projects.filter((project) => project.id !== id);
+        const nextList = projectsRef.current.filter((project) => project.id !== id);
+        projectsRef.current = nextList;
         setProjects(nextList);
         if (typeof window !== "undefined") {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextList));

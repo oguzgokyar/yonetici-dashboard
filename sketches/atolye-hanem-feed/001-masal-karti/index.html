@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="tr"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Stil A — Masal Kartı</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box} body{font-family:'Nunito',sans-serif;background:#F6F0E8;color:#2B1E14} h1,h2{font-family:'Baloo 2',cursive}</style>
+</head>
+<body class="antialiased">
+<div class="max-w-[760px] mx-auto px-5 py-8">
+  <div class="text-center">
+    <div class="inline-flex items-center gap-2 bg-white border border-[#EADDC8] rounded-full px-3 py-1 text-[11px] font-extrabold tracking-widest text-[#B08968]">STİL A — MASAL KARTI</div>
+    <h1 class="text-[26px] font-extrabold mt-3">Sıcak · El çizimi · Hikâye</h1>
+    <p class="text-[13px] text-[#7A6A54] mt-1 max-w-[560px] mx-auto">Suluboya zemin, yuvarlak hatlar, küçük sticker rozetler. Her gönderi bir masal kartı gibi — veli “özenli ve şefkatli” hisseder, çocuk kendini hikâyede bulur.</p>
+  </div>
+
+  <!-- KARE GÖNDERİ MOCK — 1080x1080 feel (rendered as square card) -->
+  <div class="mt-7 mx-auto w-full max-w-[520px]">
+    <div class="bg-white rounded-[28px] border border-[#EADDC8] overflow-hidden shadow-[0_16px_40px_rgba(80,40,10,.1)]">
+      <!-- image area with illustrated overlay -->
+      <div class="relative aspect-square overflow-hidden" style="background:#FFF8F0">
+        <img src="https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=900&q=80" class="absolute inset-0 w-full h-full object-cover"/>
+        <!-- soft paper overlay top -->
+        <div class="absolute inset-0" style="background:linear-gradient(to bottom, rgba(255,248,240,.0) 40%, rgba(255,248,240,.85) 100%)"></div>
+        <!-- top stickers -->
+        <div class="absolute top-4 left-4 flex gap-2">
+          <span class="bg-white border border-[#EADDC8] rounded-full px-3 py-1 text-[11px] font-extrabold shadow-sm">🎨 8–10 yaş</span>
+          <span class="bg-[#E86A5A] text-white rounded-full px-3 py-1 text-[11px] font-extrabold shadow-sm">✦ Yeni</span>
+        </div>
+        <div class="absolute top-4 right-4 w-9 h-9 rounded-xl bg-white border border-[#EADDC8] grid place-items-center text-[11px] font-extrabold">AH</div>
+        <!-- bottom title card -->
+        <div class="absolute bottom-4 left-4 right-4 bg-white rounded-[18px] border border-[#EADDC8] p-4 shadow-[0_8px_24px_rgba(60,30,10,.12)]">
+          <div class="text-[11px] font-extrabold tracking-widest text-[#E86A5A]">MASAL ATÖLYESİ</div>
+          <div class="text-[22px] font-extrabold leading-none mt-1" style="font-family:'Baloo 2'">Kendi masalını boya</div>
+          <div class="text-[12px] text-[#6B5A4A] mt-1">Hikâye dinle · Sahneyi tuvale taşı · Eserini eve götür</div>
+          <div class="mt-3 flex items-center gap-2 flex-wrap">
+            <span class="bg-[#FFF1E6] border border-[#FFDAB9] rounded-full px-2.5 py-1 text-[11px] font-bold">🖌️ Malzemeler bizden</span>
+            <span class="bg-[#ECFDF5] border border-[#A7F3D0] rounded-full px-2.5 py-1 text-[11px] font-bold">👩‍🏫 8 kişilik sınıf</span>
+            <span class="ml-auto bg-[#2D5A4A] text-white rounded-full px-3 py-1 text-[11px] font-extrabold">₺350</span>
+          </div>
+        </div>
+      </div>
+      <!-- caption mock -->
+      <div class="px-4 py-3 flex items-center gap-2 text-[11px] text-[#7A6A54] border-t border-[#F0E6D2] bg-[#FFFCF6]">
+        <span class="w-6 h-6 rounded-full bg-[#EADDC8] grid place-items-center text-[11px]">♥</span>
+        <span class="font-bold">atolyehanem</span><span>Bugün minikler kendi masallarını boyadı — her fırça bir cümle oldu. ✨</span>
+      </div>
+    </div>
+    <div class="text-center text-[11px] text-[#9A8B73] mt-3">1080×1080 · Kare gönderi · Kenarda 40px güvenli alan</div>
+  </div>
+
+  <!-- STİL KARTI -->
+  <div class="mt-8 grid md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl border border-[#EADDC8] p-4">
+      <div class="text-[10px] tracking-widest font-extrabold text-[#B08968]">PALET</div>
+      <div class="mt-3 flex gap-2">
+        <span class="w-7 h-7 rounded-full border border-black/10" style="background:#FFF8F0"></span>
+        <span class="w-7 h-7 rounded-full" style="background:#F4ACB7"></span>
+        <span class="w-7 h-7 rounded-full" style="background:#E86A5A"></span>
+        <span class="w-7 h-7 rounded-full" style="background:#2D5A4A"></span>
+        <span class="w-7 h-7 rounded-full" style="background:#FFCB69"></span>
+      </div>
+      <div class="text-[11px] text-[#6B5A4A] mt-2 leading-5">Parşömen / Pembe / Mercan / Orman / Bal<br>Yumuşak, sıcak, aile dostu.</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#EADDC8] p-4">
+      <div class="text-[10px] tracking-widest font-extrabold text-[#B08968]">TİPOGRAFİ</div>
+      <div class="mt-2 text-[15px] font-extrabold" style="font-family:'Baloo 2'">Baloo 2 — başlık</div>
+      <div class="text-[12px] font-bold">Nunito — gövde & etiket</div>
+      <div class="text-[11px] text-[#6B5A4A] mt-2">Yuvarlak, çocuk gözüne yumuşak; veliye okunaklı.</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#EADDC8] p-4">
+      <div class="text-[10px] tracking-widest font-extrabold text-[#B08968]">İŞLEYİŞ</div>
+      <div class="text-[11px] text-[#2B1E14] mt-2 leading-5">
+        • Fotoğraf + suluboya overlay<br>
+        • Yuvarlak sticker etiketler<br>
+        • Alt blok: başlık + 1 cümle fayda<br>
+        • Her karede en fazla 3 rozet
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-6 bg-[#FFF1E6] border border-[#FFDAB9] rounded-2xl p-4 flex items-start gap-3">
+    <div class="w-8 h-8 rounded-lg bg-white border border-[#FFDAB9] grid place-items-center">💡</div>
+    <div class="text-[12px] leading-5"><b>Ne zaman seç?</b> 7–10 yaş ağırlıklı, Instagram etkileşimi ve “paylaşılası” estetik öncelikse. En sıcak ve en çok beğeni toplayan dil.</div>
+  </div>
+</div>
+</body></html>

@@ -1,3 +1,9 @@
+import {
+  cleanYouTubeShortsTitle,
+  cleanYouTubeLongTitle,
+  truncatePreservingWords,
+} from "./publishing-sanitizer";
+
 export type YouTubeTagObject = {
   value: string;
   label: string;
@@ -89,17 +95,19 @@ export function buildPlatformSettings(params: PlatformSettingsParams): Record<st
 
   if (platform.includes("youtube")) {
     const isShorts = isYouTubeShorts(params);
-    const rawFallback = params.caption ? params.caption.split("\n")[0].trim() : "";
-    const title =
-      params.youtubeSettings?.title ||
-      (rawFallback.length > 90 ? rawFallback.slice(0, 90).replace(/\s+\S*$/, "") : rawFallback) ||
-      params.caption.slice(0, 90).trim() ||
-      "Video";
+    let title = params.youtubeSettings?.title?.trim() || "";
+    if (!title) {
+      const rawFallback = params.caption ? params.caption.split("\n")[0].trim() : "";
+      title = rawFallback || "Video";
+    }
+    const finalTitle = isShorts
+      ? cleanYouTubeShortsTitle(title, 65)
+      : cleanYouTubeLongTitle(title, 80);
     const formattedTags = formatYouTubeTags(params.youtubeSettings?.tags);
 
     return {
       __type: "youtube",
-      title: title.slice(0, 100),
+      title: finalTitle,
       type: params.youtubeSettings?.type || "public",
       selfDeclaredMadeForKids: params.youtubeSettings?.selfDeclaredMadeForKids || "no",
       ...(isShorts && { shorts: true }),
@@ -108,15 +116,16 @@ export function buildPlatformSettings(params: PlatformSettingsParams): Record<st
   }
 
   if (platform.includes("tiktok")) {
-    const title =
+    const rawTitle =
       params.tiktokSettings?.title ||
-      (params.caption ? params.caption.slice(0, 85).trim() : undefined);
+      (params.caption ? params.caption.split("\n")[0].trim() : undefined);
+    const title = rawTitle ? truncatePreservingWords(rawTitle, 80) : undefined;
 
     const isAi = params.tiktokSettings?.video_made_with_ai ?? params.isAiGenerated ?? true;
 
     return {
       __type: "tiktok",
-      ...(title ? { title: title.slice(0, 90) } : {}),
+      ...(title ? { title } : {}),
       content_posting_method: params.tiktokSettings?.content_posting_method || "DIRECT_POST",
       privacy_level: params.tiktokSettings?.privacy_level || "SELF_ONLY",
       comment: params.tiktokSettings?.comment ?? true,

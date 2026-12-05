@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const load = () => import('../src/lib/music-attribution.ts');
+const loadSanitizer = () => import('../src/lib/social/publishing-sanitizer.ts');
 
 async function routeHarness() {
   const db = new DatabaseSync(':memory:');
@@ -23,6 +24,7 @@ async function routeHarness() {
     'node:fs': { existsSync: p => p.includes('video-renders'), readFileSync: () => Buffer.from('mock video bytes') },
     '@/lib/server/database': { getDatabase: () => db },
     '@/lib/music-attribution': await load(),
+    '@/lib/social/publishing-sanitizer': await loadSanitizer(),
     '@/lib/server/canva-package-service': { resolvePackageItemsForPublishing: () => assert.fail('not a package') },
     '@/lib/server/postiz-client': {
       uploadMediaToPostiz: async () => ({ id: 'uploaded', path: 'https://postiz.test/uploaded.mp4' }),

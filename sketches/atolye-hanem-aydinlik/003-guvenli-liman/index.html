@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Atölye Hanem — Güvenli Liman</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box} body{font-family:'Nunito',sans-serif;background:#FAFAF8;color:#2E2E2E} h1,h2,h3{font-family:'Manrope',sans-serif}</style>
+</head>
+<body class="antialiased">
+<nav class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-[#EDE9E3]">
+  <div class="max-w-[1160px] mx-auto px-6 h-[64px] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#1B8A6B] grid place-items-center text-white">◈</div>
+      <span class="font-extrabold text-[17px]">Atölye Hanem</span>
+      <span class="hidden md:inline text-[11px] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-full font-bold text-[#065F46]">Aile Dostu • Güvenli • Şeffaf</span>
+    </div>
+    <div class="hidden md:flex items-center gap-5 text-[12px] font-bold text-[#6B7280]"><a href="#">Hakkımızda</a><a href="#">Eğitmenler</a><a href="#">Yorumlar</a></div>
+    <button onclick="toast()" class="h-9 px-5 rounded-full bg-[#1B8A6B] text-white font-extrabold text-[13px]">Veli görüşmesi planla</button>
+  </div>
+</nav>
+
+<section class="max-w-[1160px] mx-auto px-6 pt-8">
+  <div class="bg-white rounded-[28px] border border-[#EDE9E3] overflow-hidden grid md:grid-cols-[1.05fr_.95fr]">
+    <div class="p-8 md:p-10">
+      <span class="inline-flex items-center gap-2 text-[11px] font-extrabold tracking-widest text-[#1B8A6B]">● EBEVEYN ODAKLI ATÖLYE</span>
+      <h1 class="mt-3 text-[38px] md:text-[44px] leading-[.95] font-extrabold tracking-tight">Çocuğunuz <span class="text-[#1B8A6B]">emin ellerde</span><br>olsun istiyorsunuz.</h1>
+      <p class="mt-4 text-[14px] leading-6 text-[#6B7280] max-w-[520px]">Atölye Hanem, ilkokul ve ortaokul öğrencileri için küçük gruplarda, pedagog eşliğinde, hijyenik ve gözetimli atölyeler sunar. Her ders sonu veliye özel özet ve fotoğraflar.</p>
+      <div class="mt-6 flex flex-wrap gap-3 text-[12px] font-bold">
+        <span class="bg-[#ECFDF5] border border-[#A7F3D0] px-3 py-1.5 rounded-full">✓ 8 kişilik sınıflar</span>
+        <span class="bg-[#FEF3C7] border border-[#FDE68A] px-3 py-1.5 rounded-full">✓ Canlı veli izleme</span>
+        <span class="bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-full">✓ Pedagog onayı</span>
+      </div>
+      <div class="mt-6 flex gap-3">
+        <button onclick="openSheet()" class="h-11 px-6 rounded-full bg-[#111827] text-white font-extrabold text-[13px]">Ücretsiz tanışma dersi</button>
+        <button class="h-11 px-5 rounded-full bg-white border border-[#E5E7EB] font-bold text-[13px]">Atölyeyi gez</button>
+      </div>
+      <div class="mt-6 flex items-center gap-3 text-[12px]"><span class="text-[#F59E0B]">★★★★★</span><b>4.9</b><span class="text-[#6B7280]">· 617 veli yorumu · Google 4.9</span></div>
+    </div>
+    <div class="bg-[#F3F4F6] p-5 md:p-6">
+      <div class="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+        <img src="https://images.unsplash.com/photo-1588075592446-265fd1e6e76f?w=700&q=80" class="w-full h-[210px] object-cover"/>
+        <div class="p-4 grid gap-3">
+          <div class="flex items-center justify-between"><span class="text-[11px] font-extrabold tracking-widest text-[#9CA3AF]">GÜVENLİK KONTROL LİSTESİ</span><span class="text-[11px] font-bold text-emerald-600">● Hepsi tamam</span></div>
+          <label class="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked disabled class="accent-emerald-600"> Veli kimlik doğrulama ve teslim prosedürü</label>
+          <label class="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked disabled class="accent-emerald-600"> Hijyen sertifikalı malzeme & havalandırma</label>
+          <label class="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked disabled class="accent-emerald-600"> İlk yardım sertifikalı eğitmen</label>
+          <label class="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked disabled class="accent-emerald-600"> Ders sonu fotoğraflı veli raporu</label>
+        </div>
+      </div>
+      <div class="mt-4 grid grid-cols-3 gap-3">
+        <div class="bg-white rounded-xl p-3 border border-[#E5E7EB] text-center"><div class="text-[11px] font-extrabold text-[#1B8A6B]">%98</div><div class="text-[10px] text-[#6B7280]">Devam oranı</div></div>
+        <div class="bg-white rounded-xl p-3 border border-[#E5E7EB] text-center"><div class="text-[11px] font-extrabold text-[#1B8A6B]">8 kişi</div><div class="text-[10px] text-[#6B7280]">Sınıf mevcudu</div></div>
+        <div class="bg-white rounded-xl p-3 border border-[#E5E7EB] text-center"><div class="text-[11px] font-extrabold text-[#1B8A6B]">60–90 dk</div><div class="text-[10px] text-[#6B7280]">Ders süresi</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="max-w-[1160px] mx-auto px-6 pt-8">
+  <h2 class="text-[18px] font-extrabold">Nasıl işler? Velinin gözünden</h2>
+  <div class="grid md:grid-cols-4 gap-4 mt-4">
+    <div class="bg-white rounded-2xl p-5 border border-[#EDE9E3]"><div class="w-8 h-8 rounded-full bg-[#111827] text-white grid place-items-center text-[12px] font-extrabold">1</div><div class="font-extrabold mt-3 text-[13px]">Tanışma</div><p class="text-[12px] text-[#6B7280] mt-1">Ücretsiz deneme dersi ve seviye gözlemi.</p></div>
+    <div class="bg-white rounded-2xl p-5 border border-[#EDE9E3]"><div class="w-8 h-8 rounded-full bg-[#111827] text-white grid place-items-center text-[12px] font-extrabold">2</div><div class="font-extrabold mt-3 text-[13px]">Güvenli atölye</div><p class="text-[12px] text-[#6B7280] mt-1">Küçük grup, gözetimli ve hijyenik ortam.</p></div>
+    <div class="bg-white rounded-2xl p-5 border border-[#EDE9E3]"><div class="w-8 h-8 rounded-full bg-[#111827] text-white grid place-items-center text-[12px] font-extrabold">3</div><div class="font-extrabold mt-3 text-[13px]">Üret & götür</div><p class="text-[12px] text-[#6B7280] mt-1">Eserini eve götür, özgüven pekişsin.</p></div>
+    <div class="bg-white rounded-2xl p-5 border border-[#EDE9E3]"><div class="w-8 h-8 rounded-full bg-[#1B8A6B] text-white grid place-items-center text-[12px] font-extrabold">4</div><div class="font-extrabold mt-3 text-[13px]">Veli raporu</div><p class="text-[12px] text-[#6B7280] mt-1">Fotoğraf + kazanım notu her ders sonu.</p></div>
+  </div>
+</section>
+
+<section class="max-w-[1160px] mx-auto px-6 py-8">
+  <div class="bg-white rounded-2xl border border-[#EDE9E3] p-6">
+    <div class="flex items-center justify-between flex-wrap gap-3"><h3 class="font-extrabold">Eğitmenlerimiz</h3><span class="text-[11px] bg-[#ECFDF5] px-2.5 py-1 rounded-full font-bold text-[#065F46]">Pedagojik formasyon + ilk yardım</span></div>
+    <div class="grid md:grid-cols-3 gap-4 mt-4">
+      <div class="flex gap-3 items-center bg-[#FAFAF8] rounded-xl p-3 border border-[#EDE9E3]"><img src="https://i.pravatar.cc/100?img=32" class="w-12 h-12 rounded-full object-cover"/><div><div class="text-[13px] font-extrabold">Zeynep Öğretmen</div><div class="text-[11px] text-[#6B7280]">Seramik & sanat · 9 yıl</div></div></div>
+      <div class="flex gap-3 items-center bg-[#FAFAF8] rounded-xl p-3 border border-[#EDE9E3]"><img src="https://i.pravatar.cc/100?img=15" class="w-12 h-12 rounded-full object-cover"/><div><div class="text-[13px] font-extrabold">Emre Öğretmen</div><div class="text-[11px] text-[#6B7280]">Ahşap & tasarım · 7 yıl</div></div></div>
+      <div class="flex gap-3 items-center bg-[#FAFAF8] rounded-xl p-3 border border-[#EDE9E3]"><img src="https://i.pravatar.cc/100?img=26" class="w-12 h-12 rounded-full object-cover"/><div><div class="text-[13px] font-extrabold">Selin Öğretmen</div><div class="text-[11px] text-[#6B7280]">Kodlama & robotik · 6 yıl</div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Bottom sheet -->
+<div id="sheet" class="fixed inset-0 hidden z-40">
+  <div class="absolute inset-0 bg-black/40" onclick="closeSheet()"></div>
+  <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[20px] p-6 max-w-[560px] mx-auto">
+    <div class="w-10 h-1 bg-[#E5E7EB] rounded-full mx-auto"></div>
+    <h3 class="font-extrabold mt-4">Tanışma dersi ayırt</h3>
+    <div class="mt-3 grid grid-cols-2 gap-3">
+      <button onclick="pick(this)" class="pick h-10 rounded-full border-2 border-[#1B8A6B] bg-[#ECFDF5] font-bold text-[12px]">7–9 yaş</button>
+      <button onclick="pick(this)" class="pick h-10 rounded-full border border-[#E5E7EB] font-bold text-[12px]">10–12 yaş</button>
+      <button onclick="pick(this)" class="pick h-10 rounded-full border border-[#E5E7EB] font-bold text-[12px]">13–14 yaş</button>
+      <button onclick="pick(this)" class="pick h-10 rounded-full border border-[#E5E7EB] font-bold text-[12px]">Kararsızım</button>
+    </div>
+    <button onclick="toast();closeSheet()" class="mt-4 w-full h-11 rounded-full bg-[#1B8A6B] text-white font-extrabold">Devam et</button>
+  </div>
+</div>
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#111827] text-white text-[12px] font-bold px-4 py-2.5 rounded-full hidden"></div>
+
+<script>
+function toast(m='Demo — yakında!'){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),1800)}
+function openSheet(){document.getElementById('sheet').classList.remove('hidden')}
+function closeSheet(){document.getElementById('sheet').classList.add('hidden')}
+function pick(el){document.querySelectorAll('.pick').forEach(b=>b.className='pick h-10 rounded-full border border-[#E5E7EB] font-bold text-[12px]');el.className='pick h-10 rounded-full border-2 border-[#1B8A6B] bg-[#ECFDF5] font-bold text-[12px]'}
+</script>
+</body>
+</html>

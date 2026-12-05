@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Atölye Hanem — Kâşif Laboratuvarı</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box} body{font-family:'Inter',sans-serif;background:#F0F7FF;color:#1A2332} .display{font-family:'Fraunces',serif}</style>
+</head>
+<body class="antialiased">
+<div class="max-w-[1120px] mx-auto px-5 md:px-8 py-6">
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#2563EB] text-white grid place-items-center font-bold">◈</div>
+      <span class="font-bold tracking-tight">Atölye Hanem</span>
+      <span class="hidden md:inline text-[10px] tracking-[.14em] font-bold text-[#6B7A90] border border-[#D6E3F8] bg-white px-2.5 py-1 rounded-full">KONSEPT C — KÂŞİF LABORATUVARI</span>
+    </div>
+    <span class="text-[11px] font-bold bg-[#F59E0B] text-white px-3 py-1.5 rounded-full">Merak • Deney • Keşif</span>
+  </div>
+
+  <div class="mt-6 bg-white rounded-[24px] border border-[#D6E3F8] overflow-hidden shadow-[0_16px_40px_rgba(30,60,120,.08)]">
+    <div class="grid md:grid-cols-[1.15fr_.85fr]">
+      <div class="p-7 md:p-9">
+        <div class="inline-flex items-center gap-2 text-[10px] tracking-[.16em] font-bold text-[#2563EB]">— STEM + SANAT • 7–14 YAŞ</div>
+        <h1 class="display text-[38px] md:text-[48px] leading-[.9] mt-3 font-extrabold">Merak<br><span class="text-[#2563EB]">et, dene,</span><br>keşfet.</h1>
+        <p class="mt-4 text-[13px] leading-6 text-[#4B5A6B] max-w-[520px]">Laboratuvar estetiği ama çocukça: cetvel, büyüteç, renkli bantlar. Ortaokul öğrencisine “havalı”, veliye “eğitici ve güvenli” hissettiren denge. Erkek-kız ayrımı yok.</p>
+        <div class="mt-6 flex flex-wrap gap-2">
+          <button onclick="toast()" class="h-10 px-5 rounded-full bg-[#2563EB] text-white text-[12px] font-bold shadow-[0_8px_20px_rgba(37,99,235,.25)]">Bu konsepti seç</button>
+          <button onclick="toast('Palet kopyalandı')" class="h-10 px-4 rounded-full bg-white border border-[#D6E3F8] text-[12px] font-bold">Paleti kopyala</button>
+        </div>
+        <div class="mt-7">
+          <div class="text-[10px] tracking-[.14em] font-bold text-[#6B7A90]">PALET</div>
+          <div class="mt-3 flex gap-3 flex-wrap">
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full border border-black/10" style="background:#F0F7FF"></span><span class="text-[11px] font-bold">#F0F7FF<br><span class="font-normal text-[#6B7A90]">Buz</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#2563EB"></span><span class="text-[11px] font-bold">#2563EB<br><span class="font-normal text-[#6B7A90]">Kobalt</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#F59E0B"></span><span class="text-[11px] font-bold">#F59E0B<br><span class="font-normal text-[#6B7A90]">Kehribar</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#10B981"></span><span class="text-[11px] font-bold">#10B981<br><span class="font-normal text-[#6B7A90]">Nane</span></span></div>
+            <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full" style="background:#1A2332"></span><span class="text-[11px] font-bold">#1A2332<br><span class="font-normal text-[#6B7A90]">Gece</span></span></div>
+          </div>
+        </div>
+        <div class="mt-6 grid grid-cols-2 gap-3">
+          <div class="bg-[#F0F7FF] rounded-xl p-3 border border-[#D6E3F8]"><div class="text-[10px] tracking-widest font-bold text-[#6B7A90]">BAŞLIK</div><div class="display text-[20px] leading-none mt-1">Fraunces</div><div class="text-[11px] text-[#4B5A6B]">Merak uyandıran, karakterli</div></div>
+          <div class="bg-white rounded-xl p-3 border border-[#D6E3F8]"><div class="text-[10px] tracking-widest font-bold text-[#6B7A90]">GÖVDE</div><div class="font-bold text-[13px] mt-1">Inter + Mono etiket</div><div class="text-[11px] text-[#4B5A6B]">Etiketlerde JetBrains Mono</div></div>
+        </div>
+      </div>
+      <div class="bg-[#E8EFFA] p-4 md:p-5 flex flex-col gap-4">
+        <div class="rounded-[18px] overflow-hidden bg-white border border-[#D6E3F8]">
+          <div class="h-[240px] relative overflow-hidden bg-[#F0F7FF] p-4">
+            <!-- lab grid + stickers -->
+            <div class="absolute inset-0" style="background-image:linear-gradient(#D6E3F8 1px, transparent 1px), linear-gradient(90deg,#D6E3F8 1px, transparent 1px); background-size:22px 22px; opacity:.5"></div>
+            <div class="relative grid grid-cols-3 gap-2 h-full">
+              <div class="bg-white rounded-xl border-2 border-[#1A2332] p-2 flex flex-col items-center justify-center shadow-sm"><span class="text-[20px]">🔬</span><span class="text-[10px] font-mono font-bold mt-1">DENEY 03</span></div>
+              <div class="bg-[#F59E0B] rounded-xl border-2 border-[#1A2332] p-2 flex flex-col items-center justify-center"><span class="text-[20px]">⚗️</span><span class="text-[10px] font-mono font-bold">KİMYA</span></div>
+              <div class="bg-white rounded-xl border-2 border-dashed border-[#2563EB] p-2 flex flex-col items-center justify-center"><span class="text-[20px]">✏️</span><span class="text-[10px] font-mono font-bold text-[#2563EB]">TASARLA</span></div>
+              <div class="col-span-3 bg-[#1A2332] rounded-xl p-3 text-white flex items-center gap-3">
+                <span class="w-8 h-8 rounded-lg bg-[#2563EB] grid place-items-center">🧪</span>
+                <div><div class="text-[11px] font-mono">LAB NOTU #12</div><div class="text-[11px] opacity-80">Bugün neyi merak ettin?</div></div>
+                <span class="ml-auto text-[10px] bg-white text-[#1A2332] px-2 py-1 rounded-full font-bold">YENİ</span>
+              </div>
+            </div>
+          </div>
+          <div class="p-4">
+            <div class="text-[10px] tracking-[.14em] font-bold text-[#2563EB]">GÖRSEL DİL</div>
+            <div class="font-bold mt-1">Izgara + bant + sticker — düzenli ama eğlenceli</div>
+            <div class="text-[11px] text-[#4B5A6B] mt-1">Fotoğraf + grafik karışımı, cinsiyetsiz.</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-[#D6E3F8] text-center">
+            <div class="w-10 h-10 mx-auto rounded-xl bg-[#F0F7FF] border-2 border-[#1A2332] grid place-items-center font-bold text-[#2563EB]">AH</div>
+            <div class="text-[12px] font-bold mt-2">Logo</div><div class="text-[10px] text-[#6B7A90]">mono + kobalt</div>
+          </div>
+          <div class="bg-[#1A2332] rounded-2xl p-4 text-white">
+            <div class="text-[11px] font-bold opacity-60">SLOGAN</div>
+            <div class="display text-[17px] leading-tight mt-1">“Sor,<br>yap, göster.”</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-5 grid md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl border border-[#D6E3F8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#6B7A90]">NAV</div>
+      <div class="mt-3 h-11 bg-white rounded-full border-2 border-[#1A2332] flex items-center justify-between px-3"><span class="font-bold text-[12px]">◈ Atölye Hanem</span><span class="h-7 px-3 rounded-full bg-[#F59E0B] text-[#1A2332] text-[11px] font-bold grid place-items-center">Deney Başlat</span></div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#D6E3F8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#6B7A90]">KART</div>
+      <div class="mt-3 rounded-xl border-2 border-[#1A2332] p-3 bg-white flex gap-3"><div class="w-16 h-16 rounded-xl bg-[#F0F7FF] border border-[#D6E3F8] grid place-items-center text-[22px]">🤖</div><div><div class="text-[10px] font-mono font-bold text-[#2563EB]">11–14 YAŞ • 90 DK</div><div class="font-bold text-[13px]">Robotik Lab</div><div class="text-[11px] text-[#4B5A6B]">Kur, kodla, yarıştır</div></div></div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#D6E3F8] p-4">
+      <div class="text-[10px] tracking-widest font-bold text-[#6B7A90]">DESEN</div>
+      <div class="mt-3 h-[88px] rounded-xl border-2 border-[#1A2332] overflow-hidden flex">
+        <div class="flex-1 grid place-items-center text-[10px] font-mono font-bold" style="background:repeating-linear-gradient(45deg,#F0F7FF,#F0F7FF 8px,#D6E3F8 8px,#D6E3F8 9px)">GRID</div>
+        <div class="flex-1 bg-[#F59E0B] grid place-items-center text-[10px] font-bold">BANT</div>
+        <div class="flex-1 bg-white grid place-items-center text-[10px] font-mono font-bold">STICKER</div>
+      </div>
+    </div>
+  </div>
+  <div class="mt-6 text-center text-[11px] text-[#6B7A90]">Konsept C — Kâşif Laboratuvarı • Özellikle 10–14 yaş için “havalı” ama veliye hâlâ güven veren.</div>
+</div>
+<div id="toast3" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#1A2332] text-white text-[12px] font-bold px-4 py-2.5 rounded-full hidden shadow-xl"></div>
+<script>function toast(m='Seçildi'){const t=document.getElementById('toast3');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),1800)}</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Atölye Hanem — Güneşli Atölye</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box} body{font-family:'Nunito',sans-serif;background:#FFF9EC;color:#2B241E}
+h1,h2,h3{font-family:'Baloo 2',cursive}
+.scrollbar-hide::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body class="antialiased">
+<!-- NAV -->
+<nav class="sticky top-0 z-30 bg-[#FFF9EC]/90 backdrop-blur border-b border-[#F0E6CC]">
+  <div class="max-w-[1160px] mx-auto px-6 h-[64px] flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#FF8C42] grid place-items-center text-white text-[18px]">✦</div>
+      <span class="font-extrabold text-[18px] tracking-tight" style="font-family:'Baloo 2'">Atölye Hanem</span>
+      <span class="hidden md:inline text-[11px] bg-white border border-[#F0E6CC] px-2.5 py-1 rounded-full font-bold text-[#8A7D65]">7–14 yaş • Aile Atölyeleri</span>
+    </div>
+    <div class="hidden md:flex items-center gap-6 text-[13px] font-bold text-[#6B5E4A]">
+      <a href="#" class="hover:text-[#FF8C42]">Atölyeler</a><a href="#" class="hover:text-[#FF8C42]">Takvim</a><a href="#" class="hover:text-[#FF8C42]">Veliler Anlatıyor</a>
+    </div>
+    <div class="flex items-center gap-2">
+      <button class="hidden sm:inline-flex h-9 px-4 rounded-full bg-white border border-[#EDE3C8] font-extrabold text-[12px]">Giriş</button>
+      <button onclick="toast()" class="h-9 px-5 rounded-full bg-[#FF8C42] text-white font-extrabold text-[13px] shadow-[0_8px_20px_rgba(255,140,66,.3)] hover:bg-[#F57A2A] transition">Ücretsiz Deneme</button>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="max-w-[1160px] mx-auto px-6 pt-8 pb-6">
+  <div class="bg-white rounded-[28px] border border-[#F0E6CC] overflow-hidden shadow-[0_12px_40px_rgba(90,65,20,.07)] grid md:grid-cols-[1.1fr_.9fr]">
+    <div class="p-8 md:p-10 flex flex-col justify-center">
+      <div class="inline-flex items-center gap-2 self-start bg-[#FFF1D6] border border-[#F5E2B8] rounded-full px-3 py-1.5">
+        <span class="w-2 h-2 rounded-full bg-[#2A9D8F] animate-pulse"></span>
+        <span class="text-[11px] font-extrabold tracking-wide text-[#7A6A4A]">MİLLİ EĞİTİM ONAYLI EĞİTMENLER • SINIF MEVCUDU 8 KİŞİ</span>
+      </div>
+      <h1 class="mt-5 text-[36px] md:text-[44px] leading-[0.95] font-extrabold tracking-tight">
+        Çocuklar <span class="text-[#FF8C42]">yaparak</span> öğrenir,<br> aileler <span class="underline decoration-[#FFD07A] decoration-8 underline-offset-4">gönül rahatlığıyla</span> izler.
+      </h1>
+      <p class="mt-4 text-[15px] leading-6 text-[#6B5E4A] max-w-[520px]">Ahşap, seramik, kodlama ve doğa atölyelerinde ilkokul–ortaokul öğrencileri el becerilerini geliştirir, özgüven kazanır. Her ders veli bilgilendirme notu ile kapanır.</p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <button onclick="toast()" class="h-11 px-6 rounded-full bg-[#2B241E] text-white font-extrabold text-[13px] flex items-center gap-2">Haftalık programı gör <span>→</span></button>
+        <button class="h-11 px-5 rounded-full bg-white border border-[#EDE3C8] font-bold text-[13px] flex items-center gap-2">▶ Tanıtım videosu <span class="text-[10px] bg-[#FFF1D6] px-1.5 py-0.5 rounded">1:20</span></button>
+      </div>
+      <div class="mt-7 flex items-center gap-4">
+        <div class="flex -space-x-2">
+          <img src="https://i.pravatar.cc/100?img=5" class="w-8 h-8 rounded-full border-2 border-white object-cover"/><img src="https://i.pravatar.cc/100?img=8" class="w-8 h-8 rounded-full border-2 border-white object-cover"/><img src="https://i.pravatar.cc/100?img=9" class="w-8 h-8 rounded-full border-2 border-white object-cover"/>
+          <span class="w-8 h-8 rounded-full bg-[#FFE9B8] border-2 border-white grid place-items-center text-[10px] font-extrabold">+2.1k</span>
+        </div>
+        <div class="text-[12px] leading-tight"><b>4.9/5 veli memnuniyeti</b><br><span class="text-[#8A7D65]">617 değerlendirme • Google & Velivizyon</span></div>
+      </div>
+    </div>
+    <div class="relative bg-[#FFF1D6] p-5 md:p-6 flex flex-col gap-4">
+      <div class="rounded-[20px] overflow-hidden bg-white border border-[#F0E6CC] relative">
+        <img src="https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&q=80" class="w-full h-[260px] object-cover"/>
+        <div class="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur rounded-xl p-3 flex items-center gap-3 border border-[#F0E6CC]">
+          <div class="w-10 h-10 rounded-lg bg-[#2A9D8F] grid place-items-center text-white">♡</div>
+          <div><div class="text-[11px] font-extrabold">Bugün: Ahşap Oyuncak Atölyesi</div><div class="text-[11px] text-[#8A7D65]">9–11 yaş • 14:00–15:30 • Kontenjan 3/8</div></div>
+          <button onclick="toast()" class="ml-auto h-8 px-3 rounded-full bg-[#2B241E] text-white text-[11px] font-bold">Kayıt</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-white rounded-2xl p-3 border border-[#F0E6CC] text-center"><div class="text-[18px]">🪵</div><div class="text-[11px] font-extrabold mt-1">El Becerisi</div><div class="text-[10px] text-[#8A7D65]">İnce motor</div></div>
+        <div class="bg-white rounded-2xl p-3 border border-[#F0E6CC] text-center"><div class="text-[18px]">🌿</div><div class="text-[11px] font-extrabold mt-1">Doğa & Sakinlik</div><div class="text-[10px] text-[#8A7D65]">Ekran molası</div></div>
+        <div class="bg-white rounded-2xl p-3 border border-[#F0E6CC] text-center"><div class="text-[18px]">👨‍👩‍👧</div><div class="text-[11px] font-extrabold mt-1">Veli Şeffaflığı</div><div class="text-[10px] text-[#8A7D65]">Her ders rapor</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TRUST BAR -->
+<section class="max-w-[1160px] mx-auto px-6">
+  <div class="bg-[#2B241E] rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-white">
+    <span class="text-[11px] font-extrabold tracking-widest opacity-70">GÜVEN VEREN DETAYLAR</span>
+    <div class="flex flex-wrap gap-5 text-[12px] font-semibold">
+      <span class="flex items-center gap-2">✓ Pedagog onaylı program</span>
+      <span class="flex items-center gap-2">✓ Hijyen sertifikalı atölye</span>
+      <span class="flex items-center gap-2">✓ Veli bekleme alanı & canlı izleme</span>
+      <span class="flex items-center gap-2">✓ İlk ders memnuniyet garantisi</span>
+    </div>
+  </div>
+</section>
+
+<!-- ATÖLYELER -->
+<section class="max-w-[1160px] mx-auto px-6 pt-8">
+  <div class="flex items-end justify-between gap-4 flex-wrap">
+    <div><h2 class="text-[26px] font-extrabold">Haftanın atölyeleri</h2><p class="text-[13px] text-[#8A7D65]">Hepsi 60–90 dk • Malzemeler bizden • Eve eserini götürür</p></div>
+    <div class="flex gap-2 p-1 bg-white border border-[#F0E6CC] rounded-full">
+      <button onclick="filterWs('all')" id="f-all" class="filter-btn h-7 px-4 rounded-full bg-[#2B241E] text-white text-[12px] font-bold">Tümü</button>
+      <button onclick="filterWs('ilkokul')" id="f-ilk" class="filter-btn h-7 px-4 rounded-full text-[12px] font-bold text-[#6B5E4A]">İlkokul</button>
+      <button onclick="filterWs('ortaokul')" id="f-orta" class="filter-btn h-7 px-4 rounded-full text-[12px] font-bold text-[#6B5E4A]">Ortaokul</button>
+    </div>
+  </div>
+  <div id="wsGrid" class="grid md:grid-cols-3 gap-4 mt-5">
+    <!-- cards injected by JS -->
+  </div>
+</section>
+
+<!-- VELİ YORUMLARI -->
+<section class="max-w-[1160px] mx-auto px-6 py-8">
+  <div class="bg-[#FFF1D6] rounded-[24px] border border-[#F0E6CC] p-6 md:p-8">
+    <h3 class="text-[18px] font-extrabold">Veliler ne diyor?</h3>
+    <div class="grid md:grid-cols-3 gap-4 mt-4">
+      <div class="bg-white rounded-2xl p-4 border border-[#F0E6CC]"><div class="text-[#FFB020] text-[12px]">★★★★★</div><p class="text-[13px] leading-5 mt-2">“Oğlum tabletini bırakıp atölye gününü iple çekiyor. Öğretmenler çok şefkatli.”</p><div class="mt-3 text-[11px] font-bold">— Ayşe K. <span class="font-normal text-[#8A7D65]">· 3. sınıf velisi</span></div></div>
+      <div class="bg-white rounded-2xl p-4 border border-[#F0E6CC]"><div class="text-[#FFB020] text-[12px]">★★★★★</div><p class="text-[13px] leading-5 mt-2">“Kızımın özgüveni arttı, yaptığı seramiği dedesine hediye etti. Harika his.”</p><div class="mt-3 text-[11px] font-bold">— Murat D. <span class="font-normal text-[#8A7D65]">· 6. sınıf velisi</span></div></div>
+      <div class="bg-white rounded-2xl p-4 border border-[#F0E6CC]"><div class="text-[#FFB020] text-[12px]">★★★★★</div><p class="text-[13px] leading-5 mt-2">“Temiz, güvenli, her ders sonu fotoğraflı rapor geliyor. Gönlümüz rahat.”</p><div class="mt-3 text-[11px] font-bold">— Elif S. <span class="font-normal text-[#8A7D65]">· 2. sınıf velisi</span></div></div>
+    </div>
+  </div>
+</section>
+
+<footer class="max-w-[1160px] mx-auto px-6 pb-8 text-center text-[11px] text-[#9A8E78]">© Atölye Hanem • Güneşli Atölye konsepti — sıcak, samimi, aile dostu. Karanlık yerine gün ışığı.</footer>
+
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#2B241E] text-white text-[12px] font-bold px-4 py-2.5 rounded-full shadow-xl hidden">Demo etkileşimi — kayıt yakında!</div>
+
+<script>
+const ws=[
+  {t:'Minik Marangoz',age:'7–9 yaş',cat:'ilkokul',price:'₺450',img:'https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600&q=80',tag:'🪵 Ahşap',desc:'Kendi ahşap arabasını yap, zımpara ve boyama.'},
+  {t:'Seramik Canavarlar',age:'8–12 yaş',cat:'ilkokul',price:'₺500',img:'https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?w=600&q=80',tag:'🏺 Seramik',desc:'Çamuru şekillendir, fırınla, eve götür.'},
+  {t:'Kodla & Oynat',age:'10–14 yaş',cat:'ortaokul',price:'₺550',img:'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=600&q=80',tag:'💻 Kodlama',desc:'Scratch ile kendi mini oyununu kodla.'},
+  {t:'Doğa Kaşifleri',age:'7–10 yaş',cat:'ilkokul',price:'₺400',img:'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&q=80',tag:'🌿 Doğa',desc:'Tohum ek, teraryum yap, sorumluluk öğren.'},
+  {t:'Robotik Başlangıç',age:'11–14 yaş',cat:'ortaokul',price:'₺650',img:'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=600&q=80',tag:'🤖 Robotik',desc:'Sensörlü robotunu kur ve yarıştır.'},
+  {t:'Masallı Boyama',age:'7–8 yaş',cat:'ilkokul',price:'₺350',img:'https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600&q=80',tag:'🎨 Sanat',desc:'Hikâye dinle, sahneyi tuvale taşı.'},
+];
+function render(filter='all'){
+  const grid=document.getElementById('wsGrid');
+  grid.innerHTML=ws.filter(w=>filter==='all'||w.cat===filter).map(w=>`
+    <div class="bg-white rounded-2xl overflow-hidden border border-[#F0E6CC] hover:shadow-lg transition">
+      <div class="h-[150px] overflow-hidden relative"><img src="${w.img}" class="w-full h-full object-cover"/><span class="absolute top-3 left-3 bg-white/95 backdrop-blur text-[11px] font-extrabold px-2.5 py-1 rounded-full">${w.tag}</span><span class="absolute top-3 right-3 bg-[#2B241E] text-white text-[11px] font-bold px-2 py-1 rounded-full">${w.price}/ders</span></div>
+      <div class="p-4"><div class="text-[11px] font-bold text-[#FF8C42]">${w.age}</div><div class="font-extrabold text-[15px] mt-0.5">${w.t}</div><p class="text-[12px] text-[#8A7D65] mt-1 leading-5">${w.desc}</p><button onclick="toast()" class="mt-3 w-full h-9 rounded-full bg-[#FFF1D6] border border-[#F5E2B8] font-extrabold text-[12px]">Yer ayırt</button></div>
+    </div>`).join('');
+}
+function filterWs(f){
+  document.querySelectorAll('.filter-btn').forEach(b=>{b.className='filter-btn h-7 px-4 rounded-full text-[12px] font-bold text-[#6B5E4A]';});
+  const m={all:'f-all',ilkokul:'f-ilk',ortaokul:'f-orta'}; document.getElementById(m[f]).className='filter-btn h-7 px-4 rounded-full bg-[#2B241E] text-white text-[12px] font-bold';
+  render(f);
+}
+function toast(){const t=document.getElementById('toast');t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),1800)}
+render();
+</script>
+</body>
+</html>
