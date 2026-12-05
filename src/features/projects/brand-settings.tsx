@@ -21,8 +21,21 @@ import {
   Link2,
 } from "lucide-react";
 import { BrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
+import { mergeImportedBrand } from "@/lib/brand-merge";
 import { BrandProfile, useProjects } from "./projects-context";
 import { BrandVisualsTab } from "./brand-visuals-tab";
+
+async function parseJsonSafe<T>(response: Response): Promise<T & { ok?: boolean; message?: string }> {
+  const raw = await response.text();
+  try {
+    return JSON.parse(raw) as T & { ok?: boolean; message?: string };
+  } catch {
+    return { ok: false, message: `Sunucu beklenmeyen bir yanıt döndürdü (HTTP ${response.status}).` } as T & {
+      ok?: boolean;
+      message?: string;
+    };
+  }
+}
 
 export function BrandSettings({ projectId }: { projectId: string }) {
   const { getProject, updateProject, ready } = useProjects();
@@ -30,6 +43,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
   const [tab, setTab] = useState<"brand" | "concept" | "visuals">("brand");
   const [saved, setSaved] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [overwriteOnImport, setOverwriteOnImport] = useState(true);
   const [generatingConcept, setGeneratingConcept] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardVibe, setWizardVibe] = useState("Aydınlık Maker, Ahşap & Robotik");
@@ -101,25 +115,32 @@ export function BrandSettings({ projectId }: { projectId: string }) {
 
   async function handleFetchLogoFromWebsite() {
     if (!form.website?.trim()) {
-      alert("Lütfen önce web sitesi adresini girin.");
+      setResult({ ok: false, message: "Lütfen önce web sitesi adresini girin." });
       return;
     }
     setFetchingLogo(true);
+    setResult(null);
     try {
       const res = await fetch("/api/brand/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ website: form.website.trim() }),
+        body: JSON.stringify({ website: form.website.trim(), mode: "logo-only" }),
       });
-      const data = await res.json();
-      if (data.ok && data.brand?.logo) {
-        field("logo", data.brand.logo);
-        alert("✓ Logo web sitesinden başarıyla çekildi!");
+      const data = await parseJsonSafe<{ brand?: { logo?: string } }>(res);
+      if (res.ok && data.ok && data.brand?.logo) {
+        const nextBrand = { ...form, logo: data.brand.logo };
+        setForm(nextBrand);
+        updateProject(projectId, { brand: nextBrand });
+        setResult({ ok: true, message: "Logo web sitesinden çekildi ve kaydedildi." });
       } else {
-        alert(data.message || "Siteden logo tespit edilemedi. Lütfen manuel dosya yükleyin veya URL girin.");
+        setResult({
+          ok: false,
+          message: data.message || "Siteden logo tespit edilemedi. Lütfen manuel dosya yükleyin veya URL girin.",
+        });
       }
-    } catch (e: any) {
-      alert("Logo çekilirken hata oluştu: " + e.message);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Bilinmeyen hata";
+      setResult({ ok: false, message: "Logo çekilirken hata oluştu: " + msg });
     } finally {
       setFetchingLogo(false);
     }
@@ -135,7 +156,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
     window.setTimeout(() => setSaved(false), 2000);
   }
 
-  async function saveConcept(next = concept) {
+  async function saveConcept(next = concept): Promise<boolean> {
     setResult(null);
     try {
       const response = await fetch("/api/ai/brand-concept", {
@@ -143,14 +164,16 @@ export function BrandSettings({ projectId }: { projectId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, concept: next }),
       });
-      const body = (await response.json()) as { ok: boolean; concept?: BrandConcept; message?: string };
+      const body = await parseJsonSafe<{ concept?: BrandConcept }>(response);
       if (!response.ok || !body.ok || !body.concept) throw new Error(body.message || "Konsept kaydedilemedi.");
       setConcept(body.concept);
       updateProject(projectId, { brandConcept: body.concept });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2000);
+      return true;
     } catch (error) {
       setResult({ ok: false, message: error instanceof Error ? error.message : "Konsept kaydedilemedi." });
+      return false;
     }
   }
 
@@ -229,30 +252,30 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       const response = await fetch("/api/brand/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ website: form.website }),
+        body: JSON.stringify({ website: form.website.trim() }),
       });
-      const body = (await response.json()) as {
-        ok: boolean;
-        message?: string;
+      const body = await parseJsonSafe<{
         brand?: Partial<BrandProfile> & { brandConcept?: BrandConcept };
-      };
-      if (!body.ok || !body.brand) throw new Error(body.message || "Marka bilgileri alınamadı.");
+      }>(response);
+      if (!response.ok || !body.ok || !body.brand) throw new Error(body.message || "Marka bilgileri alınamadı.");
       const { brandConcept, ...foundBrand } = body.brand;
-      let added = 0;
-      const nextBrand = { ...form };
-      for (const [key, value] of Object.entries(foundBrand)) {
-        const typedKey = key as keyof BrandProfile;
-        if (typedKey in nextBrand && !nextBrand[typedKey] && typeof value === "string" && value.trim()) {
-          nextBrand[typedKey] = value.trim();
-          added++;
-        }
-      }
+      const { nextBrand, filledCount, updatedCount } = mergeImportedBrand(form, foundBrand, overwriteOnImport);
       const nextConcept = brandConcept ? normalizeBrandConcept(brandConcept) : concept;
       setForm(nextBrand);
       setConcept(nextConcept);
       updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
-      if (brandConcept) await saveConcept(nextConcept);
-      setResult({ ok: true, message: `${added} boş alan dolduruldu ve marka konsepti güncellendi.` });
+      const conceptSaved = brandConcept ? await saveConcept(nextConcept) : true;
+      const parts: string[] = [];
+      if (filledCount > 0) parts.push(`${filledCount} boş alan dolduruldu`);
+      if (updatedCount > 0) parts.push(`${updatedCount} mevcut alan güncellendi`);
+      if (parts.length === 0) parts.push("Marka alanları zaten güncel");
+      const summary = parts.join(", ");
+      setResult({
+        ok: conceptSaved,
+        message: conceptSaved
+          ? `${summary} ve marka konsepti güncellendi.`
+          : `${summary}; ancak marka konsepti sunucuya kaydedilemedi.`,
+      });
     } catch (error) {
       setResult({ ok: false, message: error instanceof Error ? error.message : "Marka bilgileri alınamadı." });
     } finally {
@@ -336,7 +359,15 @@ export function BrandSettings({ projectId }: { projectId: string }) {
               </span>
               <div>
                 <strong>Web sitesinden marka bilgilerini ve konsepti getir</strong>
-                <p>AI boş alanları doldurur ve görsel marka konseptini otomatik belirler.</p>
+                <p>AI siteyi tarayarak marka bilgilerini ve görsel marka konseptini otomatik belirler.</p>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "12px", color: "var(--muted)", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={overwriteOnImport}
+                    onChange={(e) => setOverwriteOnImport(e.target.checked)}
+                  />
+                  <span>Mevcut dolu alanları da web sitesinden güncelle</span>
+                </label>
               </div>
             </div>
             <button type="button" className="button secondary" onClick={importFromWebsite} disabled={importing}>
