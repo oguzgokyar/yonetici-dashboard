@@ -149,12 +149,19 @@ export async function generateFullStrategyAndIdeas(input: {
   const hermesPrompt = `Load skills: competitor-social-research, audience-research, comment-mining, outlier-post-finder, creator-profile-teardown, social-media-research.
 
 Act as the Social Media Research & Brand Strategy Agent for brand '${input.brandName}'.
-Brand Description & Promise: ${input.brandDescription}
+Brand Description, Value Proposition & Content Pillars (PRIMARY SOURCE OF TRUTH — preserve and prioritize above all else):
+${input.brandDescription}
 Target Social Channels: ${input.socialChannels.join(", ") || "Instagram, TikTok, YouTube"}
-Competitor Handles: ${input.competitors.join(", ") || "None specified (use industry best practices)"}
-${liveOutlierSummary ? `\nLive Verified Competitor Outlier Posts Harvested from Pool:\n${liveOutlierSummary}\n` : ""}
+Manually Supplied Competitor Handles (analyze ONLY these accounts; competitors are a secondary reference; do not discover or add new competitor accounts): ${input.competitors.join(", ") || "None specified"}
+Competitor Data Status: ${liveInsights.summaryNote}
+${liveOutlierSummary ? `\nHigh-View Records from Manually Supplied Accounts (not median-verified outliers):\n${liveOutlierSummary}\n` : ""}
 
-Using ScrapeCreators research frameworks (outlier post analysis, comment mining VOC, competitor gap analysis):
+Strict Grounding & Priority Rules:
+- Preserve the given brand value proposition, boundaries, and content pillars. Competitors are secondary reference only.
+- Analyze ONLY the manually supplied competitor accounts; do not add or invent new competitor accounts.
+- Do NOT present unverified VOC pain points or competitor weaknesses as verified observations; if direct evidence is missing, mark them clearly as expert hypotheses/assumptions.
+
+Using ScrapeCreators research frameworks (high-view record inspection, comment mining VOC, competitor gap analysis):
 Synthesize a comprehensive brand strategy and generate at least 3 distinct, high-performing ideas for each of the 4 content columns:
 - vertical_video (9:16 Reels/TikTok/Shorts with viral hook and script breakdown)
 - carousel (5-7 slide educational or case study Canva carousel)
@@ -292,6 +299,11 @@ Görevin: Kullanıcının verdiği marka bilgisi, sosyal medya kanalları ve rak
 1. Stratejik Konumlandırma & Kitle Analizi (VOC - Voice of Customer, acı noktaları, kancalar, rakip açıkları, büyüme taktiği)
 2. 4 ana içerik türü kolonuna dağıtılmış (vertical_video, carousel, single_post, engagement), her kolonun kendi Agency Uzmanı kurallarına %100 uyan içerik fikirleri üretmek.
 
+ÖNCELİK VE KANIT KURALLARI:
+- Verilen marka vaadini, sınırlarını ve temel içerik sütunlarını koru; marka girdileri birinci önceliktir.
+- Rakipler yalnızca yardımcı referanstır; yalnızca kullanıcının verdiği hesapları analiz et, yeni rakip hesabı keşfetme veya ekleme.
+- Kanıtsız VOC veya rakip zayıflığını doğrulanmış gözlem gibi sunma; veri yoksa bunun uzman varsayımı/hipotezi olduğunu açıkça belirt.
+
 FORMAT BAZLI AGENCY UZMANI KURALLARI:
 ${agencyRulesBlock}
 
@@ -299,10 +311,12 @@ Her kolonda EN AZ 3'er adet son derece yaratıcı, jenerik olmayan, doğrudan ma
 Yanıtını YALNIZCA geçerli ve hatasız bir JSON nesnesi olarak ver. Markdown bloğu veya ekstra metin ekleme.`;
 
   const userPrompt = `Marka Adı: ${input.brandName}
-Marka Açıklaması & Değer Vaadi: ${input.brandDescription}
+Marka Açıklaması, Değer Vaadi ve Sütunlar:
+${input.brandDescription}
 Kullanılan Sosyal Medya Kanalları: ${input.socialChannels.join(", ") || "Instagram, TikTok, YouTube"}
-Takip Edilen Rakipler / Örnek Hesaplar: ${input.competitors.join(", ") || "Belirtilmedi (Sektör liderleri baz alınsın)"}
-${liveOutlierSummary ? `\nKazıyıcı Havuzundan Canlı Doğrulanmış Viral / Outlier Rakip İçerikleri:\n${liveOutlierSummary}\n` : ""}
+Elle Girilen Rakipler / Örnek Hesaplar (yalnızca bu hesapları referans al; yeni hesap ekleme): ${input.competitors.join(", ") || "Belirtilmedi"}
+Rakip Veri Durumu: ${liveInsights.summaryNote}
+${liveOutlierSummary ? `\nElle Girilen Hesaplara Ait Yüksek İzlenimli Kayıtlar (medyan doğrulamalı outlier değildir):\n${liveOutlierSummary}\n` : ""}
 
 The Agency uzmanlık standartlarında (Business Strategist, Brand Guardian, Sales Offer Architect, Growth Hacker, AEO Foundations) aşağıdaki zengin JSON şemasını üret:
 {

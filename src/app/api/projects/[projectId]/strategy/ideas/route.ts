@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/lib/server/database";
+import { documentStatus, formatBrandContext } from "@/lib/strategy-brand-brief";
+import { computeStrategyStale, readBrief } from "@/lib/server/strategy-brand-store";
 import {
   generateNewIdeasForColumn,
   generateIdeasAcrossAllColumns,
@@ -148,7 +150,7 @@ export async function POST(
     if (scope === "insert_single_idea" && body.idea) {
       const item = body.idea;
       const targetCol = (item.columnType || "vertical_video") as ColumnType;
-      const id = crypto.randomUUID();
+      const id = randomUUID();
       const skillSrc = item.skillSource || (COLUMN_AGENCY_SPECS[targetCol]?.agentSlug || "marketing-tiktok-strategist");
       insertStmt.run(
         id,
@@ -187,6 +189,9 @@ export async function POST(
     const strategyRow = db.prepare("SELECT * FROM project_brand_strategies WHERE project_id = ?").get(projectId) as {
       brand_name: string;
       brand_description: string;
+      social_channels_json: string;
+      competitors_json: string;
+      generation_status: string;
       brand_identity_json: string;
       competitor_analysis_json: string;
       audience_voc_json: string;
@@ -194,6 +199,35 @@ export async function POST(
     } | undefined;
     if (!strategyRow) {
       return NextResponse.json({ success: false, error: "Önce marka stratejisi oluşturulmalıdır." }, { status: 400 });
+    }
+
+    let effectiveBrandDescription = strategyRow.brand_description;
+    const savedBrief = readBrief(db, projectId);
+    if (savedBrief) {
+      if (strategyRow.generation_status === "generating") {
+        return NextResponse.json(
+          { success: false, error: "Strateji üretimi devam ediyor. Lütfen tamamlanmasını bekleyin." },
+          { status: 409 },
+        );
+      }
+      if (documentStatus(strategyRow.brand_name, savedBrief.state) !== "approved") {
+        return NextResponse.json(
+          { success: false, error: "Fikir üretmeden önce güncel marka belgesini onaylayın." },
+          { status: 409 },
+        );
+      }
+      const channels = JSON.parse(strategyRow.social_channels_json || "[]") as string[];
+      const competitors = JSON.parse(strategyRow.competitors_json || "[]") as string[];
+      if (
+        !savedBrief.strategyContextHash ||
+        computeStrategyStale(strategyRow, savedBrief, strategyRow.brand_name, channels, competitors)
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Marka belgesi veya kanallar değiştiği için önce stratejiyi yeniden üretin." },
+          { status: 409 },
+        );
+      }
+      effectiveBrandDescription = formatBrandContext(savedBrief.state);
     }
 
     const strategyContext = {
@@ -232,7 +266,7 @@ export async function POST(
 
       const allNewIdeas = await generateIdeasAcrossAllColumns({
         brandName: strategyRow.brand_name,
-        brandDescription: strategyRow.brand_description,
+        brandDescription: effectiveBrandDescription,
         focusTopic,
         ideaType,
         strategyContext,
@@ -250,7 +284,7 @@ export async function POST(
       for (const col of ["vertical_video", "carousel", "single_post", "engagement"] as ColumnType[]) {
         const items = allNewIdeas[col] || [];
         for (const item of items) {
-          const id = crypto.randomUUID();
+          const id = randomUUID();
           const skillSrc = item.skillSource || (COLUMN_AGENCY_SPECS[col]?.agentSlug || "outlier-post-finder");
           insertStmt.run(
             id,
@@ -303,7 +337,7 @@ export async function POST(
 
     const newIdeas = await generateNewIdeasForColumn({
       brandName: strategyRow.brand_name,
-      brandDescription: strategyRow.brand_description,
+      brandDescription: effectiveBrandDescription,
       columnType,
       existingTitles,
       focusTopic,
@@ -313,7 +347,7 @@ export async function POST(
 
     const insertedIdeas = [];
     for (const item of newIdeas) {
-      const id = crypto.randomUUID();
+      const id = randomUUID();
       const skillSrc = item.skillSource || (COLUMN_AGENCY_SPECS[columnType]?.agentSlug || "outlier-post-finder");
       insertStmt.run(
         id,

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { migrateGrowth } from "./platform-growth-store";
+import { migrateBrandBriefs } from "./strategy-brand-store";
 import { dedupeLegacyDriveAccounts } from "@/lib/stock-drive-architecture";
 
 const dataDir = path.join(process.cwd(), ".data");
@@ -706,6 +707,7 @@ export function getDatabase() {
     console.error("[Migration Strategy Tables Error]", err);
   }
 
+  migrateBrandBriefs(database);
   migrateGrowth(database);
   database.exec("PRAGMA optimize;");
   globalDatabase.__yoneticiDb = database;
