@@ -5,6 +5,13 @@ import {
   researchAndPlanRssStoryboard,
   scrapeArticleFromUrl,
 } from "@/lib/server/rss-feed-research";
+import { resolveVideoEditingWithPinnedSettings } from "@/lib/server/stock-pinned-settings";
+import { normalizeLegacyRssEditingConfig } from "@/lib/video-editing/normalizer";
+import { validateMusicSelection } from "@/lib/music-discovery";
+import type {
+  LegacyRssAudioSettingsInput,
+  SharedVideoEditingConfig,
+} from "@/lib/video-editing/types";
 import type {
   RssAspectRatio,
   RssAudioSettings,
@@ -119,7 +126,20 @@ export async function POST(request: Request, context: Context) {
       aspectRatio?: RssAspectRatio;
       storyboard?: RssStoryboard | null;
       audioSettings?: RssAudioSettings;
+      videoEditingConfig?: Partial<SharedVideoEditingConfig>;
+      usePinnedSettings?: boolean;
     };
+
+    if (body.videoEditingConfig?.audioMix?.musicSelection) {
+      try {
+        validateMusicSelection(body.videoEditingConfig.audioMix.musicSelection);
+      } catch {
+        return Response.json(
+          { ok: false, message: "Geçersiz müzik seçimi veya başlangıç noktası." },
+          { status: 400 }
+        );
+      }
+    }
 
     const db = getDatabase();
     const project = db
@@ -180,16 +200,14 @@ export async function POST(request: Request, context: Context) {
     const now = new Date().toISOString();
     const title = storyboard.title || "RSS Video";
 
-    const audioSettings: RssAudioSettings = body.audioSettings || {
-      voiceActor: "Kore",
-      voiceSpeed: 1.0,
-      voiceEmotion: "auto",
-      captionStyle: "tiktok_pop",
-      captionColor: "yellow",
-      includeMusic: true,
-      musicMood: "dynamic_news",
-      musicDucking: "-18dB",
-    };
+    const normalizedEditing = normalizeLegacyRssEditingConfig(
+      body.audioSettings as LegacyRssAudioSettingsInput | undefined,
+      body.videoEditingConfig
+    );
+    const resolvedEditingConfig = resolveVideoEditingWithPinnedSettings(db, projectId, {
+      editingConfig: normalizedEditing,
+      usePinnedSettings: body.usePinnedSettings,
+    });
 
     const requestPayload = {
       isRssVideo: true,
@@ -204,7 +222,8 @@ export async function POST(request: Request, context: Context) {
       aspectRatio: storyboard.aspectRatio,
       durationSeconds: storyboard.totalDurationSeconds,
       storyboard,
-      audioSettings,
+      audioSettings: body.audioSettings,
+      videoEditingConfig: resolvedEditingConfig,
     };
 
     db.prepare(

@@ -78,6 +78,7 @@ export async function GET(request: Request) {
     let googleVidsUrl: string | undefined;
     let metadata: Record<string, unknown> | undefined;
     let rssStoryboard: Record<string, unknown> | undefined;
+    let rssEditingConfig: Record<string, unknown> | undefined;
     let narrativeStyle: string | undefined;
 
     try {
@@ -91,6 +92,7 @@ export async function GET(request: Request) {
       if (requestState.isRssVideo || requestState.renderer === "rss-video-composer") {
         isRssVideo = true;
         rssStoryboard = requestState.storyboard;
+        rssEditingConfig = requestState.videoEditingConfig;
         narrativeStyle = requestState.narrativeStyle;
       }
       isStockRender = Boolean(
@@ -184,6 +186,7 @@ export async function GET(request: Request) {
       idea,
       sourceTopic: isGoogleVids ? (vidsTopic || sourceTopic) : sourceTopic,
       storyboard: isRssVideo ? rssStoryboard : storyboard,
+      videoEditingConfig: isRssVideo ? (responseState.videoEditingConfig || rssEditingConfig) : undefined,
       metadata: responseState.metadata || metadata,
       createdAt: row.completed_at || row.created_at,
     };

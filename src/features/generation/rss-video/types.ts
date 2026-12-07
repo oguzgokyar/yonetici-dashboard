@@ -1,3 +1,5 @@
+import type { SharedVideoEditingConfig } from "@/lib/video-editing/types";
+
 export type RssTargetDuration = "15s" | "30s" | "45s" | "60s";
 
 export type RssAspectRatio = "9:16" | "16:9" | "1:1";
@@ -170,6 +172,7 @@ export interface RssRenderedVideo {
   visualMood?: string;
   sourceTopic?: string;
   storyboard?: RssStoryboard;
+  videoEditingConfig?: SharedVideoEditingConfig;
   createdAt: string;
 }
 

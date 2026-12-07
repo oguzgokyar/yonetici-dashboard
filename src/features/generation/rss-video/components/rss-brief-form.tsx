@@ -5,12 +5,17 @@ import {
   ChevronDown,
   ChevronUp,
   Volume2,
-  Subtitles,
-  Music,
   Mic,
   Compass,
   Palette,
 } from "lucide-react";
+import type { OutroItem } from "@/features/stock/types";
+import type { StockTtsVoice } from "@/lib/subtitle-timing";
+import type {
+  SharedTtsEmotion,
+  SharedTtsSpeed,
+  SharedVideoEditingConfig,
+} from "@/lib/video-editing/types";
 import {
   RSS_NARRATIVE_STYLES,
   RSS_VISUAL_MOODS,
@@ -19,16 +24,13 @@ import {
   type RssVisualMoodKey,
   type RssTargetDuration,
   type RssAspectRatio,
-  type GeminiTtsVoice,
-  type RssVoiceSpeed,
-  type RssVoiceEmotion,
-  type RssCaptionStyle,
-  type RssCaptionColor,
-  type RssMusicMood,
-  type RssMusicDucking,
 } from "../types";
+import { RssEditingAccordions } from "./rss-editing-accordions";
 
 interface RssBriefFormProps {
+  projectId: string;
+  brandColor: string;
+  defaultBrandName: string;
   narrativeStyle: RssNarrativeStyleKey;
   onSelectNarrativeStyle: (style: RssNarrativeStyleKey) => void;
   visualMood: RssVisualMoodKey;
@@ -37,25 +39,23 @@ interface RssBriefFormProps {
   setTargetDuration: (dur: RssTargetDuration) => void;
   aspectRatio: RssAspectRatio;
   setAspectRatio: (ratio: RssAspectRatio) => void;
-  voiceActor: GeminiTtsVoice;
-  setVoiceActor: (voice: GeminiTtsVoice) => void;
-  voiceSpeed: RssVoiceSpeed;
-  setVoiceSpeed: (speed: RssVoiceSpeed) => void;
-  voiceEmotion: RssVoiceEmotion | "auto";
-  setVoiceEmotion: (emotion: RssVoiceEmotion | "auto") => void;
-  captionStyle: RssCaptionStyle;
-  setCaptionStyle: (style: RssCaptionStyle) => void;
-  captionColor: RssCaptionColor;
-  setCaptionColor: (color: RssCaptionColor) => void;
-  includeMusic: boolean;
-  setIncludeMusic: (inc: boolean) => void;
-  musicMood: RssMusicMood;
-  setMusicMood: (mood: RssMusicMood) => void;
-  musicDucking: RssMusicDucking;
-  setMusicDucking: (ducking: RssMusicDucking) => void;
+  editingConfig: SharedVideoEditingConfig;
+  onChangeEditingConfig: (
+    updater: (prev: SharedVideoEditingConfig) => SharedVideoEditingConfig
+  ) => void;
+  outros: OutroItem[];
+  uploadingOutro: boolean;
+  onUploadOutro: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onDeleteOutro: (id: string) => void;
+  savingSettings: boolean;
+  settingsSavedNotice: boolean;
+  onSaveSettings: () => void;
 }
 
 export function RssBriefForm({
+  projectId,
+  brandColor,
+  defaultBrandName,
   narrativeStyle,
   onSelectNarrativeStyle,
   visualMood,
@@ -64,26 +64,21 @@ export function RssBriefForm({
   setTargetDuration,
   aspectRatio,
   setAspectRatio,
-  voiceActor,
-  setVoiceActor,
-  voiceSpeed,
-  setVoiceSpeed,
-  voiceEmotion,
-  setVoiceEmotion,
-  captionStyle,
-  setCaptionStyle,
-  captionColor,
-  setCaptionColor,
-  includeMusic,
-  setIncludeMusic,
-  musicMood,
-  setMusicMood,
-  musicDucking,
-  setMusicDucking,
+  editingConfig,
+  onChangeEditingConfig,
+  outros,
+  uploadingOutro,
+  onUploadOutro,
+  onDeleteOutro,
+  savingSettings,
+  settingsSavedNotice,
+  onSaveSettings,
 }: RssBriefFormProps) {
-  const [showAudioSettings, setShowAudioSettings] = useState(true);
+  const [showTtsSettings, setShowTtsSettings] = useState(true);
   const currentStyleMeta =
     RSS_NARRATIVE_STYLES.find((s) => s.key === narrativeStyle) || RSS_NARRATIVE_STYLES[0];
+
+  const { audioMix } = editingConfig;
 
   return (
     <div className="rss-brief-stack">
@@ -172,51 +167,45 @@ export function RssBriefForm({
             <ChevronDown size={14} />
           </div>
         </label>
-
-        <label className="select-field">
-          <span>Arka Plan Müziği</span>
-          <div>
-            <select
-              value={includeMusic ? "yes" : "no"}
-              onChange={(e) => setIncludeMusic(e.target.value === "yes")}
-            >
-              <option value="yes">Fon Müziği Aktif (Otomatik Ducking)</option>
-              <option value="no">Müziksiz (Yalnızca Gemini 2.0 TTS)</option>
-            </select>
-            <ChevronDown size={14} />
-          </div>
-        </label>
       </div>
 
-      {/* 3. Gemini 2.0 TTS, Altyazı & Müzik Ayarları */}
+      {/* 3. Gemini TTS Seslendirme Ayarları */}
       <div className="rss-audio-accordion">
         <button
           type="button"
-          onClick={() => setShowAudioSettings(!showAudioSettings)}
+          onClick={() => setShowTtsSettings(!showTtsSettings)}
           className="rss-audio-accordion-trigger"
         >
           <span className="rss-inline-label">
             <Volume2 size={14} className="rss-icon-indigo" />
-            <span>Gemini 2.0 TTS, Altyazı &amp; Fon Ayarları</span>
+            <span>Gemini TTS Seslendirme</span>
           </span>
           <span className="rss-audio-accordion-chevron">
-            {showAudioSettings ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            {showTtsSettings ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </span>
         </button>
 
-        {showAudioSettings && (
+        {showTtsSettings && (
           <div className="rss-audio-accordion-body">
-            {/* Gemini 2.0 TTS Aktör & Hız */}
             <div className="rss-two-col-grid">
               <label className="select-field">
                 <span className="rss-inline-label compact">
-                  <Mic size={12} className="rss-icon-violet" /> Gemini 2.0 TTS Sesi
+                  <Mic size={12} className="rss-icon-violet" /> Gemini TTS Sesi
                 </span>
                 <div>
                   <select
-                    value={voiceActor}
-                    onChange={(e) => setVoiceActor(e.target.value as GeminiTtsVoice)}
+                    value={audioMix.ttsVoice}
+                    onChange={(e) =>
+                      onChangeEditingConfig((prev) => ({
+                        ...prev,
+                        audioMix: {
+                          ...prev.audioMix,
+                          ttsVoice: e.target.value as StockTtsVoice,
+                        },
+                      }))
+                    }
                   >
+                    <option value="random">🎲 Rastgele (Her Üretimde Farklı Ses)</option>
                     {GEMINI_TTS_VOICE_OPTIONS.map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.label}
@@ -231,8 +220,16 @@ export function RssBriefForm({
                 <span>Konuşma Hızı</span>
                 <div>
                   <select
-                    value={String(voiceSpeed)}
-                    onChange={(e) => setVoiceSpeed(parseFloat(e.target.value) as RssVoiceSpeed)}
+                    value={String(audioMix.ttsSpeed)}
+                    onChange={(e) =>
+                      onChangeEditingConfig((prev) => ({
+                        ...prev,
+                        audioMix: {
+                          ...prev.audioMix,
+                          ttsSpeed: parseFloat(e.target.value) as SharedTtsSpeed,
+                        },
+                      }))
+                    }
                   >
                     <option value="1">Normal (%100 Doğal)</option>
                     <option value="1.15">Dinamik (%115 Shorts)</option>
@@ -247,8 +244,16 @@ export function RssBriefForm({
               <span>Dış Ses Duygu Tonlaması</span>
               <div>
                 <select
-                  value={voiceEmotion}
-                  onChange={(e) => setVoiceEmotion(e.target.value as RssVoiceEmotion | "auto")}
+                  value={audioMix.ttsEmotion}
+                  onChange={(e) =>
+                    onChangeEditingConfig((prev) => ({
+                      ...prev,
+                      audioMix: {
+                        ...prev.audioMix,
+                        ttsEmotion: e.target.value as SharedTtsEmotion | "auto",
+                      },
+                    }))
+                  }
                 >
                   <option value="auto">Sahneye Göre Otomatik Duygu (Önerilen)</option>
                   <option value="urgent">Acil &amp; Vurgulu (Sıcak Haber)</option>
@@ -262,89 +267,30 @@ export function RssBriefForm({
               </div>
             </label>
 
-            {/* Altyazı Stili & Vurgu Rengi */}
-            <div className="rss-two-col-grid">
-              <label className="select-field">
-                <span className="rss-inline-label compact">
-                  <Subtitles size={12} className="rss-icon-sky" /> Altyazı Animasyonu
-                </span>
-                <div>
-                  <select
-                    value={captionStyle}
-                    onChange={(e) => setCaptionStyle(e.target.value as RssCaptionStyle)}
-                  >
-                    <option value="tiktok_pop">Pop-in Kelime Vurgulu (.ass)</option>
-                    <option value="bold_box">Kutu Arka Planlı Kalın</option>
-                    <option value="cinema_clean">Sinematik Sade Alt Yazı</option>
-                    <option value="off">Altyazı Kapalı</option>
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-              </label>
-
-              <label className="select-field">
-                <span>Vurgu Rengi</span>
-                <div>
-                  <select
-                    value={captionColor}
-                    onChange={(e) => setCaptionColor(e.target.value as RssCaptionColor)}
-                    disabled={captionStyle === "off"}
-                  >
-                    <option value="yellow">Canlı Sarı (#FFE600)</option>
-                    <option value="green">Neon Yeşil (#00FF88)</option>
-                    <option value="cyan">Gökyüzü Mavisi (#00E5FF)</option>
-                    <option value="white">Saf Beyaz</option>
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-              </label>
-            </div>
-
-            {/* Fon Müziği & Ducking */}
-            <div className="rss-two-col-grid">
-              <label className="select-field">
-                <span className="rss-inline-label compact">
-                  <Music size={12} className="rss-icon-emerald" /> Fon Atmosferi
-                </span>
-                <div>
-                  <select
-                    value={musicMood}
-                    onChange={(e) => setMusicMood(e.target.value as RssMusicMood)}
-                    disabled={!includeMusic}
-                  >
-                    <option value="dynamic_news">Dinamik Haber &amp; Ritim</option>
-                    <option value="acoustic_warm">Sıcak Akustik &amp; Masal</option>
-                    <option value="cinematic_ambient">Sinematik Derin Ambiyans</option>
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-              </label>
-
-              <label className="select-field">
-                <span>Fon Ses Seviyesi (Ducking)</span>
-                <div>
-                  <select
-                    value={musicDucking}
-                    onChange={(e) => setMusicDucking(e.target.value as RssMusicDucking)}
-                    disabled={!includeMusic}
-                  >
-                    <option value="-18dB">Standart (-18dB • Net Dış Ses)</option>
-                    <option value="-12dB">Dengeli (-12dB • Belirgin Fon)</option>
-                    <option value="-24dB">Derin (-24dB • Hafif Atmosfer)</option>
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-              </label>
-            </div>
-
             <div className="rss-tts-policy-note">
-              🔒 <strong>Saf Gemini 2.0 TTS Kuralı:</strong> Edge-TTS yedeği kapalıdır. Ses
+              🔒 <strong>Saf Gemini TTS Kuralı:</strong> Edge-TTS yedeği kapalıdır. Ses
               üretiminde bir sorun oluşursa sistem sessizce yedek sese geçmez, doğrudan hatayı
               bildirir.
             </div>
           </div>
         )}
       </div>
+
+      {/* 4. Stok İçerik ile Ortak 6 Kurgu Özelliği */}
+      <RssEditingAccordions
+        projectId={projectId}
+        brandColor={brandColor}
+        defaultBrandName={defaultBrandName}
+        editingConfig={editingConfig}
+        onChangeEditingConfig={onChangeEditingConfig}
+        outros={outros}
+        uploadingOutro={uploadingOutro}
+        onUploadOutro={onUploadOutro}
+        onDeleteOutro={onDeleteOutro}
+        savingSettings={savingSettings}
+        settingsSavedNotice={settingsSavedNotice}
+        onSaveSettings={onSaveSettings}
+      />
     </div>
   );
 }

@@ -1,4 +1,8 @@
 import { getDatabase } from "@/lib/server/database";
+import {
+  mergePinnedSettingsRow,
+  type PinnedSettingsPatchInput,
+} from "@/lib/server/stock-pinned-settings";
 
 export const runtime = "nodejs";
 
@@ -379,5 +383,41 @@ export async function POST(
   return Response.json({
     ok: true,
     message: "Stok video ve marka ayarları bu firma için varsayılan olarak kaydedildi.",
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ projectId: string }> }
+) {
+  const { projectId } = await context.params;
+  const db = getDatabase();
+  const body = (await request.json().catch(() => ({}))) as PinnedSettingsPatchInput;
+
+  const selectedOutroId = typeof body.selectedOutroId === "string" ? body.selectedOutroId.trim() : "";
+  if (selectedOutroId) {
+    const outro = db
+      .prepare("SELECT id FROM project_outro_videos WHERE id = ? AND project_id = ?")
+      .get(selectedOutroId, projectId);
+    if (!outro) {
+      return Response.json({ ok: false, message: "Seçilen outro bu projeye ait değil." }, { status: 400 });
+    }
+  }
+
+  const selectedOverlayId = typeof body.selectedOverlayId === "string" ? body.selectedOverlayId.trim() : "";
+  if (selectedOverlayId) {
+    const overlay = db
+      .prepare("SELECT id FROM project_frame_overlays WHERE id = ? AND project_id = ?")
+      .get(selectedOverlayId, projectId);
+    if (!overlay) {
+      return Response.json({ ok: false, message: "Seçilen çerçeve katmanı bu projeye ait değil." }, { status: 400 });
+    }
+  }
+
+  mergePinnedSettingsRow(db, projectId, body);
+
+  return Response.json({
+    ok: true,
+    message: "Video marka ve kurgu ayarları bu firma için varsayılan olarak kaydedildi.",
   });
 }

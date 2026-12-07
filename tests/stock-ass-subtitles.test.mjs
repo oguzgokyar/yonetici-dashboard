@@ -55,3 +55,33 @@ test('builds all 5 stylish Montserrat ASS styles with safe-zone adjustments and 
   });
   assert.equal(offAss, '');
 });
+
+test('supports multi-segment ASS subtitles and scales Safe Zone margins for 16:9 and 1:1', async () => {
+  const { buildStockAssContent } = await import(assModUrl.href);
+  const { computeSafeSubtitleMarginV } = await import(timingModUrl.href);
+
+  const m16x9 = computeSafeSubtitleMarginV({ position: 'bottom', frameStyle: 'none', logoPosition: 'none', height: 1080 });
+  assert.ok(m16x9 > 60 && m16x9 <= 160, `16:9 bottom margin should scale safely, got ${m16x9}`);
+
+  const multiAss = buildStockAssContent({
+    text: '',
+    spokenDurationSeconds: 5.5,
+    segments: [
+      { text: 'İlk sahne seslendirmesi.', startSeconds: 0.2, durationSeconds: 2.5 },
+      { text: 'İkinci sahne burada başlıyor.', startSeconds: 2.7, durationSeconds: 2.8 },
+    ],
+    style: 'reels_pop',
+    color: 'cyan',
+    position: 'bottom',
+    fontSize: 48,
+    wordsPerLine: 3,
+    uppercase: false,
+    width: 1920,
+    height: 1080,
+  });
+
+  assert.ok(multiAss.includes('PlayResX: 1920'));
+  assert.ok(multiAss.includes('PlayResY: 1080'));
+  assert.ok(multiAss.includes('İlk sahne') || multiAss.includes('İLK SAHNE') || multiAss.includes('sahne'));
+  assert.ok(multiAss.includes('0:00:02.') || multiAss.includes('0:00:03.'), 'second segment must start after 2.7s');
+});

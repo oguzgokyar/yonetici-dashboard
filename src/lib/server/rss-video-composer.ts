@@ -9,16 +9,37 @@ import sharp from "sharp";
 import { getDatabase } from "@/lib/server/database";
 import { decryptSecret } from "@/lib/server/secrets";
 import { renderCreative } from "@/lib/server/cliproxy-creative";
+import { probeAudioDurationSeconds } from "@/lib/server/rss-tts-service";
+import { getOrCreateStockVoiceover } from "@/lib/server/stock-voiceover-cache";
+import { writeStockAssFile } from "@/lib/server/stock-ass-subtitles";
 import {
-  synthesizeGeminiTtsSegment,
-  probeAudioDurationSeconds,
-} from "@/lib/server/rss-tts-service";
+  renderBrandLogoBadgePng,
+  renderHeadlineCardPng,
+  resolveLogoOverlayExpr,
+} from "@/lib/server/video-composer/branding-overlays";
+import { appendOutroToVideo } from "@/lib/server/video-composer/outro-concat";
+import {
+  buildVoiceAndLocalMusicFilters,
+  resolveLocalMusicTrackPath,
+} from "@/lib/server/video-composer/audio-mixer";
+import { resolveVideoEditingWithPinnedSettings } from "@/lib/server/stock-pinned-settings";
+import { resolveEmbeddableMusic } from "@/lib/server/music-discovery";
+import { mixMusicIntoVideo, withTransientMusic } from "@/lib/server/transient-music";
+import {
+  normalizeLegacyRssEditingConfig,
+  resolveVideoDimensions,
+} from "@/lib/video-editing/normalizer";
+import { resolveEffectiveGeminiVoice } from "@/lib/subtitle-timing";
+import type {
+  LegacyRssAudioSettingsInput,
+  SharedTtsEmotion,
+  SharedVideoEditingConfig,
+  VideoLogoPosition,
+} from "@/lib/video-editing/types";
 import type {
   RssAspectRatio,
   RssAudioSettings,
   RssCameraEffect,
-  RssCaptionColor,
-  RssCaptionStyle,
   RssScenePlan,
   RssStoryboard,
   RssTransitionType,
@@ -33,138 +54,14 @@ function resolveFfmpegBin(): string {
   return "ffmpeg";
 }
 
-const ASS_COLOR_MAP: Record<RssCaptionColor, { primary: string; highlight: string }> = {
-  yellow: { primary: "&H00FFFFFF", highlight: "&H0000E6FF" }, // #FFE600 in BGR
-  green: { primary: "&H00FFFFFF", highlight: "&H0088FF00" }, // #00FF88 in BGR
-  cyan: { primary: "&H00FFFFFF", highlight: "&H00FFE500" }, // #00E5FF in BGR
-  white: { primary: "&H00FFFFFF", highlight: "&H00E2E8F0" },
-};
-
-function formatAssTime(seconds: number): string {
-  const safe = Math.max(0, seconds);
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const secs = Math.floor(safe % 60);
-  const centis = Math.floor((safe - Math.floor(safe)) * 100);
-  return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(centis).padStart(2, "0")}`;
-}
-
-function escapeAssText(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/\{/g, "(")
-    .replace(/\}/g, ")")
-    .replace(/\r?\n/g, " ")
-    .trim();
-}
-
-function splitWordsIntoChunks(text: string, maxWords = 4): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const chunks: string[] = [];
-  for (let i = 0; i < words.length; i += maxWords) {
-    chunks.push(words.slice(i, i + maxWords).join(" "));
+function resolveFfprobeBin(): string {
+  for (const p of ["/usr/bin/ffprobe", "/usr/local/bin/ffprobe"]) {
+    if (fs.existsSync(/*turbopackIgnore: true*/ p)) return p;
   }
-  return chunks;
+  return "ffprobe";
 }
 
-/**
- * CapCut/TikTok kalitesinde, %0 Chromium yüküyle çalışan ASS (Advanced SubStation Alpha)
- * pop-in / vurgu animasyonlu altyazı dosyası oluşturur.
- */
-export function buildAnimatedAssSubtitles(options: {
-  scenes: Array<{ text: string; onScreenTextTr?: string; durationSeconds: number }>;
-  width: number;
-  height: number;
-  captionStyle: RssCaptionStyle;
-  captionColor: RssCaptionColor;
-  outputPath: string;
-}): string {
-  const colors = ASS_COLOR_MAP[options.captionColor] || ASS_COLOR_MAP.yellow;
-  const isPortrait = options.height > options.width;
-  const fontSize = isPortrait ? 56 : 44;
-  const badgeFontSize = isPortrait ? 38 : 32;
-  // 1080x1080 merkez güvenli alanında kalması için MarginV (9:16'da alttan 440px)
-  const marginV = isPortrait ? 430 : 90;
-  const badgeMarginV = isPortrait ? 240 : 60;
-
-  const borderStyle = options.captionStyle === "bold_box" ? 3 : 1;
-  const outline = options.captionStyle === "cinema_clean" ? 3 : 5;
-  const shadow = options.captionStyle === "bold_box" ? 0 : 3;
-  const backColour = options.captionStyle === "bold_box" ? "&H99000000" : "&H80000000";
-
-  const lines: string[] = [
-    "[Script Info]",
-    "ScriptType: v4.00+",
-    `PlayResX: ${options.width}`,
-    `PlayResY: ${options.height}`,
-    "WrapStyle: 0",
-    "ScaledBorderAndShadow: yes",
-    "",
-    "[V4+ Styles]",
-    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: MainCaption,DejaVu Sans,${fontSize},${colors.primary},${colors.highlight},&H00000000,${backColour},-1,0,0,0,100,100,0.5,0,${borderStyle},${outline},${shadow},2,70,70,${marginV},1`,
-    `Style: TopHookBadge,DejaVu Sans,${badgeFontSize},${colors.highlight},${colors.primary},&H00000000,&H99000000,-1,0,0,0,100,100,1,0,3,4,0,8,80,80,${badgeMarginV},1`,
-    "",
-    "[Events]",
-    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-  ];
-
-  let cursor = 0;
-  for (const scene of options.scenes) {
-    const dur = Math.max(0.5, scene.durationSeconds);
-    const chunks = splitWordsIntoChunks(scene.text, 4);
-
-    if (scene.onScreenTextTr && scene.onScreenTextTr.trim()) {
-      const badgeStart = formatAssTime(cursor + 0.08);
-      const badgeEnd = formatAssTime(cursor + Math.min(dur - 0.1, 3.2));
-      const cleanBadge = escapeAssText(scene.onScreenTextTr.toUpperCase());
-      lines.push(
-        `Dialogue: 2,${badgeStart},${badgeEnd},TopHookBadge,,0,0,0,,{\\fad(120,150)\\fscx92\\fscy92\\t(0,140,\\fscx100\\fscy100)}${cleanBadge}`
-      );
-    }
-
-    if (chunks.length > 0) {
-      const chunkDur = dur / chunks.length;
-      for (let i = 0; i < chunks.length; i++) {
-        const cStart = cursor + i * chunkDur;
-        const cEnd = cStart + chunkDur;
-        const words = chunks[i].split(/\s+/);
-        // Son kelimeyi veya rakam içeren kelimeyi vurgu rengiyle boya
-        const styledWords = words.map((w, wIdx) => {
-          const cleanW = escapeAssText(w);
-          const isHighlight =
-            options.captionStyle === "tiktok_pop" &&
-            (wIdx === words.length - 1 || /\d/.test(cleanW));
-          return isHighlight
-            ? `{\\c${colors.highlight}}${cleanW}{\\c${colors.primary}}`
-            : cleanW;
-        });
-
-        const popTag =
-          options.captionStyle === "tiktok_pop"
-            ? "{\\fad(70,50)\\fscx88\\fscy88\\t(0,110,\\fscx105\\fscy105)\\t(110,200,\\fscx100\\fscy100)}"
-            : "{\\fad(90,70)}";
-
-        lines.push(
-          `Dialogue: 1,${formatAssTime(cStart)},${formatAssTime(cEnd)},MainCaption,,0,0,0,,${popTag}${styledWords.join(" ")}`
-        );
-      }
-    }
-
-    cursor += dur;
-  }
-
-  const content = lines.join("\n") + "\n";
-  fs.writeFileSync(options.outputPath, content, "utf-8");
-  return content;
-}
-
-export function resolveDimensions(aspectRatio: RssAspectRatio): { width: number; height: number } {
-  if (aspectRatio === "16:9") return { width: 1920, height: 1080 };
-  if (aspectRatio === "1:1") return { width: 1080, height: 1080 };
-  return { width: 1080, height: 1920 };
-}
+export { resolveVideoDimensions as resolveDimensions };
 
 export function buildSceneMotionFilter(options: {
   effect: RssCameraEffect;
@@ -244,12 +141,13 @@ function escapeFfmpegFilterPath(filePath: string): string {
 }
 
 /**
- * Sahne görsellerini, xfade geçişlerini, ASS animasyonlu altyazıyı, Gemini 2.0 TTS seslendirmesini
- * ve arka plan fon müziğini tek bir FFmpeg encode geçişinde birleştirir.
+ * Sahne görsellerini, xfade geçişlerini, başlık/logo katmanlarını, ortak Montserrat ASS altyazıyı,
+ * Gemini TTS seslendirmesini ve arka plan fon müziğini tek FFmpeg encode geçişinde birleştirir.
  */
 export async function composeRssVideo(options: {
   scenes: Array<{
     imagePath: string;
+    overlayPngPath?: string;
     durationSeconds: number;
     cameraEffect: RssCameraEffect;
     transition: RssTransitionType;
@@ -257,8 +155,15 @@ export async function composeRssVideo(options: {
   voiceAudioPath: string;
   totalAudioDuration: number;
   assSubtitlePath?: string;
+  headlineOverlayPath?: string;
+  logoOverlayPath?: string;
+  logoPosition?: VideoLogoPosition;
   bgmPath?: string;
-  bgmDuckingDb: number;
+  bgmDuckingDb?: number;
+  voiceVolume?: number;
+  voiceDelaySeconds?: number;
+  musicVolume?: number;
+  autoDucking?: boolean;
   width: number;
   height: number;
   fps?: number;
@@ -266,13 +171,15 @@ export async function composeRssVideo(options: {
 }): Promise<void> {
   const fps = options.fps || 30;
   const transitionDur = options.scenes.length > 1 ? 0.35 : 0;
+  const voiceDelay = Math.max(0, options.voiceDelaySeconds ?? 0);
+  const totalTimelineDuration = Math.max(1, options.totalAudioDuration + voiceDelay);
   const args: string[] = ["-hide_banner", "-loglevel", "error", "-y", "-nostdin"];
 
   // 1. Her sahne görselini geçiş örtüşmesi (+transitionDur) kadar uzun besle
   for (let i = 0; i < options.scenes.length; i++) {
     const sc = options.scenes[i];
     const isLast = i === options.scenes.length - 1;
-    const clipDur = sc.durationSeconds + (isLast ? 0.2 : transitionDur);
+    const clipDur = sc.durationSeconds + (isLast ? voiceDelay + 0.2 : transitionDur);
     args.push(
       "-loop",
       "1",
@@ -285,23 +192,52 @@ export async function composeRssVideo(options: {
     );
   }
 
+  let nextInputIdx = options.scenes.length;
+
+  // Opsiyonel sahne bazlı başlık PNG'leri
+  const sceneOverlayIdxMap = new Map<number, number>();
+  for (let i = 0; i < options.scenes.length; i++) {
+    const ovPath = options.scenes[i].overlayPngPath;
+    if (ovPath && fs.existsSync(/*turbopackIgnore: true*/ ovPath)) {
+      args.push("-i", ovPath);
+      sceneOverlayIdxMap.set(i, nextInputIdx++);
+    }
+  }
+
   // 2. Seslendirme girdisi
-  const voiceInputIdx = options.scenes.length;
+  const voiceInputIdx = nextInputIdx++;
   args.push("-i", options.voiceAudioPath);
 
   // 3. Arka plan müziği girdisi (varsa)
-  const hasBgm = Boolean(options.bgmPath && fs.existsSync(options.bgmPath));
-  const bgmInputIdx = hasBgm ? voiceInputIdx + 1 : null;
+  const hasBgm = Boolean(options.bgmPath && fs.existsSync(/*turbopackIgnore: true*/ options.bgmPath));
+  const bgmInputIdx = hasBgm ? nextInputIdx++ : null;
   if (hasBgm && options.bgmPath) {
     args.push("-i", options.bgmPath);
   }
 
-  // 4. Filter Complex inşası
+  // 4. Ortak Video geneli Başlık Kartı & Logo/Marka PNG girdileri
+  const hasHeadlineOverlay = Boolean(
+    options.headlineOverlayPath && fs.existsSync(/*turbopackIgnore: true*/ options.headlineOverlayPath)
+  );
+  const headlineOverlayIdx = hasHeadlineOverlay ? nextInputIdx++ : null;
+  if (hasHeadlineOverlay && options.headlineOverlayPath) {
+    args.push("-i", options.headlineOverlayPath);
+  }
+
+  const hasLogoOverlay = Boolean(
+    options.logoOverlayPath && fs.existsSync(/*turbopackIgnore: true*/ options.logoOverlayPath)
+  );
+  const logoOverlayIdx = hasLogoOverlay ? nextInputIdx++ : null;
+  if (hasLogoOverlay && options.logoOverlayPath) {
+    args.push("-i", options.logoOverlayPath);
+  }
+
+  // 5. Filter Complex inşası
   const filterLines: string[] = [];
   for (let i = 0; i < options.scenes.length; i++) {
     const sc = options.scenes[i];
     const isLast = i === options.scenes.length - 1;
-    const clipDur = sc.durationSeconds + (isLast ? 0.2 : transitionDur);
+    const clipDur = sc.durationSeconds + (isLast ? voiceDelay + 0.2 : transitionDur);
     const motionFilter = buildSceneMotionFilter({
       effect: sc.cameraEffect,
       durationSeconds: clipDur,
@@ -309,14 +245,20 @@ export async function composeRssVideo(options: {
       height: options.height,
       fps,
     });
-    filterLines.push(`[${i}:v]${motionFilter}[v${i}]`);
+    const ovIdx = sceneOverlayIdxMap.get(i);
+    if (ovIdx !== undefined) {
+      filterLines.push(`[${i}:v]${motionFilter}[v_base_${i}]`);
+      filterLines.push(`[v_base_${i}][${ovIdx}:v]overlay=0:0[v${i}]`);
+    } else {
+      filterLines.push(`[${i}:v]${motionFilter}[v${i}]`);
+    }
   }
 
   let currentVideoLabel = "v0";
   if (options.scenes.length > 1) {
     let accumulatedOffset = 0;
     for (let i = 1; i < options.scenes.length; i++) {
-      accumulatedOffset += options.scenes[i - 1].durationSeconds;
+      accumulatedOffset += options.scenes[i - 1].durationSeconds + (i === 1 ? voiceDelay : 0);
       const nextLabel = `vx${i}`;
       const tr = options.scenes[i - 1].transition || "dissolve";
       const safeOffset = Math.max(0.1, accumulatedOffset - transitionDur * 0.5);
@@ -327,38 +269,53 @@ export async function composeRssVideo(options: {
     }
   }
 
-  if (options.assSubtitlePath && fs.existsSync(options.assSubtitlePath)) {
+  if (headlineOverlayIdx !== null) {
+    filterLines.push(`[${currentVideoLabel}][${headlineOverlayIdx}:v]overlay=0:0[v_card]`);
+    currentVideoLabel = "v_card";
+  }
+
+  if (logoOverlayIdx !== null) {
+    const { x: logoX, y: logoY } = resolveLogoOverlayExpr(options.logoPosition || "top_right");
+    filterLines.push(`[${currentVideoLabel}][${logoOverlayIdx}:v]overlay=${logoX}:${logoY}[v_logo]`);
+    currentVideoLabel = "v_logo";
+  }
+
+  if (options.assSubtitlePath && fs.existsSync(/*turbopackIgnore: true*/ options.assSubtitlePath)) {
     const subLabel = "vsub";
+    const fontsDir = path.join(process.cwd(), "public", "fonts");
+    const fontsArg = fs.existsSync(/*turbopackIgnore: true*/ fontsDir)
+      ? `:fontsdir='${escapeFfmpegFilterPath(fontsDir)}'`
+      : "";
     filterLines.push(
-      `[${currentVideoLabel}]ass=filename='${escapeFfmpegFilterPath(options.assSubtitlePath)}'[${subLabel}]`
+      `[${currentVideoLabel}]ass=filename='${escapeFfmpegFilterPath(options.assSubtitlePath)}'${fontsArg}[${subLabel}]`
     );
     currentVideoLabel = subLabel;
   }
 
   const finalVideoLabel = "vout";
-  const totDur = Math.max(1, options.totalAudioDuration).toFixed(3);
+  const totDur = totalTimelineDuration.toFixed(3);
   filterLines.push(
     `[${currentVideoLabel}]trim=duration=${totDur},setpts=PTS-STARTPTS,format=yuv420p[${finalVideoLabel}]`
   );
 
-  // Audio mix (Voice + optional BGM with ducking)
-  const voiceLabel = "avoice";
-  filterLines.push(
-    `[${voiceInputIdx}:a]aresample=48000,atrim=duration=${totDur},asetpts=PTS-STARTPTS[${voiceLabel}]`
-  );
+  // Audio mix (Voice + optional local BGM via shared sidechain auto-ducking mixer)
+  const resolvedMusicVolume =
+    typeof options.musicVolume === "number"
+      ? options.musicVolume
+      : typeof options.bgmDuckingDb === "number"
+        ? Math.max(0.05, Math.min(1, Math.pow(10, options.bgmDuckingDb / 20) * 2.5))
+        : 0.35;
 
-  let finalAudioLabel = voiceLabel;
-  if (bgmInputIdx !== null) {
-    const bgmLabel = "abgm";
-    const mixedLabel = "aout";
-    filterLines.push(
-      `[${bgmInputIdx}:a]aloop=loop=-1:size=2147483647,atrim=duration=${totDur},asetpts=PTS-STARTPTS,volume=${options.bgmDuckingDb}dB[${bgmLabel}]`
-    );
-    filterLines.push(
-      `[${voiceLabel}][${bgmLabel}]amix=inputs=2:duration=first:dropout_transition=0,alimiter=limit=0.95[${mixedLabel}]`
-    );
-    finalAudioLabel = mixedLabel;
-  }
+  const { filterLines: audioFilterLines, finalAudioLabel } = buildVoiceAndLocalMusicFilters({
+    voiceInputIdx,
+    bgmInputIdx,
+    totalDurationSeconds: totalTimelineDuration,
+    voiceVolume: options.voiceVolume ?? 1.0,
+    voiceDelaySeconds: voiceDelay,
+    musicVolume: bgmInputIdx !== null ? resolvedMusicVolume : 0,
+    autoDucking: options.autoDucking !== false,
+  });
+  filterLines.push(...audioFilterLines);
 
   const filterComplexStr = filterLines.join(";");
   const partOutputPath = `${options.outputPath}.part.mp4`;
@@ -439,7 +396,29 @@ export interface RssVideoJobRequest {
   aspectRatio: RssAspectRatio;
   durationSeconds: number;
   storyboard: RssStoryboard;
-  audioSettings: RssAudioSettings;
+  audioSettings?: RssAudioSettings;
+  videoEditingConfig?: SharedVideoEditingConfig;
+}
+
+async function probeOutroHasAudioAndDuration(
+  outroPath: string
+): Promise<{ durationSeconds: number; hasAudio: boolean }> {
+  const { stdout } = await execFileAsync(resolveFfprobeBin(), [
+    "-v",
+    "error",
+    "-show_entries",
+    "stream=codec_type:format=duration",
+    "-of",
+    "json",
+    outroPath,
+  ]);
+  const parsed = JSON.parse(stdout || "{}") as {
+    streams?: Array<{ codec_type?: string }>;
+    format?: { duration?: string };
+  };
+  const durationSeconds = Math.max(0.5, Number(parsed.format?.duration || 3));
+  const hasAudio = Boolean(parsed.streams?.some((s) => s.codec_type === "audio"));
+  return { durationSeconds, hasAudio };
 }
 
 export async function processRssVideoJob(job: {
@@ -507,18 +486,18 @@ export async function processRssVideoJob(job: {
     const cliproxyBaseUrl = providerRow.base_url.replace(/\/+$/, "");
     const imageModel = providerRow.image_model || "gemini-3.1-flash-image";
     const aspectRatio: RssAspectRatio = req.aspectRatio || storyboard?.aspectRatio || "9:16";
-    const audioSettings: RssAudioSettings = req.audioSettings || {
-      voiceActor: "Kore",
-      voiceSpeed: 1.0,
-      voiceEmotion: "auto",
-      captionStyle: "tiktok_pop",
-      captionColor: "yellow",
-      includeMusic: true,
-      musicMood: "dynamic_news",
-      musicDucking: "-18dB",
-    };
 
-    // 1. ADIM: Sahne Görsellerini CLIProxyAPI ile Üret (Önceden üretilmiş sahne görseli varsa yeniden kullan, yoksa üretip kaydet)
+    // Ortak video kurgu ayarlarını (legacy veya yeni format + firma sabit ayarları) çözümle
+    const normalizedInput = normalizeLegacyRssEditingConfig(
+      req.audioSettings as LegacyRssAudioSettingsInput | undefined,
+      req.videoEditingConfig
+    );
+    const editingConfig = resolveVideoEditingWithPinnedSettings(db, job.project_id, {
+      editingConfig: normalizedInput,
+      usePinnedSettings: !req.videoEditingConfig && !req.audioSettings,
+    });
+
+    // 1. ADIM: Sahne Görsellerini CLIProxyAPI ile Üret
     const assetsDir = path.join(process.cwd(), ".data", "assets");
     fs.mkdirSync(assetsDir, { recursive: true });
     const imagePaths: string[] = [];
@@ -527,7 +506,6 @@ export async function processRssVideoJob(job: {
       const sc = scenes[i];
       const imgOutPath = path.join(tempDir, `scene_${i + 1}.png`);
 
-      // 1. Eğer kullanıcı sahne önizlemesinde görseli zaten ürettiyse doğrudan onu kullan (Çifte token harcamayı engelle)
       let foundExisting = false;
       const existingAssetId = sc.previewImageUrl?.match(/\/api\/assets\/([a-f0-9-]{36})/i)?.[1];
       if (existingAssetId) {
@@ -561,7 +539,7 @@ export async function processRssVideoJob(job: {
         continue;
       }
 
-      const pct = Math.round(12 + ((i + 0.5) / scenes.length) * 40);
+      const pct = Math.round(12 + ((i + 0.5) / scenes.length) * 38);
       updateProgress(
         "imaging",
         pct,
@@ -581,7 +559,6 @@ export async function processRssVideoJob(job: {
       fs.writeFileSync(imgOutPath, pngBytes);
       imagePaths.push(imgOutPath);
 
-      // Kalıcı sahne önizlemesi olarak .data/assets içine de kaydet ki kullanıcı sağ panelde görebilsin
       try {
         const assetId = crypto.randomUUID();
         const assetPngPath = path.join(assetsDir, `${assetId}.png`);
@@ -614,82 +591,187 @@ export async function processRssVideoJob(job: {
             job.id
           );
         }
-      } catch {
-        // Önizleme kaydı hatası ana video üretimini durdurmaz
-      }
+      } catch {}
     }
 
-    // 2. ADIM: Gemini 2.0 TTS ile Sahne Bazlı Seslendirme (Edge-TTS Yedeği YOK, Fail-Fast)
+    // 2. ADIM: Ortak Gemini TTS Önbellekli Seslendirme (Rastgele ses desteği + SHA-256 cache)
+    const effectiveVoice = resolveEffectiveGeminiVoice(editingConfig.audioMix.ttsVoice);
     const audioSegmentPaths: string[] = [];
     const actualDurations: number[] = [];
 
     for (let i = 0; i < scenes.length; i++) {
       const sc = scenes[i];
-      const pct = Math.round(55 + ((i + 0.5) / scenes.length) * 25);
+      const pct = Math.round(52 + ((i + 0.5) / scenes.length) * 24);
       updateProgress(
         "tts",
         pct,
-        `Sahne ${i + 1}/${scenes.length} Gemini 2.0 TTS (${audioSettings.voiceActor}) ile seslendiriliyor...`,
+        `Sahne ${i + 1}/${scenes.length} Gemini TTS (${effectiveVoice}) ile seslendiriliyor...`,
         { currentScene: i + 1, totalScenes: scenes.length }
       );
 
       const segPath = path.join(tempDir, `tts_${i + 1}.mp3`);
-      const emotion =
-        audioSettings.voiceEmotion === "auto"
-          ? sc.voiceEmotion || "calm"
-          : audioSettings.voiceEmotion;
+      const emotion: SharedTtsEmotion =
+        editingConfig.audioMix.ttsEmotion === "auto"
+          ? ((sc.voiceEmotion || "calm") as SharedTtsEmotion)
+          : editingConfig.audioMix.ttsEmotion;
 
-      const ttsRes = await synthesizeGeminiTtsSegment({
+      const voRes = await getOrCreateStockVoiceover({
+        projectId: job.project_id,
         text: sc.voiceoverTr,
-        outputPath: segPath,
-        voice: audioSettings.voiceActor || "Kore",
+        voice: effectiveVoice,
         emotion,
-        speed: audioSettings.voiceSpeed || 1.0,
+        speed: editingConfig.audioMix.ttsSpeed,
       });
 
+      fs.copyFileSync(/*turbopackIgnore: true*/ voRes.audioPath, segPath);
       audioSegmentPaths.push(segPath);
-      actualDurations.push(Math.max(2.0, ttsRes.durationSeconds));
+      actualDurations.push(Math.max(2.0, voRes.durationSeconds));
     }
 
     const masterVoicePath = path.join(tempDir, "voice_master.mp3");
     await concatAudioSegments(audioSegmentPaths, masterVoicePath);
     const totalAudioDuration = await probeAudioDurationSeconds(masterVoicePath);
 
-    // 3. ADIM: ASS Animasyonlu Altyazı Oluşturma
-    const { width, height } = resolveDimensions(aspectRatio);
-    let assPath: string | undefined;
-    if (audioSettings.captionStyle !== "off") {
-      assPath = path.join(tempDir, "captions.ass");
-      buildAnimatedAssSubtitles({
-        scenes: scenes.map((sc, idx) => ({
-          text: sc.voiceoverTr,
-          onScreenTextTr: sc.onScreenTextTr,
-          durationSeconds: actualDurations[idx],
-        })),
+    // 3. ADIM: Ortak Metin/Renkler & Logo/Marka Rozeti PNG Katmanları
+    const { width, height } = resolveVideoDimensions(aspectRatio);
+    const { textStyle, brandBadge, subtitles, audioMix, outroId } = editingConfig;
+    const hasTopBrand =
+      (brandBadge.logoPosition === "top_left" || brandBadge.logoPosition === "top_right") &&
+      Boolean(brandBadge.logoUrl || (brandBadge.showBrandName && brandBadge.brandNameText));
+
+    const fixedHeadline = (textStyle.headline || "").trim();
+    const fixedSubtitle = (textStyle.subtitle || "").trim();
+    const rssHeadlineMode = textStyle.rssHeadlineMode || "auto";
+
+    let headlineOverlayPath: string | undefined;
+    const useVideoCard =
+      rssHeadlineMode === "video_card" ||
+      (rssHeadlineMode === "auto" && Boolean(fixedHeadline || fixedSubtitle));
+    const useSceneBadges =
+      rssHeadlineMode === "scene_badges" ||
+      (rssHeadlineMode === "auto" && !fixedHeadline && !fixedSubtitle);
+
+    if (useVideoCard && (fixedHeadline || fixedSubtitle || storyboard?.title)) {
+      const cardOut = path.join(tempDir, "headline_card.png");
+      const renderedCard = await renderHeadlineCardPng({
+        outputPath: cardOut,
         width,
         height,
-        captionStyle: audioSettings.captionStyle,
-        captionColor: audioSettings.captionColor,
-        outputPath: assPath,
+        headline: fixedHeadline || storyboard?.title || "",
+        subtitle: fixedSubtitle,
+        headlineColor: textStyle.headlineColor,
+        subtitleColor: textStyle.subtitleColor,
+        headlineFontSize: textStyle.headlineFontSize,
+        subtitleFontSize: textStyle.subtitleFontSize,
+        headlineBgColor: textStyle.headlineBgColor,
+        accentColor: textStyle.accentColor,
+        hasTopBrand,
       });
+      if (renderedCard) headlineOverlayPath = cardOut;
     }
 
-    // 4. ADIM: Arka Plan Müziği & FFmpeg Tek Geçişli Sinematik Kurgu
+    const sceneOverlayPaths: Array<string | undefined> = [];
+    if (useSceneBadges) {
+      for (let i = 0; i < scenes.length; i++) {
+        const badgeText = (scenes[i].onScreenTextTr || "").trim();
+        if (!badgeText) {
+          sceneOverlayPaths.push(undefined);
+          continue;
+        }
+        const badgeOut = path.join(tempDir, `scene_badge_${i + 1}.png`);
+        const ok = await renderHeadlineCardPng({
+          outputPath: badgeOut,
+          width,
+          height,
+          headline: badgeText,
+          subtitle: "",
+          headlineColor: textStyle.headlineColor,
+          subtitleColor: textStyle.subtitleColor,
+          headlineFontSize: Math.max(20, Math.min(textStyle.headlineFontSize, 42)),
+          subtitleFontSize: textStyle.subtitleFontSize,
+          headlineBgColor: textStyle.headlineBgColor,
+          accentColor: textStyle.accentColor,
+          hasTopBrand,
+        });
+        sceneOverlayPaths.push(ok ? badgeOut : undefined);
+      }
+    }
+
+    let logoOverlayPath: string | undefined;
+    if (brandBadge.logoPosition !== "none") {
+      const logoOut = path.join(tempDir, "brand_badge.png");
+      const ok = await renderBrandLogoBadgePng({
+        outputPath: logoOut,
+        logoUrl: brandBadge.logoUrl,
+        logoPosition: brandBadge.logoPosition,
+        logoSize: brandBadge.logoSize,
+        showBrandName: brandBadge.showBrandName,
+        brandNameText: brandBadge.brandNameText,
+        brandNameLayout: brandBadge.brandNameLayout,
+        brandNameColor: brandBadge.brandNameColor,
+      });
+      if (ok) logoOverlayPath = logoOut;
+    }
+
+    // 4. ADIM: Ortak Montserrat Çok-Segmentli ASS Altyazı
+    let assPath: string | undefined;
+    if (subtitles.enabled !== false && subtitles.style !== "off") {
+      assPath = path.join(tempDir, "captions.ass");
+      let cursor = 0;
+      const assSegments = scenes.map((sc, idx) => {
+        const dur = actualDurations[idx];
+        const seg = {
+          text: sc.voiceoverTr,
+          startSeconds: cursor,
+          durationSeconds: dur,
+        };
+        cursor += dur;
+        return seg;
+      });
+      const written = writeStockAssFile(assPath, {
+        text: subtitles.text?.trim() || "",
+        spokenDurationSeconds: totalAudioDuration,
+        delaySeconds: audioMix.voiceDelaySeconds,
+        segments: subtitles.text?.trim() ? undefined : assSegments,
+        style: subtitles.style,
+        color: subtitles.color,
+        brandColor: textStyle.accentColor,
+        position: subtitles.position,
+        fontSize: subtitles.fontSize,
+        wordsPerLine: subtitles.wordsPerLine,
+        uppercase: subtitles.uppercase,
+        logoPosition: brandBadge.logoPosition,
+        logoSize: brandBadge.logoSize,
+        width,
+        height,
+      });
+      if (!written) assPath = undefined;
+    }
+
+    // 5. ADIM: Outro Kontrolü
+    const outroRow = outroId
+      ? (db
+          .prepare("SELECT id, local_path FROM project_outro_videos WHERE id = ? AND project_id = ?")
+          .get(outroId, job.project_id) as { id: string; local_path?: string } | undefined)
+      : undefined;
+    const hasOutro = Boolean(outroRow?.local_path && fs.existsSync(/*turbopackIgnore: true*/ outroRow.local_path));
+
+    // 6. ADIM: FFmpeg Kompozisyon + Müzik Miksajı + Outro
     updateProgress(
       "composing",
-      86,
-      "FFmpeg xfade geçişleri, zoompan kamera hareketleri ve ASS altyazılar birleştiriliyor..."
+      82,
+      "FFmpeg xfade, marka katmanları, Montserrat altyazı ve ses miksajı uygulanıyor..."
     );
 
-    const defaultBgmPath = path.join(process.cwd(), "public", "audio", "ambient_track.mp3");
-    const bgmPath =
-      audioSettings.includeMusic && fs.existsSync(defaultBgmPath) ? defaultBgmPath : undefined;
-    const duckingDb = parseFloat(String(audioSettings.musicDucking || "-18dB").replace("dB", "")) || -18;
-
+    const hasTransientMusic = Boolean(audioMix.musicSelection);
+    const localBgmPath = !hasTransientMusic ? resolveLocalMusicTrackPath(audioMix.musicTrack) : "";
     const finalMp4Path = path.join(outputDir, `${job.id}.mp4`);
+    const mainStagePath = hasOutro ? path.join(tempDir, "main_stage.mp4") : finalMp4Path;
+
     await composeRssVideo({
       scenes: scenes.map((sc, idx) => ({
         imagePath: imagePaths[idx],
+        overlayPngPath: sceneOverlayPaths[idx],
         durationSeconds: actualDurations[idx],
         cameraEffect: sc.cameraEffect || "ken_burns_zoom_in",
         transition: sc.transition || "dissolve",
@@ -697,16 +779,57 @@ export async function processRssVideoJob(job: {
       voiceAudioPath: masterVoicePath,
       totalAudioDuration,
       assSubtitlePath: assPath,
-      bgmPath,
-      bgmDuckingDb: duckingDb,
+      headlineOverlayPath,
+      logoOverlayPath,
+      logoPosition: brandBadge.logoPosition,
+      bgmPath: localBgmPath || undefined,
+      voiceVolume: audioMix.voiceVolume,
+      voiceDelaySeconds: audioMix.voiceDelaySeconds,
+      musicVolume: localBgmPath ? audioMix.musicVolume : 0,
+      autoDucking: audioMix.autoDucking,
       width,
       height,
       fps: 30,
-      outputPath: finalMp4Path,
+      outputPath: mainStagePath,
     });
 
+    let totalRenderedDuration = totalAudioDuration + (audioMix.voiceDelaySeconds || 0);
+    if (hasOutro && outroRow?.local_path) {
+      updateProgress("outro", 90, "Seçili outro videosu ekleniyor...");
+      const outroMeta = await probeOutroHasAudioAndDuration(outroRow.local_path);
+      await appendOutroToVideo({
+        mainVideoPath: mainStagePath,
+        mainDurationSeconds: totalRenderedDuration,
+        outroPath: outroRow.local_path,
+        outroDurationSeconds: outroMeta.durationSeconds,
+        outroHasAudio: outroMeta.hasAudio,
+        outputPath: finalMp4Path,
+        width,
+        height,
+        fps: 30,
+      });
+      totalRenderedDuration += outroMeta.durationSeconds;
+    }
+
+    if (hasTransientMusic && audioMix.musicSelection && audioMix.musicVolume > 0) {
+      updateProgress("music_mixing", 94, "Keşfedilen müzik arka plana geçici olarak miksleniyor...");
+      const verified = await resolveEmbeddableMusic(job.project_id, audioMix.musicSelection);
+      await withTransientMusic(verified.downloadUrl, async (localMusicPath) => {
+        await mixMusicIntoVideo({
+          videoPath: finalMp4Path,
+          musicPath: localMusicPath,
+          offsetSeconds: audioMix.musicSelection!.offsetSeconds,
+          musicVolume: audioMix.musicVolume,
+          originalVolume: 1,
+          outroIncluded: hasOutro,
+          duckUnderSpeech: audioMix.autoDucking,
+        });
+      });
+    }
+
+    const finalDuration = await probeAudioDurationSeconds(finalMp4Path).catch(() => totalRenderedDuration);
     const now = new Date().toISOString();
-    const roundedDuration = Math.round(totalAudioDuration);
+    const roundedDuration = Math.round(finalDuration);
     db.prepare(
       `UPDATE generation_jobs
        SET status = 'complete',
@@ -722,6 +845,8 @@ export async function processRssVideoJob(job: {
         isRssVideo: true,
         narrativeStyle: storyboard?.narrativeStyle || req.narrativeStyle,
         visualMood: storyboard?.visualMood || req.visualMood,
+        ttsVoiceUsed: effectiveVoice,
+        videoEditingConfig: editingConfig,
       }),
       JSON.stringify({
         phase: "complete",

@@ -146,15 +146,18 @@ export function computeSafeSubtitleMarginV(options: {
   height?: number;
 }): number {
   const H = options.height ?? 1920;
-  let baseMarginV = 350;
+  const isCompactHeight = H < 1400;
+  let baseMarginV = isCompactHeight ? Math.round(H * 0.09) : 350;
   if (options.position === "mid_low") baseMarginV = Math.round(H * 0.28);
   else if (options.position === "center") baseMarginV = Math.round(H * 0.48);
   else if (options.position === "top_mid") baseMarginV = Math.round(H * 0.68);
-  else baseMarginV = options.frameStyle === "split_screen" ? 390 : 350;
+  else if (!isCompactHeight) baseMarginV = options.frameStyle === "split_screen" ? 390 : 350;
 
   if (options.position === "bottom" && options.logoPosition === "bottom_center") {
     const logoHeight = Math.round((options.logoSize || 130) * 0.75);
-    baseMarginV = Math.max(baseMarginV + 30, logoHeight + 260);
+    baseMarginV = isCompactHeight
+      ? Math.max(baseMarginV + 20, logoHeight + 90)
+      : Math.max(baseMarginV + 30, logoHeight + 260);
   }
   return baseMarginV;
 }

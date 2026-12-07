@@ -46,6 +46,8 @@ async function loadRenderer(db, localPath) {
     ...(await import('../src/lib/stock-render-timing.ts')),
     ...(await import('../src/lib/subtitle-timing.ts')),
     ...(await import('../src/lib/server/stock-ass-subtitles.ts')),
+    ...(await import('../src/lib/server/video-composer/branding-overlays.ts')),
+    ...(await import('../src/lib/server/video-composer/outro-concat.ts')),
   };
   globalThis.__voRenderTest = {
     ...helpers,
@@ -80,7 +82,7 @@ async function loadRenderer(db, localPath) {
   };
   globalThis.__voRenderScriptCalls = [];
   const injected =
-    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds, resolveEffectiveGeminiVoice, shouldRunAutoScriptOnRender, generateStockScriptForVideo } = globalThis.__voRenderTest;\n';
+    'const { getDatabase, ensureCachedVideo, resolveEmbeddableMusic, withTransientMusic, mixMusicIntoVideo, parseStockVideoProbe, getStockTimeline, writeStockAssFile, resolveVoiceoverFilePath, getOrCreateStockVoiceover, probeAudioDurationSeconds, resolveEffectiveGeminiVoice, shouldRunAutoScriptOnRender, generateStockScriptForVideo, renderHeadlineCardPng, renderBrandLogoBadgePng, resolveLogoOverlayExpr, appendOutroToVideo } = globalThis.__voRenderTest;\n';
   const code = ts.transpileModule(
     injected +
       original

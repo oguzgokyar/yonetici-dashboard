@@ -9,10 +9,17 @@ import {
   type StockCaptionStyle,
 } from "../subtitle-timing.ts";
 
+export interface StockAssSegment {
+  text: string;
+  startSeconds: number;
+  durationSeconds: number;
+}
+
 export interface StockAssOptions {
   text: string;
   spokenDurationSeconds: number;
   delaySeconds?: number;
+  segments?: StockAssSegment[];
   style: StockCaptionStyle;
   color: StockCaptionColor;
   brandColor?: string;
@@ -77,7 +84,8 @@ function roundedRectDrawing(w: number, h: number, r: number): string {
 }
 
 export function buildStockAssContent(options: StockAssOptions): string {
-  if (options.style === "off" || !options.text.trim()) return "";
+  const hasSegments = Array.isArray(options.segments) && options.segments.some((s) => s.text.trim().length > 0);
+  if (options.style === "off" || (!hasSegments && !options.text.trim())) return "";
   const width = options.width ?? 1080;
   const height = options.height ?? 1920;
   const fontSize = Math.max(28, Math.min(84, Math.round(options.fontSize ?? 56)));
@@ -94,13 +102,26 @@ export function buildStockAssContent(options: StockAssOptions): string {
   const whiteBgr = "&H00FFFFFF";
   const mutedWhiteBgr = "&H66FFFFFF";
 
-  const words = alignTurkishPhonetics(options.text, options.spokenDurationSeconds, {
-    delaySeconds: options.delaySeconds ?? 0,
-    uppercase: options.uppercase ?? (options.style === "reels_pop" || options.style === "bold_headline_bar"),
-  });
-  if (!words.length) return "";
+  const uppercase = options.uppercase ?? (options.style === "reels_pop" || options.style === "bold_headline_bar");
+  const wordsPerLine = options.wordsPerLine ?? 3;
+  const chunks = hasSegments
+    ? options.segments!.flatMap((seg) => {
+        if (!seg.text.trim()) return [];
+        const segWords = alignTurkishPhonetics(seg.text, seg.durationSeconds, {
+          delaySeconds: (options.delaySeconds ?? 0) + Math.max(0, seg.startSeconds),
+          uppercase,
+        });
+        return groupTimedWords(segWords, wordsPerLine);
+      })
+    : groupTimedWords(
+        alignTurkishPhonetics(options.text, options.spokenDurationSeconds, {
+          delaySeconds: options.delaySeconds ?? 0,
+          uppercase,
+        }),
+        wordsPerLine
+      );
 
-  const chunks = groupTimedWords(words, options.wordsPerLine ?? 3);
+  if (!chunks.length) return "";
 
   const outline = options.style === "editorial_clean" ? 2.5 : options.style === "glass_pill" ? 1.5 : 5;
   const shadow = options.style === "glass_pill" ? 0 : options.style === "editorial_clean" ? 3 : 3.5;
