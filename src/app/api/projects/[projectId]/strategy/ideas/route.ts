@@ -4,6 +4,11 @@ import { getDatabase } from "@/lib/server/database";
 import { documentStatus, formatBrandContext } from "@/lib/strategy-brand-brief";
 import { computeStrategyStale, readBrief } from "@/lib/server/strategy-brand-store";
 import {
+  getActiveDescriptionRun,
+  readDescription,
+} from "@/lib/server/brand-description-store";
+import { computeDescriptionStrategyStale } from "@/lib/server/brand-description-workspace";
+import {
   generateNewIdeasForColumn,
   generateIdeasAcrossAllColumns,
   COLUMN_AGENCY_SPECS,
@@ -202,32 +207,73 @@ export async function POST(
     }
 
     let effectiveBrandDescription = strategyRow.brand_description;
-    const savedBrief = readBrief(db, projectId);
-    if (savedBrief) {
+    const savedDescription = readDescription(db, projectId);
+
+    if (savedDescription) {
       if (strategyRow.generation_status === "generating") {
         return NextResponse.json(
           { success: false, error: "Strateji üretimi devam ediyor. Lütfen tamamlanmasını bekleyin." },
           { status: 409 },
         );
       }
-      if (documentStatus(strategyRow.brand_name, savedBrief.state) !== "approved") {
+      if (getActiveDescriptionRun(db, projectId)) {
         return NextResponse.json(
-          { success: false, error: "Fikir üretmeden önce güncel marka belgesini onaylayın." },
+          { success: false, error: "Marka açıklaması hazırlanıyor; tamamlanınca tekrar deneyin." },
+          { status: 409 },
+        );
+      }
+      if (!savedDescription.description.trim()) {
+        return NextResponse.json(
+          { success: false, error: "Marka açıklaması boş; fikir üretmeden önce açıklama ekleyin." },
           { status: 409 },
         );
       }
       const channels = JSON.parse(strategyRow.social_channels_json || "[]") as string[];
       const competitors = JSON.parse(strategyRow.competitors_json || "[]") as string[];
       if (
-        !savedBrief.strategyContextHash ||
-        computeStrategyStale(strategyRow, savedBrief, strategyRow.brand_name, channels, competitors)
+        !savedDescription.strategyContextHash ||
+        computeDescriptionStrategyStale(
+          strategyRow,
+          savedDescription,
+          strategyRow.brand_name,
+          channels,
+          competitors,
+        )
       ) {
         return NextResponse.json(
-          { success: false, error: "Marka belgesi veya kanallar değiştiği için önce stratejiyi yeniden üretin." },
+          { success: false, error: "Marka açıklaması değişti; stratejiyi güncelleyin." },
           { status: 409 },
         );
       }
-      effectiveBrandDescription = formatBrandContext(savedBrief.state);
+      effectiveBrandDescription = savedDescription.description;
+    } else {
+      const savedBrief = readBrief(db, projectId);
+      if (savedBrief) {
+        if (strategyRow.generation_status === "generating") {
+          return NextResponse.json(
+            { success: false, error: "Strateji üretimi devam ediyor. Lütfen tamamlanmasını bekleyin." },
+            { status: 409 },
+          );
+        }
+        if (documentStatus(strategyRow.brand_name, savedBrief.state) !== "approved") {
+          return NextResponse.json(
+            { success: false, error: "Fikir üretmeden önce güncel marka belgesini onaylayın." },
+            { status: 409 },
+          );
+        }
+        const channels = JSON.parse(strategyRow.social_channels_json || "[]") as string[];
+        const competitors = JSON.parse(strategyRow.competitors_json || "[]") as string[];
+        if (
+          !savedBrief.strategyContextHash ||
+          computeStrategyStale(strategyRow, savedBrief, strategyRow.brand_name, channels, competitors)
+        ) {
+          return NextResponse.json(
+            { success: false, error: "Marka belgesi veya kanallar değiştiği için önce stratejiyi yeniden üretin." },
+            { status: 409 },
+          );
+        }
+        effectiveBrandDescription = formatBrandContext(savedBrief.state);
+      }
     }
 
     const strategyContext = {

@@ -30,20 +30,30 @@ import {
   bindHermesRunId,
   finalizeStrategyResult,
   markStrategyGenerationFailed,
+  resetStrategyAndClearPending,
 } from "@/lib/server/strategy-result-store";
+import { resolveDescription } from "@/lib/brand-description";
+import {
+  descriptionContextHash,
+  expireStaleDescriptionRuns,
+  getActiveDescriptionRun,
+  migrateBrandDescriptions,
+  readDescription,
+  saveDescription,
+} from "@/lib/server/brand-description-store";
+import {
+  deriveBrandDescriptionWorkspace,
+  HttpError,
+  mapHttpErrorResponse,
+  migrateLegacyDescriptionForStrategyStartTx,
+  parseProjectBrand,
+  readJsonBody,
+  SUPPORTED_CHANNELS,
+  validateStrategyMetadata,
+} from "@/lib/server/brand-description-workspace";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const SUPPORTED_CHANNELS = ["Instagram", "TikTok", "YouTube"] as const;
-
-class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -57,26 +67,6 @@ function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
     } catch {}
     throw err;
   }
-}
-
-function mapErrorResponse(err: unknown, fallbackStatus = 400) {
-  if (err instanceof HttpError) {
-    return NextResponse.json({ success: false, error: err.message }, { status: err.status });
-  }
-  const msg = err instanceof Error ? err.message : "İşlem tamamlanamadı.";
-  const match = msg.match(/^(400|404|409)\s+(.+)$/);
-  if (match) {
-    return NextResponse.json({ success: false, error: match[2] }, { status: Number(match[1]) });
-  }
-  return NextResponse.json({ success: false, error: msg }, { status: fallbackStatus });
-}
-
-function parseProjectBrand(brandJson: string | null | undefined): Record<string, unknown> {
-  if (!brandJson) return {};
-  const parsed = JSON.parse(brandJson);
-  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? (parsed as Record<string, unknown>)
-    : {};
 }
 
 type StrategyRow = {
@@ -142,31 +132,6 @@ function buildWorkspacePayload(
     documentStatus: "draft",
     strategyStale: false,
   };
-}
-
-function validateChannelAndCompetitorInputs(body: Record<string, unknown>) {
-  if (typeof body.brandName !== "string" || !body.brandName.trim()) {
-    throw new HttpError(400, "Marka adı zorunludur.");
-  }
-  const brandName = body.brandName.trim();
-
-  if (
-    !Array.isArray(body.socialChannels) ||
-    body.socialChannels.length === 0 ||
-    body.socialChannels.some(
-      (c) => typeof c !== "string" || !(SUPPORTED_CHANNELS as readonly string[]).includes(c),
-    )
-  ) {
-    throw new HttpError(400, "En az bir geçerli sosyal medya kanalı seçilmelidir.");
-  }
-  const socialChannels = Array.from(new Set(body.socialChannels as string[]));
-
-  if (!Array.isArray(body.competitors) || body.competitors.some((c) => typeof c !== "string")) {
-    throw new HttpError(400, "Rakip listesi geçerli metin dizisi olmalıdır.");
-  }
-  const competitors = (body.competitors as string[]).map((c) => c.trim()).filter(Boolean);
-
-  return { brandName, socialChannels, competitors };
 }
 
 export async function GET(
@@ -268,24 +233,25 @@ export async function GET(
   }
 
   const brandWorkspace = buildWorkspacePayload(proj, strategyRow, savedBrief);
+  const brandDescriptionWorkspace = deriveBrandDescriptionWorkspace(db, projectId, {
+    proj,
+    strategyRow,
+    savedBrief,
+  });
 
   if (!strategyRow) {
-    const b = parseProjectBrand(proj.brand_json);
-    const brandDesc =
-      (typeof b.description === "string" && b.description) ||
-      (typeof b.concept === "string" && b.concept) ||
-      "";
     return NextResponse.json({
       success: true,
       hasStrategy: false,
       initialData: {
         brandName: proj.name || "",
-        brandDescription: brandDesc,
+        brandDescription: brandDescriptionWorkspace.description,
         socialChannels: ["Instagram", "TikTok", "YouTube"],
         competitors: [],
       },
       columns,
       brandWorkspace,
+      brandDescriptionWorkspace,
     });
   }
 
@@ -309,6 +275,7 @@ export async function GET(
     },
     columns,
     brandWorkspace,
+    brandDescriptionWorkspace,
   });
 }
 
@@ -317,24 +284,85 @@ export async function PUT(
   { params }: { params: Promise<{ projectId: string }> },
 ) {
   const { projectId } = await params;
-
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await request.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ success: false, error: "Geçersiz JSON gövdesi." }, { status: 400 });
-  }
-
   const db = getDatabase()!;
 
   try {
-    const { brandName, socialChannels, competitors } = validateChannelAndCompetitorInputs(body);
+    const body = await readJsonBody(request);
+    const { brandName, socialChannels, competitors } = validateStrategyMetadata(body);
 
-    // Legacy PUT path (no brandWorkspace provided)
+    if (body.brandDescriptionWorkspace !== undefined && body.brandWorkspace !== undefined) {
+      throw new HttpError(400, "Aynı anda iki farklı çalışma alanı gönderilemez.");
+    }
+
+    // New unified single-description PUT path
+    if (body.brandDescriptionWorkspace !== undefined) {
+      if (
+        !body.brandDescriptionWorkspace ||
+        typeof body.brandDescriptionWorkspace !== "object" ||
+        Array.isArray(body.brandDescriptionWorkspace)
+      ) {
+        throw new HttpError(400, "Geçersiz marka açıklaması çalışma alanı verisi.");
+      }
+      const bdw = body.brandDescriptionWorkspace as Record<string, unknown>;
+      if (
+        typeof bdw.revision !== "number" ||
+        !Number.isSafeInteger(bdw.revision) ||
+        bdw.revision < 0
+      ) {
+        throw new HttpError(400, "Geçersiz revision değeri.");
+      }
+      if (typeof bdw.description !== "string") {
+        throw new HttpError(400, "Marka açıklaması metin olmalıdır.");
+      }
+      if (
+        bdw.generationRunId !== undefined &&
+        bdw.generationRunId !== null &&
+        typeof bdw.generationRunId !== "string"
+      ) {
+        throw new HttpError(400, "Geçersiz üretim kaydı kimliği.");
+      }
+
+      // saveDescription owns its own BEGIN IMMEDIATE transaction; never nest it!
+      const savedDesc = saveDescription(
+        db,
+        projectId,
+        {
+          description: bdw.description,
+          expectedRevision: bdw.revision,
+          generationRunId: bdw.generationRunId ?? null,
+        },
+        {
+          brandName,
+          socialChannels,
+          competitors,
+        },
+      );
+
+      const proj = db
+        .prepare("SELECT id, name, brand_json FROM projects WHERE id = ?")
+        .get(projectId) as { id: string; name: string; brand_json: string };
+      const updatedStrat = db
+        .prepare("SELECT * FROM project_brand_strategies WHERE project_id = ?")
+        .get(projectId) as StrategyRow | undefined;
+      const savedBrief = readBrief(db, projectId);
+
+      const brandDescriptionWorkspace = deriveBrandDescriptionWorkspace(db, projectId, {
+        proj,
+        strategyRow: updatedStrat,
+        savedBrief,
+        savedDesc,
+      });
+      const brandWorkspace = buildWorkspacePayload(proj, updatedStrat, savedBrief);
+
+      return NextResponse.json({
+        success: true,
+        message: "Marka ve niş bilgileri başarıyla kaydedildi.",
+        brandDescriptionWorkspace,
+        brandWorkspace,
+      });
+    }
+
+    // Legacy PUT path (neither brandDescriptionWorkspace nor brandWorkspace provided)
     if (body.brandWorkspace === undefined) {
       if (body.brandDescription !== undefined && typeof body.brandDescription !== "string") {
         throw new HttpError(400, "Marka açıklaması metin olmalıdır.");
@@ -342,11 +370,18 @@ export async function PUT(
       const brandDescription =
         typeof body.brandDescription === "string" ? body.brandDescription.trim() : "";
 
-      const brandWorkspace = inTransaction(db, () => {
+      const { brandWorkspace, brandDescriptionWorkspace } = inTransaction(db, () => {
         const proj = db
           .prepare("SELECT id, name, brand_json FROM projects WHERE id = ?")
           .get(projectId) as { id: string; name: string; brand_json: string } | undefined;
         if (!proj) throw new HttpError(404, "Proje bulunamadı.");
+
+        if (readDescription(db, projectId)) {
+          throw new HttpError(
+            409,
+            "Bu projede tek marka açıklaması kullanılıyor; eski kayıt isteğiyle üzerine yazılamaz.",
+          );
+        }
 
         if (readBrief(db, projectId)) {
           throw new HttpError(
@@ -402,17 +437,26 @@ export async function PUT(
         const updatedStrat = db
           .prepare("SELECT * FROM project_brand_strategies WHERE project_id = ?")
           .get(projectId) as StrategyRow | undefined;
-        return buildWorkspacePayload(proj, updatedStrat, null);
+        return {
+          brandWorkspace: buildWorkspacePayload(proj, updatedStrat, null),
+          brandDescriptionWorkspace: deriveBrandDescriptionWorkspace(db, projectId, {
+            proj,
+            strategyRow: updatedStrat,
+            savedBrief: null,
+            savedDesc: null,
+          }),
+        };
       });
 
       return NextResponse.json({
         success: true,
         message: "Marka ve niş bilgileri başarıyla kaydedildi.",
         brandWorkspace,
+        brandDescriptionWorkspace,
       });
     }
 
-    // Structured PUT path
+    // Legacy structured PUT path (brandWorkspace)
     if (
       !body.brandWorkspace ||
       typeof body.brandWorkspace !== "object" ||
@@ -428,11 +472,18 @@ export async function PUT(
       throw new HttpError(400, "Geçersiz revision değeri.");
     }
 
-    const brandWorkspace = inTransaction(db, () => {
+    const { brandWorkspace, brandDescriptionWorkspace } = inTransaction(db, () => {
       const proj = db
         .prepare("SELECT id, name, brand_json FROM projects WHERE id = ?")
         .get(projectId) as { id: string; name: string; brand_json: string } | undefined;
       if (!proj) throw new HttpError(404, "Proje bulunamadı.");
+
+      if (readDescription(db, projectId)) {
+        throw new HttpError(
+          409,
+          "Bu projede tek marka açıklaması kullanılıyor; eski yapılandırılmış belge isteğiyle üzerine yazılamaz.",
+        );
+      }
 
       const existingStrat = db
         .prepare("SELECT * FROM project_brand_strategies WHERE project_id = ?")
@@ -486,7 +537,15 @@ export async function PUT(
       const updatedStrat = db
         .prepare("SELECT * FROM project_brand_strategies WHERE project_id = ?")
         .get(projectId) as StrategyRow | undefined;
-      return buildWorkspacePayload(proj, updatedStrat, saved);
+      return {
+        brandWorkspace: buildWorkspacePayload(proj, updatedStrat, saved),
+        brandDescriptionWorkspace: deriveBrandDescriptionWorkspace(db, projectId, {
+          proj,
+          strategyRow: updatedStrat,
+          savedBrief: saved,
+          savedDesc: null,
+        }),
+      };
     });
 
     return NextResponse.json({
@@ -496,9 +555,10 @@ export async function PUT(
           ? "Marka belgesi onaylandı."
           : "Marka ve niş bilgileri başarıyla kaydedildi.",
       brandWorkspace,
+      brandDescriptionWorkspace,
     });
   } catch (err) {
-    return mapErrorResponse(err);
+    return mapHttpErrorResponse(err);
   }
 }
 
@@ -507,31 +567,39 @@ export async function POST(
   { params }: { params: Promise<{ projectId: string }> },
 ) {
   const { projectId } = await params;
+  const db = getDatabase()!;
 
   let body: Record<string, unknown>;
   try {
-    const parsed = await request.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ success: false, error: "Geçersiz JSON gövdesi." }, { status: 400 });
+    body = await readJsonBody(request);
+  } catch (err) {
+    return mapHttpErrorResponse(err, 400);
   }
 
-  const db = getDatabase()!;
   let generationToken = "";
   let runBrandName = "";
   let runBrandDescription = "";
   let runSocialChannels: string[] = [];
   let runCompetitors: string[] = [];
-  let isStructuredMode = false;
 
   try {
+    const isNewDescriptionMode = body.descriptionRevision !== undefined;
+    if (isNewDescriptionMode) {
+      if (
+        typeof body.descriptionRevision !== "number" ||
+        !Number.isSafeInteger(body.descriptionRevision) ||
+        body.descriptionRevision < 0
+      ) {
+        throw new HttpError(400, "Geçersiz descriptionRevision değeri.");
+      }
+      // Ensure additive description table exists before opening BEGIN IMMEDIATE
+      migrateBrandDescriptions(db);
+    }
+
     inTransaction(db, () => {
       const proj = db
-        .prepare("SELECT id, name FROM projects WHERE id = ?")
-        .get(projectId) as { id: string; name: string } | undefined;
+        .prepare("SELECT id, name, brand_json FROM projects WHERE id = ?")
+        .get(projectId) as { id: string; name: string; brand_json: string } | undefined;
       if (!proj) throw new HttpError(404, "Proje bulunamadı.");
 
       const existing = db
@@ -544,12 +612,155 @@ export async function POST(
         );
       }
 
-      const savedBrief = readBrief(db, projectId);
+      expireStaleDescriptionRuns(db, Date.now());
+      if (getActiveDescriptionRun(db, projectId)) {
+        throw new HttpError(409, "Marka açıklaması hazırlanıyor; tamamlanınca tekrar deneyin.");
+      }
+
       generationToken = `pending:${randomUUID()}`;
       const lockTime = new Date().toISOString();
+      const savedDesc = readDescription(db, projectId);
+
+      if (isNewDescriptionMode) {
+        const expectedRev = body.descriptionRevision as number;
+        runBrandName = ((existing?.brand_name as string) || proj.name || "").trim();
+        if (!runBrandName) {
+          throw new HttpError(400, "Marka adı zorunludur.");
+        }
+        runSocialChannels = existing
+          ? (JSON.parse(existing.social_channels_json || "[]") as string[])
+          : [...SUPPORTED_CHANNELS];
+        runCompetitors = existing
+          ? (JSON.parse(existing.competitors_json || "[]") as string[])
+          : [];
+
+        if (savedDesc) {
+          if (expectedRev !== savedDesc.revision) {
+            throw new HttpError(
+              409,
+              "Marka açıklaması değişti; güncel sürümü yükleyip tekrar deneyin.",
+            );
+          }
+          if (!savedDesc.description.trim()) {
+            throw new HttpError(
+              409,
+              "Marka açıklaması boş; strateji üretmeden önce açıklama ekleyin.",
+            );
+          }
+
+          runBrandDescription = savedDesc.description;
+          const pendingHash = descriptionContextHash(
+            runBrandName,
+            runBrandDescription,
+            runSocialChannels,
+            runCompetitors,
+          );
+
+          db.prepare(
+            `INSERT INTO project_brand_strategies (
+              project_id, brand_name, brand_description, social_channels_json, competitors_json,
+              generation_status, current_run_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'generating', ?, ?, ?)
+            ON CONFLICT(project_id) DO UPDATE SET
+              brand_name = excluded.brand_name,
+              brand_description = excluded.brand_description,
+              social_channels_json = excluded.social_channels_json,
+              competitors_json = excluded.competitors_json,
+              generation_status = 'generating',
+              current_run_id = excluded.current_run_id,
+              updated_at = excluded.updated_at`,
+          ).run(
+            projectId,
+            runBrandName,
+            runBrandDescription,
+            JSON.stringify(runSocialChannels),
+            JSON.stringify(runCompetitors),
+            generationToken,
+            lockTime,
+            lockTime,
+          );
+
+          db.prepare(
+            `UPDATE project_brand_descriptions
+             SET pending_context_hash = ?, pending_run_id = ?, updated_at = ?
+             WHERE project_id = ?`,
+          ).run(pendingHash, generationToken, lockTime, projectId);
+        } else {
+          // Legacy prefill resolution + atomic migration on explicit POST
+          if (expectedRev !== 0) {
+            throw new HttpError(
+              409,
+              "Marka açıklaması değişti; güncel sürümü yükleyip tekrar deneyin.",
+            );
+          }
+
+          const oldBrief = readBrief(db, projectId);
+          const fallback =
+            existing && typeof existing.brand_description === "string"
+              ? existing.brand_description
+              : "";
+          const resolved = resolveDescription(null, oldBrief?.state ?? null, fallback);
+          if (!resolved.trim()) {
+            throw new HttpError(
+              409,
+              "Marka açıklaması hazırlanıyor; tamamlanınca tekrar deneyin.",
+            );
+          }
+
+          runBrandDescription = resolved;
+          const pendingHash = descriptionContextHash(
+            runBrandName,
+            runBrandDescription,
+            runSocialChannels,
+            runCompetitors,
+          );
+
+          db.prepare(
+            `INSERT INTO project_brand_strategies (
+              project_id, brand_name, brand_description, social_channels_json, competitors_json,
+              generation_status, current_run_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'generating', ?, ?, ?)
+            ON CONFLICT(project_id) DO UPDATE SET
+              brand_name = excluded.brand_name,
+              brand_description = excluded.brand_description,
+              social_channels_json = excluded.social_channels_json,
+              competitors_json = excluded.competitors_json,
+              generation_status = 'generating',
+              current_run_id = excluded.current_run_id,
+              updated_at = excluded.updated_at`,
+          ).run(
+            projectId,
+            runBrandName,
+            runBrandDescription,
+            JSON.stringify(runSocialChannels),
+            JSON.stringify(runCompetitors),
+            generationToken,
+            lockTime,
+            lockTime,
+          );
+
+          migrateLegacyDescriptionForStrategyStartTx(db, projectId, {
+            description: runBrandDescription,
+            provenance: oldBrief?.state.provenance ?? null,
+            pendingHash,
+            pendingRunId: generationToken,
+            now: lockTime,
+          });
+        }
+        return;
+      }
+
+      // Old client compatibility branches (only when no new description row exists)
+      if (savedDesc) {
+        throw new HttpError(
+          409,
+          "Bu projede tek marka açıklaması kullanılıyor; descriptionRevision ile tekrar deneyin.",
+        );
+      }
+
+      const savedBrief = readBrief(db, projectId);
 
       if (savedBrief) {
-        isStructuredMode = true;
         if (
           typeof body.brandRevision !== "number" ||
           !Number.isSafeInteger(body.brandRevision)
@@ -627,7 +838,10 @@ export async function POST(
           ? body.socialChannels.filter((c): c is string => typeof c === "string")
           : ["Instagram", "TikTok", "YouTube"];
         runCompetitors = Array.isArray(body.competitors)
-          ? body.competitors.filter((c): c is string => typeof c === "string").map((c) => c.trim()).filter(Boolean)
+          ? body.competitors
+              .filter((c): c is string => typeof c === "string")
+              .map((c) => c.trim())
+              .filter(Boolean)
           : [];
 
         db.prepare(
@@ -656,7 +870,7 @@ export async function POST(
       }
     });
   } catch (err) {
-    return mapErrorResponse(err);
+    return mapHttpErrorResponse(err);
   }
 
   let expectedRunId = generationToken;
@@ -718,10 +932,6 @@ export async function POST(
       );
     }
 
-    if (isStructuredMode) {
-      // Ensure brand_json was untouched in structured mode (handled by finalizeStrategyResult)
-    }
-
     return NextResponse.json({
       success: true,
       message: "Strateji ve içerik fikirleri başarıyla oluşturuldu.",
@@ -741,7 +951,7 @@ export async function POST(
   }
 }
 
-// DELETE: Stratejiyi ve fikirleri tamamen sıfırla
+// DELETE: Stratejiyi ve fikirleri tamamen sıfırla (yeni açıklama kaydı korunur)
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ projectId: string }> },
@@ -750,40 +960,11 @@ export async function DELETE(
   const db = getDatabase()!;
 
   try {
+    // GrowthStore.reset owns its own BEGIN IMMEDIATE transaction
     new GrowthStore(db).reset(projectId);
+    resetStrategyAndClearPending(db, projectId);
   } catch (err) {
-    return mapErrorResponse(err, 500);
-  }
-
-  db.prepare("DELETE FROM project_strategy_ideas WHERE project_id = ?").run(projectId);
-
-  const now = new Date().toISOString();
-  db.prepare(
-    `UPDATE project_brand_strategies SET
-      brand_identity_json = '{}',
-      competitor_analysis_json = '{}',
-      audience_voc_json = '{}',
-      growth_strategy_json = '{}',
-      generation_status = 'idle',
-      current_run_id = '',
-      skills_used_json = '[]',
-      updated_at = ?
-    WHERE project_id = ?`,
-  ).run(now, projectId);
-
-  if (
-    db
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='project_brand_briefs'")
-      .get()
-  ) {
-    db.prepare(
-      `UPDATE project_brand_briefs
-       SET strategy_context_hash = '',
-           pending_context_hash = '',
-           pending_run_id = '',
-           updated_at = ?
-       WHERE project_id = ?`,
-    ).run(now, projectId);
+    return mapHttpErrorResponse(err, 500);
   }
 
   return NextResponse.json({

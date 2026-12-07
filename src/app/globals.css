@@ -2881,7 +2881,106 @@ button { cursor:pointer; }
   vertical-align: middle;
 }
 
+.strategy-description-editor {
+  min-width: 0;
+  margin-top: 14px;
+  border: 1px solid #e9eaf0;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--surface, #fff);
+}
+
+.strategy-description-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.strategy-description-header h4 {
+  margin: 0;
+  font: 700 14px "Manrope", sans-serif;
+  color: var(--text);
+}
+
+.strategy-description-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.strategy-description-editor textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 300px;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.strategy-description-editor textarea:disabled {
+  background: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.strategy-description-details {
+  margin-top: 12px;
+  border-top: 1px solid #e9eaf0;
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.strategy-description-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #475569;
+}
+
+.strategy-description-notice {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.strategy-description-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 @media (max-width: 680px) {
+  .strategy-description-editor {
+    padding: 12px;
+  }
+  .strategy-description-notice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .strategy-description-notice-actions {
+    width: 100%;
+  }
+  .strategy-description-notice-actions button {
+    flex: 1 1 auto;
+  }
   .strategy-main-nav-bar {
     flex-wrap: wrap;
     width: 100%;

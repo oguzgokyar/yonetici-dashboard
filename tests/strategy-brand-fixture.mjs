@@ -3,10 +3,10 @@ import { DatabaseSync } from 'node:sqlite';
 export function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT, brand_json TEXT);
-    INSERT INTO projects VALUES
-      ('p', 'Atölye Hanem', '{"description":"Eski açıklama","audience":"Ebeveynler"}'),
-      ('other', 'Diğer', '{}');
+    CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT, brand_json TEXT, brand_concept_json TEXT DEFAULT '{}');
+    INSERT INTO projects(id, name, brand_json, brand_concept_json) VALUES
+      ('p', 'Atölye Hanem', '{"description":"Eski açıklama","audience":"Ebeveynler"}', '{}'),
+      ('other', 'Diğer', '{}', '{}');
     CREATE TABLE project_brand_strategies (
       project_id TEXT PRIMARY KEY REFERENCES projects(id),
       brand_name TEXT DEFAULT '',

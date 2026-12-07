@@ -37,23 +37,47 @@ import {
 } from "@/lib/strategy-constants";
 
 import type { StrategyOverview, StrategyIdea } from "@/lib/strategy-types";
-import {
-  DOCUMENT_FIELDS,
-  documentStatus,
-  hasDocumentContent,
-  normalizeProvenance,
-  normalizeState,
-  type BrandBriefState,
-  type BrandDocument,
-  type BrandWorkspacePayload,
-} from "@/lib/strategy-brand-brief";
-import { BrandBriefEditor } from "./brand-brief-editor";
+import type { BrandDocumentProvenance } from "@/lib/strategy-brand-brief";
+import type {
+  BrandDescriptionSource,
+  BrandDescriptionWorkspace,
+  SiteSource,
+} from "@/lib/brand-description";
+import { BrandDescriptionEditor } from "./brand-description-editor";
 import { PlatformGrowthPanel } from "./platform-growth-panel";
 import { SeriesPlanner } from "./series-planner";
 
 type ColumnData = {
   suggested: StrategyIdea[];
   hidden: StrategyIdea[];
+};
+
+type PublicDescriptionRun = {
+  id: string;
+  projectId: string;
+  mode: "ensure" | "refresh";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  baseRevision: number;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  artifact: {
+    description: string;
+    provenance: BrandDocumentProvenance;
+    sources: SiteSource[];
+    warnings: string[];
+    generatedTextHash: string;
+  } | null;
+};
+
+type CandidateArtifact = {
+  runId: string;
+  baseRevision: number;
+  description: string;
+  provenance: BrandDocumentProvenance;
+  sources: SiteSource[];
+  warnings: string[];
+  isAlreadySaved?: boolean;
 };
 
 type StrategyResponse = {
@@ -81,7 +105,7 @@ type StrategyResponse = {
     competitors: string[];
   };
   columns: Record<ColumnType, ColumnData>;
-  brandWorkspace?: BrandWorkspacePayload;
+  brandDescriptionWorkspace?: BrandDescriptionWorkspace;
   error?: string;
 };
 
@@ -89,13 +113,44 @@ function buildBaselineKey(
   name: string,
   channels: string[],
   competitors: string,
-  workspace: BrandBriefState,
+  description: string,
 ): string {
-  return JSON.stringify([name, channels, competitors, workspace]);
+  return JSON.stringify([name, channels, competitors, description]);
 }
 
-function docsEqualTrimmed(a: BrandDocument, b: BrandDocument): boolean {
-  return DOCUMENT_FIELDS.every(([key]) => a[key].trim() === b[key].trim());
+function candidateStorageKey(projectId: string): string {
+  return `brand_description_candidate_${projectId}`;
+}
+
+function readStoredCandidate(projectId: string): { runId: string; baseRevision: number } | null {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(candidateStorageKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { runId?: unknown; baseRevision?: unknown };
+    if (typeof parsed.runId === "string" && typeof parsed.baseRevision === "number") {
+      return { runId: parsed.runId, baseRevision: parsed.baseRevision };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredCandidate(
+  projectId: string,
+  value: { runId: string; baseRevision: number } | null,
+): void {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    if (value) {
+      window.sessionStorage.setItem(candidateStorageKey(projectId), JSON.stringify(value));
+    } else {
+      window.sessionStorage.removeItem(candidateStorageKey(projectId));
+    }
+  } catch {
+    // Ignore storage quota/sandbox errors
+  }
 }
 
 function parseCompetitorsList(text: string): string[] {
@@ -168,11 +223,12 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
   const [generating, setGenerating] = useState(false);
   const [generationPhase, setGenerationPhase] = useState<number>(1);
   const [savingBrand, setSavingBrand] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [data, setData] = useState<StrategyResponse | null>(null);
 
   // Form inputs
   const [brandName, setBrandName] = useState("");
-  const [brandDescription, setBrandDescription] = useState("");
   const [socialChannels, setSocialChannels] = useState<string[]>([
     "Instagram",
     "TikTok",
@@ -180,15 +236,32 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
   ]);
   const [competitorsText, setCompetitorsText] = useState("");
 
-  // Structured Brand Brief & Specialist Document Workspace
-  const [workspaceState, setWorkspaceState] = useState<BrandBriefState>(() => normalizeState());
-  const [workspaceMode, setWorkspaceMode] = useState<"legacy" | "structured">("legacy");
-  const [workspaceRevision, setWorkspaceRevision] = useState<number>(0);
+  // Single Unified Brand Description Workspace
+  const [descriptionText, setDescriptionText] = useState("");
+  const [descriptionRevision, setDescriptionRevision] = useState<number>(0);
+  const [descriptionSource, setDescriptionSource] = useState<BrandDescriptionSource>("none");
+  const [descriptionProvenance, setDescriptionProvenance] =
+    useState<BrandDocumentProvenance | null>(null);
+  const [descriptionSources, setDescriptionSources] = useState<SiteSource[]>([]);
+  const [descriptionWarnings, setDescriptionWarnings] = useState<string[]>([]);
   const [strategyStale, setStrategyStale] = useState<boolean>(false);
+  const [editing, setEditing] = useState<boolean>(false);
+  const [candidateRunId, setCandidateRunId] = useState<string | null>(null);
+  const [candidateOriginalText, setCandidateOriginalText] = useState<string | null>(null);
+  const [availableCandidate, setAvailableCandidate] = useState<CandidateArtifact | null>(null);
+  const [remoteChanged, setRemoteChanged] = useState<{
+    revision: number;
+    workspace: BrandDescriptionWorkspace;
+  } | null>(null);
+  const [activeDescriptionRun, setActiveDescriptionRun] =
+    useState<BrandDescriptionWorkspace["activeRun"]>(null);
+  const [latestDescriptionRun, setLatestDescriptionRun] =
+    useState<BrandDescriptionWorkspace["latestRun"]>(null);
+  const [descriptionSubmitting, setDescriptionSubmitting] = useState<boolean>(false);
+  const [pendingDirtyPrompt, setPendingDirtyPrompt] = useState<"strategy" | "refresh" | null>(
+    null,
+  );
   const [baselineKey, setBaselineKey] = useState<string>("");
-  const [provenanceReceipt, setProvenanceReceipt] = useState<string | null>(null);
-  const [aiOriginalDoc, setAiOriginalDoc] = useState<BrandDocument | null>(null);
-  const [documentBusy, setDocumentBusy] = useState<boolean>(false);
   const [brandFeedback, setBrandFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -197,12 +270,40 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
   const activeProjectIdRef = useRef(projectId);
   const projectEpochRef = useRef(0);
   const mutationLockRef = useRef(false);
-  const docRequestIdRef = useRef(0);
-  const latestSnapshotRef = useRef({ projectId, brandName, workspaceState });
+  const descriptionPollEpochRef = useRef(0);
+  const ensureTriggeredEpochRef = useRef<number | null>(null);
+  const latestStateRef = useRef({
+    projectId,
+    brandName,
+    socialChannels,
+    competitorsText,
+    descriptionText,
+    descriptionRevision,
+    baselineKey,
+    candidateRunId,
+  });
 
   useEffect(() => {
-    latestSnapshotRef.current = { projectId, brandName, workspaceState };
-  }, [projectId, brandName, workspaceState]);
+    latestStateRef.current = {
+      projectId,
+      brandName,
+      socialChannels,
+      competitorsText,
+      descriptionText,
+      descriptionRevision,
+      baselineKey,
+      candidateRunId,
+    };
+  }, [
+    projectId,
+    brandName,
+    socialChannels,
+    competitorsText,
+    descriptionText,
+    descriptionRevision,
+    baselineKey,
+    candidateRunId,
+  ]);
 
   // Primary 2-Tab Navigation: "Strateji Kokpiti" vs "İçerik Önerileri"
   const [mainTab, setMainTab] = useState<MainTab>("cockpit");
@@ -247,6 +348,46 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
   const [modalSubmitting, setModalSubmitting] = useState(false);
   const [resettingIdeas, setResettingIdeas] = useState(false);
 
+  const hydrateDescriptionWorkspace = useCallback(
+    (
+      ws: BrandDescriptionWorkspace,
+      metadata: { name: string; channels: string[]; competitorsText: string },
+    ) => {
+      setDescriptionText(ws.description);
+      setDescriptionRevision(ws.revision);
+      setDescriptionSource(ws.source);
+      setDescriptionProvenance(ws.provenance);
+      setDescriptionSources(ws.sources || []);
+      setDescriptionWarnings(ws.warnings || []);
+      setStrategyStale(Boolean(ws.strategyStale));
+      setActiveDescriptionRun(ws.activeRun ?? null);
+      setLatestDescriptionRun(ws.latestRun ?? null);
+      setCandidateRunId(null);
+      setCandidateOriginalText(null);
+      setAvailableCandidate(null);
+      setRemoteChanged(null);
+      setPendingDirtyPrompt(null);
+      const nextBase = buildBaselineKey(
+        metadata.name,
+        metadata.channels,
+        metadata.competitorsText,
+        ws.description,
+      );
+      setBaselineKey(nextBase);
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        brandName: metadata.name,
+        socialChannels: metadata.channels,
+        competitorsText: metadata.competitorsText,
+        descriptionText: ws.description,
+        descriptionRevision: ws.revision,
+        baselineKey: nextBase,
+        candidateRunId: null,
+      };
+    },
+    [],
+  );
+
   const applyStrategyResponse = useCallback(
     (json: StrategyResponse, { hydrateInputs }: { hydrateInputs: boolean }) => {
       setData(json);
@@ -265,48 +406,215 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
         setGenerating(false);
       }
 
-      if (json.brandWorkspace) {
-        setWorkspaceMode(json.brandWorkspace.mode);
-        setWorkspaceRevision(json.brandWorkspace.revision);
-        setStrategyStale(Boolean(json.brandWorkspace.strategyStale));
-      }
+      const ws = json.brandDescriptionWorkspace;
 
       if (!hydrateInputs) {
+        if (ws) {
+          setStrategyStale(Boolean(ws.strategyStale));
+          setLatestDescriptionRun(ws.latestRun ?? null);
+          const cur = latestStateRef.current;
+          const isCurrentlyDirty =
+            cur.baselineKey !== "" &&
+            buildBaselineKey(
+              cur.brandName,
+              cur.socialChannels,
+              cur.competitorsText,
+              cur.descriptionText,
+            ) !== cur.baselineKey;
+          if (ws.revision !== cur.descriptionRevision) {
+            if (isCurrentlyDirty || cur.candidateRunId !== null) {
+              setRemoteChanged({ revision: ws.revision, workspace: ws });
+            } else {
+              hydrateDescriptionWorkspace(ws, {
+                name: cur.brandName,
+                channels: cur.socialChannels,
+                competitorsText: cur.competitorsText,
+              });
+            }
+          }
+        }
         return;
       }
 
       let nextBrandName = "";
-      let nextBrandDescription = "";
       let nextChannels = ["Instagram", "TikTok", "YouTube"];
       let nextCompetitorsText = "";
 
       if (json.hasStrategy && json.strategy) {
         nextBrandName = json.strategy.brandName || "";
-        nextBrandDescription = json.strategy.brandDescription || "";
         nextChannels = json.strategy.socialChannels || ["Instagram", "TikTok", "YouTube"];
         nextCompetitorsText = (json.strategy.competitors || []).join(", ");
       } else if (json.initialData) {
         nextBrandName = json.initialData.brandName || "";
-        nextBrandDescription = json.initialData.brandDescription || "";
         nextChannels = json.initialData.socialChannels || ["Instagram", "TikTok", "YouTube"];
         nextCompetitorsText = (json.initialData.competitors || []).join(", ");
       }
 
-      const nextWorkspaceState = normalizeState(json.brandWorkspace?.state);
       setBrandName(nextBrandName);
-      setBrandDescription(nextBrandDescription);
       setSocialChannels(nextChannels);
       setCompetitorsText(nextCompetitorsText);
-      setWorkspaceState(nextWorkspaceState);
-      setProvenanceReceipt(null);
-      setAiOriginalDoc(
-        nextWorkspaceState.documentSource === "ai_generated" ? nextWorkspaceState.document : null,
-      );
-      setBaselineKey(
-        buildBaselineKey(nextBrandName, nextChannels, nextCompetitorsText, nextWorkspaceState),
-      );
+      setEditing(false);
+
+      if (ws) {
+        hydrateDescriptionWorkspace(ws, {
+          name: nextBrandName,
+          channels: nextChannels,
+          competitorsText: nextCompetitorsText,
+        });
+        if (!ws.activeRun && ws.latestRun?.status === "failed") {
+          setBrandFeedback({
+            type: "error",
+            message: ws.latestRun.error || "Marka açıklaması hazırlanamadı.",
+          });
+        }
+      } else {
+        const fallbackDesc =
+          (json.hasStrategy && json.strategy?.brandDescription) ||
+          json.initialData?.brandDescription ||
+          "";
+        hydrateDescriptionWorkspace(
+          {
+            description: fallbackDesc,
+            revision: 0,
+            source: fallbackDesc.trim() ? "legacy" : "none",
+            provenance: null,
+            sources: [],
+            warnings: [],
+            strategyStale: false,
+            activeRun: null,
+            latestRun: null,
+          },
+          {
+            name: nextBrandName,
+            channels: nextChannels,
+            competitorsText: nextCompetitorsText,
+          },
+        );
+      }
     },
-    [],
+    [hydrateDescriptionWorkspace],
+  );
+
+  const enqueueBrandDocument = useCallback(
+    async (
+      targetProjectId: string,
+      reqEpoch: number,
+      mode: "ensure" | "refresh",
+      expectedRevision: number,
+      retry = false,
+    ): Promise<boolean> => {
+      if (mutationLockRef.current) return false;
+      mutationLockRef.current = true;
+      setDescriptionSubmitting(true);
+      setBrandFeedback(null);
+
+      try {
+        const res = await fetch(
+          `/api/projects/${targetProjectId}/strategy/brand-document`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode,
+              expectedRevision,
+              ...(retry ? { retry: true } : {}),
+            }),
+          },
+        );
+        const json = await res.json().catch(() => ({}));
+        if (
+          activeProjectIdRef.current !== targetProjectId ||
+          projectEpochRef.current !== reqEpoch
+        ) {
+          return false;
+        }
+
+        if (
+          res.status === 202 ||
+          (res.ok && json.success && (json.reason === "enqueued" || json.reason === "active"))
+        ) {
+          descriptionPollEpochRef.current += 1;
+          const nextRun = json.run
+            ? {
+                id: json.run.id as string,
+                mode: json.run.mode as "ensure" | "refresh",
+                status: json.run.status as "queued" | "running",
+              }
+            : json.runId
+            ? { id: json.runId as string, mode, status: "queued" as const }
+            : null;
+          setActiveDescriptionRun(nextRun);
+          if (mode === "refresh" && nextRun) {
+            writeStoredCandidate(targetProjectId, {
+              runId: nextRun.id,
+              baseRevision: expectedRevision,
+            });
+          }
+          return true;
+        }
+
+        if (res.ok && json.success && json.reason === "failed_dedupe") {
+          setLatestDescriptionRun(
+            json.workspace?.latestRun ?? {
+              id: json.runId || "",
+              status: "failed",
+              error: json.run?.error || "Marka açıklaması hazırlanamadı.",
+            },
+          );
+          setBrandFeedback({
+            type: "error",
+            message: json.run?.error || "Marka açıklaması hazırlanamadı.",
+          });
+          return false;
+        }
+
+        if (res.ok && json.success && json.reason === "already_exists" && json.workspace) {
+          const cur = latestStateRef.current;
+          const isCurrentlyDirty =
+            cur.baselineKey !== "" &&
+            buildBaselineKey(
+              cur.brandName,
+              cur.socialChannels,
+              cur.competitorsText,
+              cur.descriptionText,
+            ) !== cur.baselineKey;
+          if (!isCurrentlyDirty && cur.candidateRunId === null) {
+            hydrateDescriptionWorkspace(json.workspace as BrandDescriptionWorkspace, {
+              name: cur.brandName,
+              channels: cur.socialChannels,
+              competitorsText: cur.competitorsText,
+            });
+          }
+          return true;
+        }
+
+        setBrandFeedback({
+          type: "error",
+          message: json.error || "Marka açıklaması hazırlanamadı.",
+        });
+        return false;
+      } catch (e: unknown) {
+        if (
+          activeProjectIdRef.current === targetProjectId &&
+          projectEpochRef.current === reqEpoch
+        ) {
+          setBrandFeedback({
+            type: "error",
+            message: e instanceof Error ? e.message : "Marka açıklaması hazırlanamadı.",
+          });
+        }
+        return false;
+      } finally {
+        if (
+          activeProjectIdRef.current === targetProjectId &&
+          projectEpochRef.current === reqEpoch
+        ) {
+          mutationLockRef.current = false;
+          setDescriptionSubmitting(false);
+        }
+      }
+    },
+    [hydrateDescriptionWorkspace],
   );
 
   const loadStrategy = useCallback(
@@ -321,7 +629,7 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
         if (activeProjectIdRef.current !== reqProjectId || projectEpochRef.current !== reqEpoch) {
           return null;
         }
-        if (!res.ok && !json.success) {
+        if (!res.ok || !json.success) {
           return null;
         }
         applyStrategyResponse(json, { hydrateInputs });
@@ -337,12 +645,13 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
   useEffect(() => {
     let ignore = false;
     let hydratedThisEpoch = false;
+    const abortController = new AbortController();
     activeProjectIdRef.current = projectId;
     projectEpochRef.current += 1;
+    descriptionPollEpochRef.current += 1;
     const reqEpoch = projectEpochRef.current;
     const reqProjectId = projectId;
     mutationLockRef.current = false;
-    docRequestIdRef.current += 1;
 
     Promise.resolve().then(() => {
       if (
@@ -353,35 +662,148 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
       ) {
         return;
       }
+      setHydrated(false);
+      setLoadError(null);
       setData(null);
       setBrandName("");
-      setBrandDescription("");
       setSocialChannels(["Instagram", "TikTok", "YouTube"]);
       setCompetitorsText("");
-      setWorkspaceState(normalizeState());
-      setWorkspaceMode("legacy");
-      setWorkspaceRevision(0);
+      setDescriptionText("");
+      setDescriptionRevision(0);
+      setDescriptionSource("none");
+      setDescriptionProvenance(null);
+      setDescriptionSources([]);
+      setDescriptionWarnings([]);
       setStrategyStale(false);
+      setEditing(false);
+      setCandidateRunId(null);
+      setCandidateOriginalText(null);
+      setAvailableCandidate(null);
+      setRemoteChanged(null);
+      setActiveDescriptionRun(null);
+      setLatestDescriptionRun(null);
+      setPendingDirtyPrompt(null);
       setBaselineKey("");
-      setProvenanceReceipt(null);
-      setAiOriginalDoc(null);
       setGenerating(false);
       setSavingBrand(false);
-      setDocumentBusy(false);
+      setDescriptionSubmitting(false);
       setBrandFeedback(null);
     });
 
-    fetch(`/api/projects/${reqProjectId}/strategy`, { cache: "no-store" })
-      .then((res) => res.json())
-      .then((json: StrategyResponse) => {
+    fetch(`/api/projects/${reqProjectId}/strategy`, {
+      cache: "no-store",
+      signal: abortController.signal,
+    })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => ({}))) as StrategyResponse;
+        return { ok: res.ok, json };
+      })
+      .then(async ({ ok, json }) => {
         if (ignore || activeProjectIdRef.current !== reqProjectId || projectEpochRef.current !== reqEpoch) {
           return;
         }
         hydratedThisEpoch = true;
+        if (!ok || !json.success) {
+          const msg = json.error || "Strateji verileri yüklenemedi.";
+          setHydrated(false);
+          setLoadError(msg);
+          setBrandFeedback({ type: "error", message: msg });
+          return;
+        }
+
+        setHydrated(true);
+        setLoadError(null);
         applyStrategyResponse(json, { hydrateInputs: true });
+
+        const ws = json.brandDescriptionWorkspace;
+        if (!ws) return;
+
+        if (ws.activeRun) {
+          return;
+        }
+
+        const storedCandidate = readStoredCandidate(reqProjectId);
+        if (
+          storedCandidate &&
+          ws.latestRun?.status === "completed" &&
+          ws.latestRun.id === storedCandidate.runId &&
+          storedCandidate.baseRevision === ws.revision
+        ) {
+          try {
+            const runRes = await fetch(
+              `/api/projects/${reqProjectId}/strategy/brand-document?runId=${encodeURIComponent(ws.latestRun.id)}`,
+              { cache: "no-store", signal: abortController.signal },
+            );
+            const runJson = (await runRes.json().catch(() => ({}))) as {
+              success?: boolean;
+              run?: PublicDescriptionRun;
+            };
+            if (
+              ignore ||
+              activeProjectIdRef.current !== reqProjectId ||
+              projectEpochRef.current !== reqEpoch
+            ) {
+              return;
+            }
+            if (
+              runRes.ok &&
+              runJson.success &&
+              runJson.run?.status === "completed" &&
+              runJson.run.mode === "refresh" &&
+              runJson.run.artifact &&
+              runJson.run.baseRevision === ws.revision
+            ) {
+              const art = runJson.run.artifact;
+              setDescriptionText(art.description);
+              setDescriptionProvenance(art.provenance);
+              setDescriptionSources(art.sources);
+              setDescriptionWarnings(art.warnings);
+              setDescriptionSource("ai_generated");
+              setCandidateRunId(runJson.run.id);
+              setCandidateOriginalText(art.description);
+              latestStateRef.current = {
+                ...latestStateRef.current,
+                descriptionText: art.description,
+                candidateRunId: runJson.run.id,
+              };
+              setBrandFeedback({
+                type: "success",
+                message:
+                  "Kaydedilmemiş aday marka açıklaması geri yüklendi. Uygulamak için Bilgileri Kaydet’e basın.",
+              });
+              return;
+            }
+            writeStoredCandidate(reqProjectId, null);
+          } catch {
+            // Non-fatal candidate restore failure
+          }
+        }
+
+        if (
+          ws.source === "none" &&
+          ws.description.trim() === "" &&
+          ws.revision === 0 &&
+          !ws.activeRun &&
+          !ws.latestRun &&
+          json.strategy?.generationStatus !== "generating" &&
+          ensureTriggeredEpochRef.current !== reqEpoch
+        ) {
+          ensureTriggeredEpochRef.current = reqEpoch;
+          void enqueueBrandDocument(reqProjectId, reqEpoch, "ensure", 0, false);
+        }
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
+        if (ignore || activeProjectIdRef.current !== reqProjectId || projectEpochRef.current !== reqEpoch) {
+          return;
+        }
+        if (e instanceof Error && e.name === "AbortError") {
+          return;
+        }
         console.error("Load strategy error:", e);
+        const msg = e instanceof Error ? e.message : "Strateji verileri yüklenemedi.";
+        setHydrated(false);
+        setLoadError(msg);
+        setBrandFeedback({ type: "error", message: msg });
       });
 
     const handleIdeaAdded = (e: Event) => {
@@ -409,11 +831,12 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
 
     return () => {
       ignore = true;
+      abortController.abort();
       window.removeEventListener("hermes_strategy_idea_added", handleIdeaAdded);
     };
-  }, [projectId, applyStrategyResponse]);
+  }, [projectId, applyStrategyResponse, enqueueBrandDocument]);
 
-  // Polling loop when generation is in-flight (survives page refresh; never overwrites user inputs)
+  // Polling loop when full strategy generation is in-flight
   useEffect(() => {
     if (!generating) return;
     const interval = setInterval(async () => {
@@ -436,81 +859,436 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
     };
   }, [generating, projectId, loadStrategy]);
 
-  const busy = generating || savingBrand || documentBusy;
-  const hasDocContent = hasDocumentContent(workspaceState.document);
-  const effectiveDocStatus = documentStatus(brandName, workspaceState);
+  // Polling loop (3s) for active brand description ensure/refresh job
+  const activeDescriptionRunId = activeDescriptionRun?.id ?? null;
+  useEffect(() => {
+    if (!activeDescriptionRunId) return;
+    const targetRunId = activeDescriptionRunId;
+    const reqProjectId = projectId;
+    const reqEpoch = projectEpochRef.current;
+    const pollEpoch = descriptionPollEpochRef.current;
+    const abortController = new AbortController();
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/projects/${reqProjectId}/strategy/brand-document?runId=${encodeURIComponent(targetRunId)}`,
+          { cache: "no-store", signal: abortController.signal },
+        );
+        const json = (await res.json().catch(() => ({}))) as {
+          success?: boolean;
+          error?: string;
+          run?: PublicDescriptionRun;
+          workspace?: BrandDescriptionWorkspace;
+        };
+
+        if (
+          activeProjectIdRef.current !== reqProjectId ||
+          projectEpochRef.current !== reqEpoch ||
+          descriptionPollEpochRef.current !== pollEpoch
+        ) {
+          return;
+        }
+
+        if (!res.ok || !json.success || !json.run) {
+          setActiveDescriptionRun(null);
+          setBrandFeedback({
+            type: "error",
+            message: json.error || "Marka açıklaması durumu kontrol edilemedi.",
+          });
+          return;
+        }
+
+        const run = json.run;
+        const ws = json.workspace;
+        const cur = latestStateRef.current;
+        const isCurrentlyDirty =
+          cur.baselineKey !== "" &&
+          buildBaselineKey(
+            cur.brandName,
+            cur.socialChannels,
+            cur.competitorsText,
+            cur.descriptionText,
+          ) !== cur.baselineKey;
+
+        if (run.status === "queued" || run.status === "running") {
+          setActiveDescriptionRun({
+            id: run.id,
+            mode: run.mode,
+            status: run.status,
+          });
+          if (ws && ws.revision !== cur.descriptionRevision) {
+            setRemoteChanged({ revision: ws.revision, workspace: ws });
+          }
+          return;
+        }
+
+        setActiveDescriptionRun(null);
+        if (run.status === "completed") {
+          setLatestDescriptionRun({ id: run.id, status: "completed", error: null });
+
+          if (run.mode === "ensure" && ws) {
+            if (!isCurrentlyDirty && cur.candidateRunId === null) {
+              hydrateDescriptionWorkspace(ws, {
+                name: cur.brandName,
+                channels: cur.socialChannels,
+                competitorsText: cur.competitorsText,
+              });
+              setBrandFeedback({
+                type: "success",
+                message: "Marka açıklaması site ve proje bilgilerinden hazırlandı.",
+              });
+            } else if (ws.provenance || ws.description) {
+              setAvailableCandidate({
+                runId: run.id,
+                baseRevision: ws.revision,
+                description: ws.description,
+                provenance: ws.provenance ?? (run.artifact?.provenance as BrandDocumentProvenance),
+                sources: ws.sources,
+                warnings: ws.warnings,
+                isAlreadySaved: ws.revision > cur.descriptionRevision,
+              });
+              if (ws.revision !== cur.descriptionRevision) {
+                setRemoteChanged({ revision: ws.revision, workspace: ws });
+              }
+            }
+          } else if (run.mode === "refresh" && run.artifact) {
+            writeStoredCandidate(reqProjectId, {
+              runId: run.id,
+              baseRevision: run.baseRevision,
+            });
+            if (
+              !isCurrentlyDirty &&
+              cur.candidateRunId === null &&
+              run.baseRevision === cur.descriptionRevision
+            ) {
+              const art = run.artifact;
+              setDescriptionText(art.description);
+              setDescriptionProvenance(art.provenance);
+              setDescriptionSources(art.sources);
+              setDescriptionWarnings(art.warnings);
+              setDescriptionSource("ai_generated");
+              setCandidateRunId(run.id);
+              setCandidateOriginalText(art.description);
+              latestStateRef.current = {
+                ...latestStateRef.current,
+                descriptionText: art.description,
+                candidateRunId: run.id,
+              };
+              setBrandFeedback({
+                type: "success",
+                message:
+                  "Yeni marka açıklaması taslağı hazırlandı. Mevcut kaydı güncellemek için Bilgileri Kaydet’e basın.",
+              });
+            } else {
+              setAvailableCandidate({
+                runId: run.id,
+                baseRevision: run.baseRevision,
+                description: run.artifact.description,
+                provenance: run.artifact.provenance,
+                sources: run.artifact.sources,
+                warnings: run.artifact.warnings,
+              });
+            }
+          }
+          return;
+        }
+
+        if (run.status === "failed") {
+          writeStoredCandidate(reqProjectId, null);
+          setLatestDescriptionRun({ id: run.id, status: "failed", error: run.error });
+          setBrandFeedback({
+            type: "error",
+            message: run.error || "Marka açıklaması hazırlanamadı.",
+          });
+          return;
+        }
+
+        if (run.status === "cancelled") {
+          setLatestDescriptionRun({ id: run.id, status: "cancelled", error: run.error });
+        }
+      } catch (e: unknown) {
+        if (e instanceof Error && e.name === "AbortError") {
+          return;
+        }
+      }
+    }, 3000);
+
+    return () => {
+      clearInterval(interval);
+      abortController.abort();
+    };
+  }, [activeDescriptionRunId, projectId, hydrateDescriptionWorkspace]);
+
+  const busyFullStrategy = generating || savingBrand || descriptionSubmitting;
+  const descriptionJobActive = activeDescriptionRun !== null;
   const isDirty =
     baselineKey !== "" &&
-    buildBaselineKey(brandName, socialChannels, competitorsText, workspaceState) !== baselineKey;
-  const approveDisabled =
-    busy ||
-    !brandName.trim() ||
-    (workspaceMode === "structured" && effectiveDocStatus === "approved" && !isDirty);
+    buildBaselineKey(brandName, socialChannels, competitorsText, descriptionText) !== baselineKey;
+  const hasUnsavedChanges = isDirty || candidateRunId !== null;
 
-  function handleWorkspaceChange(next: BrandBriefState) {
-    const hasDoc = hasDocumentContent(next.document);
-    if (!hasDoc) {
-      setProvenanceReceipt(null);
-      setAiOriginalDoc(null);
-      setWorkspaceState({
-        ...next,
-        provenance: null,
-        documentSource: "none",
-        generatedDocumentHash: "",
+  function handleDescriptionChange(nextValue: string) {
+    setDescriptionText(nextValue);
+    setPendingDirtyPrompt(null);
+    latestStateRef.current.descriptionText = nextValue;
+
+    if (candidateRunId !== null) {
+      setDescriptionSource(
+        nextValue.trim() === (candidateOriginalText ?? "").trim() ? "ai_generated" : "ai_edited",
+      );
+      return;
+    }
+
+    if (nextValue.trim().length === 0) {
+      setDescriptionSource("manual");
+      return;
+    }
+
+    if (descriptionSource === "ai_generated" || descriptionSource === "ai_edited") {
+      setDescriptionSource("ai_edited");
+      return;
+    }
+
+    if (descriptionSource === "none") {
+      setDescriptionSource("manual");
+    }
+  }
+
+  function handleApplyAvailableCandidate() {
+    if (!availableCandidate) return;
+    if (availableCandidate.isAlreadySaved) {
+      const nextWs: BrandDescriptionWorkspace = {
+        description: availableCandidate.description,
+        revision: availableCandidate.baseRevision,
+        source: "ai_generated",
+        provenance: availableCandidate.provenance,
+        sources: availableCandidate.sources,
+        warnings: availableCandidate.warnings,
+        strategyStale: true,
+        activeRun: null,
+        latestRun: latestDescriptionRun,
+      };
+      hydrateDescriptionWorkspace(nextWs, {
+        name: brandName,
+        channels: socialChannels,
+        competitorsText,
+      });
+      setBrandFeedback({
+        type: "success",
+        message: "Sunucudaki yeni marka açıklaması yüklendi.",
       });
       return;
     }
 
-    if (next.provenance) {
-      const isEdited = aiOriginalDoc
-        ? !docsEqualTrimmed(next.document, aiOriginalDoc)
-        : workspaceState.documentSource === "ai_edited" ||
-          !docsEqualTrimmed(next.document, workspaceState.document);
-      setWorkspaceState({
-        ...next,
-        documentSource: isEdited ? "ai_edited" : "ai_generated",
-      });
-      return;
-    }
+    setDescriptionText(availableCandidate.description);
+    setDescriptionProvenance(availableCandidate.provenance);
+    setDescriptionSources(availableCandidate.sources);
+    setDescriptionWarnings(availableCandidate.warnings);
+    setDescriptionSource("ai_generated");
+    setCandidateRunId(availableCandidate.runId);
+    setCandidateOriginalText(availableCandidate.description);
+    setAvailableCandidate(null);
+    latestStateRef.current = {
+      ...latestStateRef.current,
+      descriptionText: availableCandidate.description,
+      candidateRunId: availableCandidate.runId,
+    };
+  }
 
-    setWorkspaceState({
-      ...next,
-      documentSource: "manual",
-      generatedDocumentHash: "",
+  function handleDismissAvailableCandidate() {
+    writeStoredCandidate(projectId, null);
+    setAvailableCandidate(null);
+  }
+
+  function handleLoadRemoteWorkspace() {
+    if (!remoteChanged) return;
+    hydrateDescriptionWorkspace(remoteChanged.workspace, {
+      name: brandName,
+      channels: socialChannels,
+      competitorsText,
+    });
+    setBrandFeedback({
+      type: "success",
+      message: "Sunucudaki güncel marka açıklaması yüklendi.",
     });
   }
 
-  async function handleGenerateFullStrategy(e?: React.FormEvent) {
-    if (e) e.preventDefault();
-    if (busy || mutationLockRef.current) return;
-    if (!brandName.trim()) {
-      setBrandFeedback({ type: "error", message: "Lütfen bir marka / proje adı girin." });
-      return;
+  async function persistBrandDescription(): Promise<BrandDescriptionWorkspace | null> {
+    if (generating || savingBrand || descriptionSubmitting || !hydrated || mutationLockRef.current) {
+      return null;
     }
-
-    if (workspaceMode === "structured") {
-      if (isDirty) {
-        setBrandFeedback({
-          type: "error",
-          message: "Kaydedilmemiş değişiklikler var. Strateji üretmeden önce değişiklikleri kaydedip belgeyi onaylayın.",
-        });
-        return;
-      }
-      if (effectiveDocStatus !== "approved") {
-        setBrandFeedback({
-          type: "error",
-          message: "Strateji üretmeden önce marka belgesini onaylayın.",
-        });
-        return;
-      }
-    } else if (isDirty || hasDocContent) {
+    const trimmedName = brandName.trim();
+    if (!trimmedName) {
+      setBrandFeedback({ type: "error", message: "Lütfen marka adı girin." });
+      return null;
+    }
+    if (socialChannels.length === 0) {
+      setBrandFeedback({ type: "error", message: "En az bir sosyal medya kanalı seçin." });
+      return null;
+    }
+    if (descriptionText.trim().length > 20000) {
       setBrandFeedback({
         type: "error",
-        message: "Kaydedilmemiş marka brifi veya belge değişiklikleriniz var. Önce bilgileri kaydedip marka belgesini onaylayın.",
+        message: "Marka açıklaması en fazla 20000 karakter olabilir.",
       });
-      return;
+      return null;
     }
 
+    const targetProjectId = projectId;
+    const reqEpoch = projectEpochRef.current;
+    const channelsSnapshot = Array.from(new Set(socialChannels));
+    const competitorsSnapshot = parseCompetitorsList(competitorsText);
+
+    mutationLockRef.current = true;
+    setSavingBrand(true);
+    setBrandFeedback(null);
+    setPendingDirtyPrompt(null);
+
+    try {
+      const res = await fetch(`/api/projects/${targetProjectId}/strategy`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brandName: trimmedName,
+          socialChannels: channelsSnapshot,
+          competitors: competitorsSnapshot,
+          brandDescriptionWorkspace: {
+            revision: descriptionRevision,
+            description: descriptionText,
+            generationRunId: candidateRunId ?? null,
+          },
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (activeProjectIdRef.current !== targetProjectId || projectEpochRef.current !== reqEpoch) {
+        return null;
+      }
+
+      if (res.ok && json.success && json.brandDescriptionWorkspace) {
+        descriptionPollEpochRef.current += 1;
+        const savedWs = json.brandDescriptionWorkspace as BrandDescriptionWorkspace;
+        const nextCompText = competitorsSnapshot.join(", ");
+        setBrandName(trimmedName);
+        setSocialChannels(channelsSnapshot);
+        setCompetitorsText(nextCompText);
+        writeStoredCandidate(targetProjectId, null);
+        hydrateDescriptionWorkspace(savedWs, {
+          name: trimmedName,
+          channels: channelsSnapshot,
+          competitorsText: nextCompText,
+        });
+        setData((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            brandDescriptionWorkspace: savedWs,
+            strategy: prev.strategy
+              ? {
+                  ...prev.strategy,
+                  brandName: trimmedName,
+                  brandDescription: savedWs.description,
+                  socialChannels: channelsSnapshot,
+                  competitors: competitorsSnapshot,
+                }
+              : undefined,
+          };
+        });
+        setBrandFeedback({
+          type: "success",
+          message: json.message || "Bilgiler kaydedildi.",
+        });
+        return savedWs;
+      }
+
+      setBrandFeedback({
+        type: "error",
+        message: json.error || "Bilgiler kaydedilemedi.",
+      });
+      return null;
+    } catch (e: unknown) {
+      if (activeProjectIdRef.current === targetProjectId && projectEpochRef.current === reqEpoch) {
+        setBrandFeedback({
+          type: "error",
+          message: e instanceof Error ? e.message : "Bilgiler kaydedilemedi.",
+        });
+      }
+      return null;
+    } finally {
+      if (activeProjectIdRef.current === targetProjectId && projectEpochRef.current === reqEpoch) {
+        mutationLockRef.current = false;
+        setSavingBrand(false);
+      }
+    }
+  }
+
+  function handleSaveBrandOnly() {
+    void persistBrandDescription();
+  }
+
+  function handleRefreshFromSite() {
+    if (
+      busyFullStrategy ||
+      descriptionJobActive ||
+      !hydrated ||
+      mutationLockRef.current
+    ) {
+      return;
+    }
+    if (!brandName.trim()) {
+      setBrandFeedback({ type: "error", message: "Lütfen marka adı girin." });
+      return;
+    }
+    if (hasUnsavedChanges) {
+      setPendingDirtyPrompt("refresh");
+      return;
+    }
+    if (descriptionText.trim().length > 0) {
+      let confirmed = true;
+      try {
+        confirmed =
+          typeof window !== "undefined"
+            ? window.confirm(
+                "Mevcut marka açıklaması korunacak; site ve kayıtlı marka bilgilerinizden yeni bir aday taslak hazırlanacak. Devam etmek istiyor musunuz?",
+              )
+            : true;
+      } catch {
+        confirmed = true;
+      }
+      if (!confirmed) return;
+    }
+    void enqueueBrandDocument(projectId, projectEpochRef.current, "refresh", descriptionRevision);
+  }
+
+  async function handleConfirmSaveAndRefresh() {
+    setPendingDirtyPrompt(null);
+    const saved = await persistBrandDescription();
+    if (!saved) return;
+    await enqueueBrandDocument(projectId, projectEpochRef.current, "refresh", saved.revision);
+  }
+
+  function handleRetryFailedRun() {
+    if (
+      busyFullStrategy ||
+      descriptionJobActive ||
+      !hydrated ||
+      mutationLockRef.current
+    ) {
+      return;
+    }
+    const mode =
+      descriptionSource === "none" && descriptionRevision === 0 ? "ensure" : "refresh";
+    void enqueueBrandDocument(
+      projectId,
+      projectEpochRef.current,
+      mode,
+      descriptionRevision,
+      true,
+    );
+  }
+
+  async function startFullStrategyPost(revisionToUse: number) {
+    if (mutationLockRef.current) return;
     const targetProjectId = projectId;
     const reqEpoch = projectEpochRef.current;
     mutationLockRef.current = true;
@@ -519,21 +1297,10 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
     setBrandFeedback(null);
 
     try {
-      const competitors = parseCompetitorsList(competitorsText);
-      const postPayload =
-        workspaceMode === "structured"
-          ? { brandRevision: workspaceRevision }
-          : {
-              brandName: brandName.trim(),
-              brandDescription,
-              socialChannels,
-              competitors,
-            };
-
       const res = await fetch(`/api/projects/${targetProjectId}/strategy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(postPayload),
+        body: JSON.stringify({ descriptionRevision: revisionToUse }),
       });
 
       const json = await res.json().catch(() => ({}));
@@ -547,19 +1314,12 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
           setGenerating(false);
         }
         setActiveTab("brand_identity");
-      } else if (res.status === 409) {
-        setBrandFeedback({
-          type: "error",
-          message: json.error || "Strateji üretimi başlatılamadı.",
-        });
-        const loaded = await loadStrategy({ hydrateInputs: false });
-        if (loaded?.strategy?.generationStatus !== "generating") {
-          setGenerating(false);
-        }
       } else {
         setBrandFeedback({
           type: "error",
-          message: json.error || "Strateji üretilemedi.",
+          message:
+            json.error ||
+            (res.status === 409 ? "Strateji üretimi başlatılamadı." : "Strateji üretilemedi."),
         });
         const loaded = await loadStrategy({ hydrateInputs: false });
         if (loaded?.strategy?.generationStatus !== "generating") {
@@ -585,257 +1345,39 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
     }
   }
 
-  async function persistBrandWorkspace(action: "save" | "approve") {
-    if (busy || mutationLockRef.current) return;
-    const trimmedName = brandName.trim();
-    if (!trimmedName) {
-      setBrandFeedback({ type: "error", message: "Lütfen marka adı girin." });
-      return;
-    }
-    if (socialChannels.length === 0) {
-      setBrandFeedback({ type: "error", message: "En az bir sosyal medya kanalı seçin." });
-      return;
-    }
-    if (action === "approve") {
-      if (workspaceMode === "structured" && effectiveDocStatus === "approved" && !isDirty) {
-        return;
-      }
-      if (
-        !workspaceState.brief.offering.trim() ||
-        !workspaceState.brief.audience.trim() ||
-        !workspaceState.brief.transformation.trim()
-      ) {
-        setBrandFeedback({
-          type: "error",
-          message: "Onay için Ürün / Hizmet, Hedef Kitle ve Problem / Dönüşüm alanları zorunludur.",
-        });
-        return;
-      }
-      if (DOCUMENT_FIELDS.some(([key]) => !workspaceState.document[key].trim())) {
-        setBrandFeedback({
-          type: "error",
-          message: "Onay için beş belge bölümünün tamamı doldurulmalıdır.",
-        });
-        return;
-      }
-    }
-
-    const targetProjectId = projectId;
-    const reqEpoch = projectEpochRef.current;
-    const channelsSnapshot = Array.from(new Set(socialChannels));
-    const competitorsSnapshot = parseCompetitorsList(competitorsText);
-
-    mutationLockRef.current = true;
-    setSavingBrand(true);
-    setBrandFeedback(null);
-
-    try {
-      const res = await fetch(`/api/projects/${targetProjectId}/strategy`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          brandName: trimmedName,
-          socialChannels: channelsSnapshot,
-          competitors: competitorsSnapshot,
-          brandWorkspace: {
-            revision: workspaceRevision,
-            brief: workspaceState.brief,
-            document: workspaceState.document,
-            action,
-            ...(provenanceReceipt ? { provenanceReceipt } : {}),
-          },
-        }),
-      });
-
-      const json = await res.json().catch(() => ({}));
-      if (activeProjectIdRef.current !== targetProjectId || projectEpochRef.current !== reqEpoch) {
-        return;
-      }
-
-      if (res.ok && json.success && json.brandWorkspace) {
-        const bw = json.brandWorkspace as BrandWorkspacePayload;
-        const nextWs = normalizeState(bw.state);
-        const nextCompText = competitorsSnapshot.join(", ");
-        setBrandName(trimmedName);
-        setSocialChannels(channelsSnapshot);
-        setCompetitorsText(nextCompText);
-        setWorkspaceState(nextWs);
-        setWorkspaceMode(bw.mode);
-        setWorkspaceRevision(bw.revision);
-        setStrategyStale(Boolean(bw.strategyStale));
-        setProvenanceReceipt(null);
-        setAiOriginalDoc(nextWs.documentSource === "ai_generated" ? nextWs.document : null);
-        setBaselineKey(buildBaselineKey(trimmedName, channelsSnapshot, nextCompText, nextWs));
-        setData((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            brandWorkspace: bw,
-            strategy: prev.strategy
-              ? {
-                  ...prev.strategy,
-                  brandName: trimmedName,
-                  socialChannels: channelsSnapshot,
-                  competitors: competitorsSnapshot,
-                }
-              : undefined,
-          };
-        });
-        setBrandFeedback({
-          type: "success",
-          message: action === "approve" ? "Belge onaylandı." : "Bilgiler kaydedildi.",
-        });
-      } else {
-        setBrandFeedback({
-          type: "error",
-          message: json.error || "Bilgiler kaydedilemedi.",
-        });
-      }
-    } catch (e: unknown) {
-      if (activeProjectIdRef.current === targetProjectId && projectEpochRef.current === reqEpoch) {
-        setBrandFeedback({
-          type: "error",
-          message: e instanceof Error ? e.message : "Bilgiler kaydedilemedi.",
-        });
-      }
-    } finally {
-      if (activeProjectIdRef.current === targetProjectId && projectEpochRef.current === reqEpoch) {
-        mutationLockRef.current = false;
-        setSavingBrand(false);
-      }
-    }
-  }
-
-  function handleSaveBrandOnly() {
-    void persistBrandWorkspace("save");
-  }
-
-  function handleApproveBrand() {
-    void persistBrandWorkspace("approve");
-  }
-
-  async function handleGenerateBrandDocument() {
-    if (busy || mutationLockRef.current) return;
-    const trimmedName = brandName.trim();
-    if (!trimmedName) {
-      setBrandFeedback({ type: "error", message: "Lütfen marka adı girin." });
-      return;
-    }
-    if (
-      !workspaceState.brief.offering.trim() ||
-      !workspaceState.brief.audience.trim() ||
-      !workspaceState.brief.transformation.trim()
-    ) {
+  async function handleConfirmSaveAndProduceStrategy() {
+    setPendingDirtyPrompt(null);
+    const saved = await persistBrandDescription();
+    if (!saved) return;
+    if (!saved.description.trim()) {
       setBrandFeedback({
         type: "error",
-        message: "Marka belgesi hazırlamak için Ürün / Hizmet, Hedef Kitle ve Problem / Dönüşüm alanlarını doldurun.",
+        message: "Marka açıklaması boş; strateji üretmeden önce açıklama ekleyin.",
       });
       return;
     }
-    if (hasDocumentContent(workspaceState.document)) {
-      let confirmed = true;
-      try {
-        confirmed =
-          typeof window !== "undefined"
-            ? window.confirm(
-                "Mevcut marka belgesi taslağının üzerine yeni yapay zeka taslağı yazılacak. Devam etmek istiyor musunuz?",
-              )
-            : true;
-      } catch {
-        confirmed = true;
-      }
-      if (!confirmed) return;
+    await startFullStrategyPost(saved.revision);
+  }
+
+  async function handleGenerateFullStrategy(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (busyFullStrategy || descriptionJobActive || !hydrated || mutationLockRef.current) return;
+    if (!brandName.trim()) {
+      setBrandFeedback({ type: "error", message: "Lütfen bir marka / proje adı girin." });
+      return;
     }
-
-    const targetProjectId = projectId;
-    const reqEpoch = projectEpochRef.current;
-    const docReqId = ++docRequestIdRef.current;
-    const briefSnapshot = { ...workspaceState.brief };
-    const briefKey = JSON.stringify(briefSnapshot);
-
-    mutationLockRef.current = true;
-    setDocumentBusy(true);
-    setBrandFeedback(null);
-
-    try {
-      const res = await fetch(`/api/projects/${targetProjectId}/strategy/brand-document`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          brandName: trimmedName,
-          brief: briefSnapshot,
-        }),
+    if (!descriptionText.trim()) {
+      setBrandFeedback({
+        type: "error",
+        message: "Strateji üretmeden önce marka açıklaması ekleyin veya hazırlanmasını bekleyin.",
       });
-
-      const json = await res.json().catch(() => ({}));
-      if (
-        activeProjectIdRef.current !== targetProjectId ||
-        projectEpochRef.current !== reqEpoch ||
-        docRequestIdRef.current !== docReqId
-      ) {
-        return;
-      }
-      if (
-        latestSnapshotRef.current.projectId !== targetProjectId ||
-        latestSnapshotRef.current.brandName.trim() !== trimmedName ||
-        JSON.stringify(latestSnapshotRef.current.workspaceState.brief) !== briefKey
-      ) {
-        return;
-      }
-
-      if (res.ok && json.success && json.document) {
-        const normalizedProvenance = normalizeProvenance(json.provenance);
-        const generated = normalizeState({
-          brief: briefSnapshot,
-          document: json.document,
-          provenance: normalizedProvenance,
-          documentSource: normalizedProvenance ? "ai_generated" : "manual",
-        });
-
-        setWorkspaceState((prev) => ({
-          ...prev,
-          brief: briefSnapshot,
-          document: generated.document,
-          provenance: generated.provenance,
-          documentSource: generated.provenance ? "ai_generated" : "manual",
-        }));
-        setAiOriginalDoc(generated.provenance ? generated.document : null);
-        setProvenanceReceipt(
-          typeof json.provenanceReceipt === "string" && json.provenanceReceipt.trim()
-            ? json.provenanceReceipt.trim()
-            : null,
-        );
-        setBrandFeedback({
-          type: "success",
-          message: "Marka belgesi taslağı hazırlandı. Kontrol edip kaydedin veya onaylayın.",
-        });
-      } else {
-        setBrandFeedback({
-          type: "error",
-          message: json.error || "Marka belgesi taslağı oluşturulamadı.",
-        });
-      }
-    } catch (e: unknown) {
-      if (
-        activeProjectIdRef.current === targetProjectId &&
-        projectEpochRef.current === reqEpoch &&
-        docRequestIdRef.current === docReqId
-      ) {
-        setBrandFeedback({
-          type: "error",
-          message: e instanceof Error ? e.message : "Marka belgesi taslağı oluşturulamadı.",
-        });
-      }
-    } finally {
-      if (
-        activeProjectIdRef.current === targetProjectId &&
-        projectEpochRef.current === reqEpoch &&
-        docRequestIdRef.current === docReqId
-      ) {
-        mutationLockRef.current = false;
-        setDocumentBusy(false);
-      }
+      return;
     }
+    if (hasUnsavedChanges) {
+      setPendingDirtyPrompt("strategy");
+      return;
+    }
+    await startFullStrategyPost(descriptionRevision);
   }
 
   async function handleToggleHideIdea(ideaId: string) {
@@ -1412,7 +1954,7 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                 <div>
                   <h4 style={{ margin: 0, font: "700 14px 'Manrope'", color: "var(--text)" }}>Marka ve Analiz Girdileri</h4>
                   <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                    Sosyal kanalları, rakipleri ve marka brifini girin; taslak belgeyi onaylayıp stratejiyi başlatın.
+                    Sosyal kanalları, rakipleri ve kayıtlı siteden hazırlanan marka açıklamasını düzenleyip stratejiyi üretin.
                   </p>
                 </div>
 
@@ -1420,10 +1962,10 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                   <button
                     type="button"
                     onClick={handleSaveBrandOnly}
-                    disabled={busy || !brandName.trim()}
+                    disabled={busyFullStrategy || !hydrated || !brandName.trim()}
                     className="button secondary text-xs"
                     style={{ fontWeight: "700" }}
-                    title="Marka brifi, belge taslağı ve manuel rakipleri kaydeder"
+                    title="Marka açıklaması, kanallar ve manuel rakipleri kaydeder"
                   >
                     {savingBrand ? <RefreshCw className="spin" size={13} /> : <CheckCircle2 size={13} style={{ color: "#10b981" }} />}
                     <span>{savingBrand ? "Kaydediliyor..." : "Bilgileri Kaydet"}</span>
@@ -1431,39 +1973,22 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
 
                   <button
                     type="button"
-                    onClick={handleGenerateBrandDocument}
-                    disabled={busy || !brandName.trim()}
+                    onClick={handleRefreshFromSite}
+                    disabled={busyFullStrategy || descriptionJobActive || !hydrated || !brandName.trim()}
                     className="button secondary text-xs"
                     style={{ fontWeight: "700" }}
-                    title="Tek çağrıda uzman yönergeleriyle beş bölümlü belge taslağı hazırlar"
+                    title="Kayıtlı site ve proje bilgilerinden yeni aday marka açıklaması hazırlar"
                   >
-                    {documentBusy ? <RefreshCw className="spin" size={13} /> : <FileText size={13} style={{ color: "var(--primary)" }} />}
-                    <span>
-                      {documentBusy
-                        ? "Taslak Hazırlanıyor..."
-                        : hasDocContent
-                        ? "Taslağı Yeniden Hazırla"
-                        : "Marka Belgesi Hazırla"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleApproveBrand}
-                    disabled={approveDisabled}
-                    className="button secondary text-xs"
-                    style={{ fontWeight: "700" }}
-                    title="Mevcut marka belgesini kaydeder ve strateji üretimi için onaylar"
-                  >
-                    <CheckCircle2 size={13} style={{ color: approveDisabled ? "#94a3b8" : "#059669" }} />
-                    <span>Belgeyi Onayla</span>
+                    {descriptionJobActive ? <RefreshCw className="spin" size={13} /> : <FileText size={13} style={{ color: "var(--primary)" }} />}
+                    <span>{descriptionJobActive ? "Hazırlanıyor..." : "Siteden Yeniden Hazırla"}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleGenerateFullStrategy}
-                    disabled={busy || !brandName.trim()}
+                    disabled={busyFullStrategy || descriptionJobActive || !hydrated || !brandName.trim()}
                     className="button primary text-xs"
+                    title={hasCompletedStrategy ? "Mevcut bilgilerle stratejiyi yeniden üretir" : "Marka açıklamasıyla tam stratejiyi üretir"}
                   >
                     {generating ? (
                       <>
@@ -1473,7 +1998,7 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                     ) : (
                       <>
                         <Sparkles size={13} />
-                        <span>{hasCompletedStrategy ? "Stratejiyi Yeniden Üret" : "Stratejiyi Başlat"}</span>
+                        <span>Stratejiyi Üret</span>
                       </>
                     )}
                   </button>
@@ -1481,73 +2006,123 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
               </div>
 
               <div className="strategy-brand-status-bar">
-                {workspaceMode === "legacy" ? (
-                  <>
-                    <span className="strategy-brand-badge">Eski mod</span>
-                    <span className="strategy-brand-help" style={{ margin: 0 }}>
-                      Henüz onaylı marka belgesi yok; mevcut stratejiniz korunuyor.
-                    </span>
-                  </>
-                ) : effectiveDocStatus === "approved" ? (
-                  <span className="strategy-brand-badge approved">Onaylı</span>
-                ) : effectiveDocStatus === "needs_review" ? (
-                  <span className="strategy-brand-badge warning">Yeniden onay gerekli</span>
+                {descriptionSource === "ai_generated" ? (
+                  <span className="strategy-brand-badge info">AI tarafından hazırlandı</span>
+                ) : descriptionSource === "ai_edited" ? (
+                  <span className="strategy-brand-badge info">AI tarafından hazırlandı, kullanıcı düzenledi</span>
+                ) : descriptionSource === "legacy" ? (
+                  <span className="strategy-brand-badge">Mevcut kayıtlı açıklama</span>
+                ) : descriptionSource === "manual" ? (
+                  <span className="strategy-brand-badge">Elle düzenlendi</span>
+                ) : descriptionJobActive ? (
+                  <span className="strategy-brand-badge info">Siteden hazırlanıyor...</span>
                 ) : (
-                  <span className="strategy-brand-badge info">Taslak</span>
+                  <span className="strategy-brand-badge">Henüz açıklama yok</span>
                 )}
 
-                {isDirty && (
+                {descriptionJobActive && (
+                  <span className="strategy-brand-badge info">
+                    {activeDescriptionRun?.mode === "refresh"
+                      ? "Yenileme taslağı hazırlanıyor..."
+                      : "İlk taslak hazırlanıyor..."}
+                  </span>
+                )}
+
+                {hasUnsavedChanges && (
                   <span className="strategy-brand-badge warning">Kaydedilmemiş değişiklikler</span>
                 )}
 
                 {strategyStale && (
                   <span className="strategy-brand-badge warning">Strateji güncelleme gerekli</span>
                 )}
+
+                {latestDescriptionRun?.status === "failed" && !descriptionJobActive && (
+                  <button
+                    type="button"
+                    onClick={handleRetryFailedRun}
+                    disabled={busyFullStrategy || !hydrated}
+                    className="button secondary text-xs"
+                  >
+                    Yeniden Dene
+                  </button>
+                )}
               </div>
 
-              {hasDocContent && (
-                <div className="strategy-provenance-card">
-                  {workspaceState.provenance ? (
-                    <>
-                      <div className="strategy-provenance-summary-row">
-                        <span className="strategy-brand-badge info">Tek çağrıda uzman yönergeleriyle sentez</span>
-                        <span className="strategy-brand-badge">
-                          {workspaceState.documentSource === "ai_edited"
-                            ? "AI taslağı, kullanıcı tarafından düzenlendi"
-                            : "AI taslağı"}
-                        </span>
-                        <span>
-                          <strong>Model:</strong> {workspaceState.provenance.model}
-                        </span>
-                      </div>
-                      <div>
-                        <strong>Kullanılan uzman yönergeleri:</strong>{" "}
-                        {workspaceState.provenance.specialists.map((s) => s.name).join(", ")}
-                      </div>
-                      <details className="strategy-provenance-details">
-                        <summary>
-                          Uzman kaynakları ve parmak izleri ({workspaceState.provenance.specialists.length})
-                        </summary>
-                        <ul className="strategy-provenance-list">
-                          {workspaceState.provenance.specialists.map((spec) => (
-                            <li key={spec.slug}>
-                              <strong>{spec.name}</strong> ({spec.slug}) — Kaynak: <code>{spec.source}</code> · Parmak izi: <code>{spec.fingerprint}</code>
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="strategy-brand-help">
-                          Üretim zamanı: {workspaceState.provenance.generatedAt}
-                        </p>
-                      </details>
-                    </>
-                  ) : (
-                    <div className="strategy-provenance-summary-row">
-                      <span className="strategy-brand-badge">Kaynak: Elle düzenlendi</span>
-                      <span className="strategy-brand-help" style={{ margin: 0 }}>
-                        Bu belge yapay zeka uzman sentezi yerine elle girilen metni içerir.
-                      </span>
-                    </div>
-                  )}
+              {pendingDirtyPrompt && (
+                <div className="strategy-description-notice" role="region" aria-label="Kaydedilmemiş değişiklik onayı">
+                  <span>
+                    {pendingDirtyPrompt === "strategy"
+                      ? "Kaydedilmemiş değişiklikleriniz var. Strateji üretmeden önce değişiklikleri kaydetmek ister misiniz?"
+                      : "Kaydedilmemiş değişiklikleriniz var. Siteden yeniden hazırlama kayıtlı veriyi kullanır; önce kaydedip ardından yenilemek ister misiniz?"}
+                  </span>
+                  <div className="strategy-description-notice-actions">
+                    <button
+                      type="button"
+                      className="button primary text-xs"
+                      onClick={
+                        pendingDirtyPrompt === "strategy"
+                          ? handleConfirmSaveAndProduceStrategy
+                          : handleConfirmSaveAndRefresh
+                      }
+                      disabled={busyFullStrategy}
+                    >
+                      {pendingDirtyPrompt === "strategy"
+                        ? "Kaydet ve Üret"
+                        : "Kaydet ve Yeniden Hazırla"}
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary text-xs"
+                      onClick={() => setPendingDirtyPrompt(null)}
+                      disabled={busyFullStrategy}
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {availableCandidate && (
+                <div className="strategy-description-notice" role="status">
+                  <span>
+                    Yeni aday marka açıklaması hazır. Mevcut düzenlemeniz korundu.
+                  </span>
+                  <div className="strategy-description-notice-actions">
+                    <button
+                      type="button"
+                      className="button primary text-xs"
+                      onClick={handleApplyAvailableCandidate}
+                      disabled={busyFullStrategy}
+                    >
+                      Yeni Taslağı Uygula
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary text-xs"
+                      onClick={handleDismissAvailableCandidate}
+                      disabled={busyFullStrategy}
+                    >
+                      Yoksay
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {remoteChanged && !availableCandidate && (
+                <div className="strategy-description-notice" role="status">
+                  <span>
+                    Sunucuda daha güncel bir marka açıklaması (sürüm {remoteChanged.revision}) kaydedildi; yerel düzenlemeniz korundu.
+                  </span>
+                  <div className="strategy-description-notice-actions">
+                    <button
+                      type="button"
+                      className="button secondary text-xs"
+                      onClick={handleLoadRemoteWorkspace}
+                      disabled={busyFullStrategy}
+                    >
+                      Güncel Sürümü Yükle
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1636,10 +2211,13 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                       id="strategy-brand-name"
                       type="text"
                       value={brandName}
-                      onChange={(e) => setBrandName(e.target.value)}
+                      onChange={(e) => {
+                        setBrandName(e.target.value);
+                        latestStateRef.current.brandName = e.target.value;
+                      }}
                       placeholder="Örn: Atölye Hanem"
                       className="strategy-input"
-                      disabled={busy}
+                      disabled={busyFullStrategy || !hydrated}
                       required
                     />
                   </div>
@@ -1653,11 +2231,14 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                           <button
                             key={ch}
                             type="button"
-                            disabled={busy}
+                            disabled={busyFullStrategy || !hydrated}
                             aria-pressed={isActive}
                             onClick={() => {
-                              if (isActive) setSocialChannels(socialChannels.filter((c) => c !== ch));
-                              else setSocialChannels([...socialChannels, ch]);
+                              const nextChannels = isActive
+                                ? socialChannels.filter((c) => c !== ch)
+                                : [...socialChannels, ch];
+                              setSocialChannels(nextChannels);
+                              latestStateRef.current.socialChannels = nextChannels;
                             }}
                             className={`channel-tag-chip ${isActive ? "active" : ""}`}
                           >
@@ -1675,10 +2256,13 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                       id="strategy-competitors"
                       type="text"
                       value={competitorsText}
-                      onChange={(e) => setCompetitorsText(e.target.value)}
+                      onChange={(e) => {
+                        setCompetitorsText(e.target.value);
+                        latestStateRef.current.competitorsText = e.target.value;
+                      }}
                       placeholder="@rakip1, @rakip2, @sektor_hesabi"
                       className="strategy-input"
-                      disabled={busy}
+                      disabled={busyFullStrategy || !hydrated}
                     />
                     <p className="strategy-brand-help" style={{ marginTop: "2px" }}>
                       Hesapları elle girin; strateji bu hesapları referans alır. Sistem hesap eklemez.
@@ -1686,10 +2270,23 @@ export function StrategyStudio({ projectId }: { projectId: string }) {
                   </div>
                 </div>
 
-                <BrandBriefEditor
-                  value={workspaceState}
-                  onChange={handleWorkspaceChange}
-                  disabled={busy}
+                <BrandDescriptionEditor
+                  value={descriptionText}
+                  onChange={handleDescriptionChange}
+                  editing={editing}
+                  onEdit={() => setEditing(true)}
+                  onDoneEditing={() => setEditing(false)}
+                  disabled={busyFullStrategy || !hydrated}
+                  placeholderText={
+                    descriptionJobActive
+                      ? "Marka açıklaması hazırlanıyor…"
+                      : loadError
+                      ? "Strateji bilgileri yüklenemedi."
+                      : "Marka açıklaması henüz eklenmedi. Düzenle butonuna basarak serbestçe yazabilir veya Siteden Yeniden Hazırla ile üretebilirsiniz."
+                  }
+                  provenance={descriptionProvenance}
+                  sources={descriptionSources}
+                  warnings={descriptionWarnings}
                 />
               </form>
             </div>

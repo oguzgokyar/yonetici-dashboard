@@ -31,6 +31,14 @@ function hasBriefTable(db: DatabaseSync): boolean {
   );
 }
 
+function hasDescriptionTable(db: DatabaseSync): boolean {
+  return Boolean(
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='project_brand_descriptions'")
+      .get(),
+  );
+}
+
 export function bindHermesRunId(
   db: DatabaseSync,
   projectId: string,
@@ -49,7 +57,21 @@ export function bindHermesRunId(
       .run(hermesRunId, now, projectId, pendingToken);
     if (Number(res.changes) !== 1) return false;
 
-    if (hasBriefTable(db)) {
+    const hasDescRow =
+      hasDescriptionTable(db) &&
+      Boolean(
+        db
+          .prepare('SELECT project_id FROM project_brand_descriptions WHERE project_id = ?')
+          .get(projectId),
+      );
+
+    if (hasDescRow) {
+      db.prepare(
+        `UPDATE project_brand_descriptions
+         SET pending_run_id = ?, updated_at = ?
+         WHERE project_id = ? AND pending_run_id = ?`,
+      ).run(hermesRunId, now, projectId, pendingToken);
+    } else if (hasBriefTable(db)) {
       db.prepare(
         `UPDATE project_brand_briefs
          SET pending_run_id = ?, updated_at = ?
@@ -77,7 +99,21 @@ export function markStrategyGenerationFailed(
       .run(now, projectId, expectedRunId);
     if (Number(res.changes) !== 1) return false;
 
-    if (hasBriefTable(db)) {
+    const hasDescRow =
+      hasDescriptionTable(db) &&
+      Boolean(
+        db
+          .prepare('SELECT project_id FROM project_brand_descriptions WHERE project_id = ?')
+          .get(projectId),
+      );
+
+    if (hasDescRow) {
+      db.prepare(
+        `UPDATE project_brand_descriptions
+         SET pending_context_hash = '', pending_run_id = '', updated_at = ?
+         WHERE project_id = ? AND pending_run_id = ?`,
+      ).run(now, projectId, expectedRunId);
+    } else if (hasBriefTable(db)) {
       db.prepare(
         `UPDATE project_brand_briefs
          SET pending_context_hash = '', pending_run_id = '', updated_at = ?
@@ -109,12 +145,22 @@ export function finalizeStrategyResult(
       return false;
     }
 
-    const briefTablePresent = hasBriefTable(db);
-    const briefRow = briefTablePresent
+    const descRow = hasDescriptionTable(db)
       ? (db
-          .prepare('SELECT pending_run_id, pending_context_hash FROM project_brand_briefs WHERE project_id = ?')
+          .prepare('SELECT pending_run_id, pending_context_hash FROM project_brand_descriptions WHERE project_id = ?')
           .get(projectId) as { pending_run_id: string; pending_context_hash: string } | undefined)
       : undefined;
+
+    if (descRow && descRow.pending_run_id !== expectedRunId) {
+      return false;
+    }
+
+    const briefRow =
+      !descRow && hasBriefTable(db)
+        ? (db
+            .prepare('SELECT pending_run_id, pending_context_hash FROM project_brand_briefs WHERE project_id = ?')
+            .get(projectId) as { pending_run_id: string; pending_context_hash: string } | undefined)
+        : undefined;
 
     if (briefRow && briefRow.pending_run_id !== expectedRunId) {
       return false;
@@ -152,7 +198,21 @@ export function finalizeStrategyResult(
       return false;
     }
 
-    if (briefRow) {
+    if (descRow) {
+      const updateDesc = db
+        .prepare(
+          `UPDATE project_brand_descriptions
+           SET strategy_context_hash = pending_context_hash,
+               pending_context_hash = '',
+               pending_run_id = '',
+               updated_at = ?
+           WHERE project_id = ? AND pending_run_id = ?`,
+        )
+        .run(now, projectId, expectedRunId);
+      if (Number(updateDesc.changes) !== 1) {
+        return false;
+      }
+    } else if (briefRow) {
       const updateBrief = db
         .prepare(
           `UPDATE project_brand_briefs
@@ -211,5 +271,46 @@ export function finalizeStrategyResult(
     }
 
     return true;
+  });
+}
+
+export function resetStrategyAndClearPending(db: DatabaseSync, projectId: string): void {
+  runInTransaction(db, () => {
+    const now = new Date().toISOString();
+    db.prepare('DELETE FROM project_strategy_ideas WHERE project_id = ?').run(projectId);
+    db.prepare(
+      `UPDATE project_brand_strategies SET
+         brand_identity_json = '{}',
+         competitor_analysis_json = '{}',
+         audience_voc_json = '{}',
+         growth_strategy_json = '{}',
+         generation_status = 'idle',
+         current_run_id = '',
+         skills_used_json = '[]',
+         updated_at = ?
+       WHERE project_id = ?`,
+    ).run(now, projectId);
+
+    if (hasBriefTable(db)) {
+      db.prepare(
+        `UPDATE project_brand_briefs
+         SET strategy_context_hash = '',
+             pending_context_hash = '',
+             pending_run_id = '',
+             updated_at = ?
+         WHERE project_id = ?`,
+      ).run(now, projectId);
+    }
+
+    if (hasDescriptionTable(db)) {
+      db.prepare(
+        `UPDATE project_brand_descriptions
+         SET strategy_context_hash = '',
+             pending_context_hash = '',
+             pending_run_id = '',
+             updated_at = ?
+         WHERE project_id = ?`,
+      ).run(now, projectId);
+    }
   });
 }

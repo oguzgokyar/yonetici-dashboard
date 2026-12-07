@@ -166,3 +166,194 @@ test('validation errors reject before model call', async () => {
   );
   assert.equal(calls, 0);
 });
+
+const makerContext = {
+  brandName: 'Atölye Hanem',
+  profile: {
+    source: 'project_profile',
+    website: 'https://atolye.example',
+    industry: 'Maker eğitimi',
+    description: 'Düşük maliyetli düzenekler',
+    audience: '7–14 yaş, ebeveynler ve öğretmenler',
+    tone: 'Merak uyandıran',
+    defaultCta: '',
+  },
+  concept: {
+    source: 'brand_concept',
+    summary: 'Yaparak öğrenme',
+    personality: '',
+  },
+  userDirection: 'Gelecek vizyonu: robotik, yapay zeka ve çocuk girişimciliği; bugünkü hizmet olarak anlatma.',
+  userDirectionSource: 'brand_description',
+  socialChannels: ['Instagram'],
+  competitors: ['@elle_girilen'],
+};
+
+const makerSite = {
+  pages: [
+    {
+      url: 'https://atolye.example/hakkimizda',
+      title: 'Hakkımızda',
+      text: 'Atık karton ve basit malzemelerle çalışan mekanizmalar yapıyoruz. Aileler ve öğretmenler için uygulamalı STEM etkinlikleri paylaşıyoruz.',
+      fetchedAt: '2026-12-07T00:00:00Z',
+    },
+  ],
+  warnings: ['Bazı alt sayfalar okunamadı'],
+};
+
+test('site-first generateBrandDescription synthesizes one text with all 3 real specialists and server sources', async () => {
+  const calls = [];
+  const specialistsMod = loader()('src/lib/server/brand-document-specialists.ts');
+  const expectedSpecialists = specialistsMod.loadBrandSpecialists();
+
+  const gen = loader({
+    '@/lib/server/cliproxy-text': {
+      completeText: async (system, prompt, options) => {
+        calls.push({ system, prompt, options });
+        return {
+          content: JSON.stringify({
+            description: '1. Marka Değer Vaadi\nKime: 7–14 yaş çocuklar ve ebeveynler.',
+            sources: [{ url: 'https://uydurma.example', title: 'Sahte', fetchedAt: '2026-01-01' }],
+          }),
+          model: 'configured-site-model',
+        };
+      },
+      parseJsonResponse: (text) => JSON.parse(text),
+    },
+  })('src/lib/server/strategy-brand-generator.ts');
+
+  const result = await gen.generateBrandDescription(makerContext, makerSite);
+
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.match(call.system, /Strategy is a choice about what NOT to do/);
+  assert.match(call.system, /Messaging Architecture/);
+  assert.match(call.system, /Stage 1: Brand Learning & Baseline Audit/);
+  assert.match(call.system, /verilen marka\/proje bilgileri ve web sitesi kaynaklarından Türkçe/i);
+  assert.match(call.system, /Yalnız geçerli JSON/);
+
+  const userPayload = JSON.parse(call.prompt);
+  assert.equal(userPayload.context.brandName, 'Atölye Hanem');
+  assert.equal(userPayload.context.userDirection, makerContext.userDirection);
+  assert.deepEqual(userPayload.context.competitors, ['@elle_girilen']);
+  assert.equal(userPayload.site.length, 1);
+  assert.equal(userPayload.site[0].url, 'https://atolye.example/hakkimizda');
+
+  assert.equal(call.options?.model, undefined);
+  assert.equal(call.options?.temperature, 0.5);
+  assert.equal(call.options?.maxTokens, 6500);
+
+  assert.equal(result.description, '1. Marka Değer Vaadi\nKime: 7–14 yaş çocuklar ve ebeveynler.');
+  assert.deepEqual(result.sources, [
+    {
+      url: 'https://atolye.example/hakkimizda',
+      title: 'Hakkımızda',
+      fetchedAt: '2026-12-07T00:00:00Z',
+    },
+  ]);
+  assert.deepEqual(result.warnings, ['Bazı alt sayfalar okunamadı']);
+  assert.equal(result.provenance.engineMode, 'specialist_prompt');
+  assert.equal(result.provenance.model, 'configured-site-model');
+  assert.equal(result.provenance.specialists.length, 3);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(
+      result.provenance.specialists[i].fingerprint,
+      createHash('sha256').update(expectedSpecialists[i].instructions).digest('hex'),
+    );
+  }
+
+  // Missing audience/transformation in sparse profile does not fail validation
+  const sparseB2b = {
+    brandName: 'Endüstriyel Pres A.Ş.',
+    profile: {
+      source: 'project_profile',
+      website: 'https://pres.example',
+      industry: 'CNC metal şekillendirme',
+      description: '',
+      audience: '',
+      tone: '',
+      defaultCta: '',
+    },
+    concept: { source: 'brand_concept', summary: '', personality: '' },
+    userDirection: '',
+    userDirectionSource: 'none',
+    socialChannels: ['LinkedIn'],
+    competitors: [],
+  };
+  const b2bRes = await gen.generateBrandDescription(sparseB2b, { pages: [], warnings: [] });
+  assert.ok(b2bRes.description.length > 0);
+  assert.equal(calls.length, 2);
+});
+
+test('site-first generateBrandDescription rejects insufficient context, missing specialists, oversized or malformed output', async () => {
+  let calls = 0;
+  const gen = loader({
+    '@/lib/server/cliproxy-text': {
+      completeText: async () => {
+        calls++;
+        return { content: JSON.stringify({ description: 'x'.repeat(20001) }), model: 'm' };
+      },
+      parseJsonResponse: (text) => JSON.parse(text),
+    },
+  })('src/lib/server/strategy-brand-generator.ts');
+
+  const emptyContext = {
+    brandName: 'Boş Marka',
+    profile: {
+      source: 'project_profile',
+      website: 'https://bos.example',
+      industry: '',
+      description: '',
+      audience: '',
+      tone: '',
+      defaultCta: '',
+    },
+    concept: { source: 'brand_concept', summary: '', personality: '' },
+    userDirection: '',
+    userDirectionSource: 'none',
+    socialChannels: [],
+    competitors: [],
+  };
+
+  await assert.rejects(
+    () => gen.generateBrandDescription(emptyContext, { pages: [], warnings: ['Timeout'] }),
+    /insufficient_context/,
+  );
+  assert.equal(calls, 0);
+
+  // Oversized response fails without second call
+  await assert.rejects(() => gen.generateBrandDescription(makerContext, makerSite), /20000/);
+  assert.equal(calls, 1);
+
+  // Missing description field fails without second call
+  const genEmptyDesc = loader({
+    '@/lib/server/cliproxy-text': {
+      completeText: async () => {
+        calls++;
+        return { content: JSON.stringify({ description: '   ' }), model: 'm' };
+      },
+      parseJsonResponse: (text) => JSON.parse(text),
+    },
+  })('src/lib/server/strategy-brand-generator.ts');
+  await assert.rejects(() => genEmptyDesc.generateBrandDescription(makerContext, makerSite), /açıklama/i);
+  assert.equal(calls, 2);
+
+  // Missing specialist fails before model call
+  let noSpecCalls = 0;
+  const genNoSpec = loader({
+    '@/lib/server/brand-document-specialists': {
+      loadBrandSpecialists: () => {
+        throw new Error('Gerekli uzman yönergesi yüklenemedi');
+      },
+    },
+    '@/lib/server/cliproxy-text': {
+      completeText: async () => {
+        noSpecCalls++;
+        return { content: JSON.stringify({ description: 'ok' }), model: 'm' };
+      },
+      parseJsonResponse: (text) => JSON.parse(text),
+    },
+  })('src/lib/server/strategy-brand-generator.ts');
+  await assert.rejects(() => genNoSpec.generateBrandDescription(makerContext, makerSite), /uzman yönergesi/);
+  assert.equal(noSpecCalls, 0);
+});

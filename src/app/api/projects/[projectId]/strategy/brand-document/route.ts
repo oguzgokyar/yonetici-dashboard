@@ -1,15 +1,63 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/server/database';
-import { generateBrandDocument } from '@/lib/server/strategy-brand-generator';
-import { saveDocumentReceipt } from '@/lib/server/strategy-brand-store';
-import { normalizeState, validateState } from '@/lib/strategy-brand-brief';
+import { readBrandDescriptionContext } from '@/lib/server/brand-description-context';
+import {
+  enqueueDescription,
+  expireStaleDescriptionRuns,
+  getDescriptionRun,
+} from '@/lib/server/brand-description-store';
+import { triggerBrandDescriptionWorker } from '@/lib/server/brand-description-worker';
+import {
+  deriveBrandDescriptionWorkspace,
+  HttpError,
+  mapHttpErrorResponse,
+  readJsonBody,
+  toPublicDescriptionRun,
+} from '@/lib/server/brand-description-workspace';
 
 export const runtime = 'nodejs';
-export const maxDuration = 300;
+export const maxDuration = 60;
 
-function safeErrorMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : 'Marka belgesi taslağı oluşturulamadı.';
-  return raw.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').slice(0, 400);
+const ALLOWED_POST_KEYS = new Set(['mode', 'expectedRevision', 'retry']);
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ projectId: string }> },
+) {
+  const { projectId } = await params;
+  const db = getDatabase()!;
+
+  try {
+    const project = db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId) as
+      | { id: string }
+      | undefined;
+    if (!project) {
+      throw new HttpError(404, 'Proje bulunamadı.');
+    }
+
+    const runId = new URL(request.url).searchParams.get('runId')?.trim() || '';
+    if (!runId) {
+      throw new HttpError(400, 'runId parametresi zorunludur.');
+    }
+
+    expireStaleDescriptionRuns(db, Date.now());
+    const run = getDescriptionRun(db, projectId, runId);
+    if (!run) {
+      throw new HttpError(404, 'Üretim kaydı bulunamadı.');
+    }
+
+    if (run.status === 'queued' || run.status === 'running') {
+      triggerBrandDescriptionWorker();
+    }
+
+    return NextResponse.json({
+      success: true,
+      run: toPublicDescriptionRun(run),
+      workspace: deriveBrandDescriptionWorkspace(db, projectId),
+    });
+  } catch (err) {
+    return mapHttpErrorResponse(err, 500);
+  }
 }
 
 export async function POST(
@@ -19,84 +67,78 @@ export async function POST(
   const { projectId } = await params;
   const db = getDatabase()!;
 
-  const project = db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId) as
-    | { id: string }
-    | undefined;
-  if (!project) {
-    return NextResponse.json({ success: false, error: 'Proje bulunamadı.' }, { status: 404 });
-  }
-
-  const strategyRow = db
-    .prepare('SELECT generation_status FROM project_brand_strategies WHERE project_id = ?')
-    .get(projectId) as { generation_status?: string } | undefined;
-  if (strategyRow?.generation_status === 'generating') {
-    return NextResponse.json(
-      { success: false, error: 'Strateji üretimi şu anda devam ediyor. Lütfen tamamlanmasını bekleyin.' },
-      { status: 409 },
-    );
-  }
-
-  let body: Record<string, unknown>;
   try {
-    const parsed = await request.json();
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return NextResponse.json({ success: false, error: 'Geçersiz istek gövdesi.' }, { status: 400 });
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ success: false, error: 'Geçersiz JSON gövdesi.' }, { status: 400 });
-  }
+    const body = await readJsonBody(request);
 
-  if (typeof body.brandName !== 'string' || !body.brandName.trim()) {
-    return NextResponse.json({ success: false, error: 'Marka adı zorunludur.' }, { status: 400 });
-  }
-  const brandName = body.brandName.trim();
-
-  let validatedBrief;
-  try {
-    const state = normalizeState({ brief: body.brief });
-    validateState(state);
-    if (!state.brief.offering || !state.brief.audience || !state.brief.transformation) {
-      return NextResponse.json(
-        { success: false, error: 'Ürün, hedef kitle ve dönüşüm alanları zorunludur.' },
-        { status: 400 },
+    if ('brief' in body || 'brandName' in body) {
+      throw new HttpError(
+        400,
+        'Bu işlem artık proje ve site bilgilerinden çalışır; sayfayı yenileyin.',
       );
     }
-    validatedBrief = state.brief;
-  } catch (err) {
-    return NextResponse.json(
-      { success: false, error: safeErrorMessage(err) },
-      { status: 400 },
-    );
-  }
 
-  let generated;
-  try {
-    generated = await generateBrandDocument(brandName, validatedBrief);
-  } catch (err) {
-    return NextResponse.json(
-      { success: false, error: safeErrorMessage(err) },
-      { status: 502 },
-    );
-  }
+    for (const key of Object.keys(body)) {
+      if (!ALLOWED_POST_KEYS.has(key)) {
+        throw new HttpError(400, `İstek gövdesinde geçersiz alan: ${key}`);
+      }
+    }
 
-  try {
-    const receipt = saveDocumentReceipt(db, projectId, generated.document, generated.provenance);
+    const mode = body.mode;
+    if (mode !== 'ensure' && mode !== 'refresh') {
+      throw new HttpError(400, 'Geçersiz üretim modu.');
+    }
+
+    const expectedRevision = body.expectedRevision;
+    if (
+      typeof expectedRevision !== 'number' ||
+      !Number.isSafeInteger(expectedRevision) ||
+      expectedRevision < 0
+    ) {
+      throw new HttpError(400, 'Geçersiz revision değeri.');
+    }
+
+    if (body.retry !== undefined && typeof body.retry !== 'boolean') {
+      throw new HttpError(400, 'retry değeri boolean olmalıdır.');
+    }
+
+    const context = readBrandDescriptionContext(db, projectId);
+    const result = enqueueDescription(
+      db,
+      projectId,
+      {
+        mode,
+        expectedRevision,
+        retry: body.retry,
+      },
+      context,
+    );
+
+    const workspace = deriveBrandDescriptionWorkspace(db, projectId);
+
+    if (result.reason === 'enqueued' || result.reason === 'active') {
+      triggerBrandDescriptionWorker();
+      return NextResponse.json(
+        {
+          success: true,
+          created: result.created,
+          reason: result.reason,
+          runId: result.run!.id,
+          run: toPublicDescriptionRun(result.run!),
+          workspace,
+        },
+        { status: 202 },
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      document: generated.document,
-      provenance: generated.provenance,
-      provenanceReceipt: receipt.receiptId,
+      created: false,
+      reason: result.reason,
+      runId: result.run ? result.run.id : null,
+      run: result.run ? toPublicDescriptionRun(result.run) : null,
+      workspace,
     });
   } catch (err) {
-    const msg = safeErrorMessage(err);
-    const match = msg.match(/^(400|404)\s+(.+)$/);
-    if (match) {
-      return NextResponse.json({ success: false, error: match[2] }, { status: Number(match[1]) });
-    }
-    return NextResponse.json(
-      { success: false, error: msg },
-      { status: 500 },
-    );
+    return mapHttpErrorResponse(err, 500);
   }
 }
