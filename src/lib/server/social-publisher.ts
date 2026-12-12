@@ -7,6 +7,7 @@ import {
   uploadMediaToOpenPost,
   createOpenPostPublication,
   fetchOpenPostPublicationStatus,
+  resolveOpenPostWorkspaceId,
   OpenPostAccount,
 } from "@/lib/server/openpost-client";
 import {
@@ -219,8 +220,8 @@ export async function deleteUnifiedSocialPost(postId: string): Promise<boolean> 
   if (isUuid) {
     const config = getOpenPostStoredConfig();
     if (!config.apiKey) return false;
-    const targetWorkspaceId = config.defaultWorkspaceId || "451b4a2b-a35e-443f-8627-7e3509b00199";
     try {
+      const targetWorkspaceId = await resolveOpenPostWorkspaceId();
       const url = `${config.baseUrl}/api/v1/publications/${postId}?workspace_id=${encodeURIComponent(targetWorkspaceId)}`;
       const res = await fetch(url, {
         method: "DELETE",

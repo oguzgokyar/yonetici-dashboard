@@ -123,6 +123,47 @@ export function saveOpenPostStoredConfig(input: {
   return getOpenPostStoredConfig();
 }
 
+/**
+ * Resolves the workspace an OpenPost API token may use. OpenPost v9 tokens are
+ * bound to a single workspace and answer 403 for any other workspace id, so a
+ * stored default that no longer belongs to the token (e.g. after an OpenPost
+ * reinstall) is replaced by the token's own workspace and persisted.
+ */
+export async function resolveOpenPostWorkspaceId(preferredWorkspaceId?: string): Promise<string> {
+  const current = getOpenPostStoredConfig();
+  if (!current.apiKey) {
+    throw new Error("OpenPost API token yapılandırılmamış.");
+  }
+
+  const res = await fetch(`${current.baseUrl}/api/v1/workspaces`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${current.apiKey}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(10_000),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`OpenPost çalışma alanları alınamadı: HTTP ${res.status}`);
+  }
+
+  const list = (await res.json()) as Array<{ id: string }>;
+  const ids = list.map((w) => w.id).filter(Boolean);
+  const preferred = preferredWorkspaceId?.trim() || current.defaultWorkspaceId;
+  if (preferred && ids.includes(preferred)) return preferred;
+
+  const resolved = ids[0];
+  if (!resolved) {
+    throw new Error("OpenPost API token'ına bağlı bir çalışma alanı bulunamadı.");
+  }
+  if (resolved !== current.defaultWorkspaceId) {
+    saveOpenPostStoredConfig({
+      enabled: current.enabled,
+      baseUrl: current.baseUrl,
+      defaultWorkspaceId: resolved,
+    });
+  }
+  return resolved;
+}
+
 export async function testOpenPostConnection(
   overrideBaseUrl?: string,
   overrideApiKey?: string
@@ -197,9 +238,11 @@ export async function fetchOpenPostAccounts(
 
   if (!apiKey) return [];
 
-  let targetWorkspaceId = workspaceId?.trim() || current.defaultWorkspaceId;
-  if (!targetWorkspaceId) {
-    // Attempt auto-discover primary workspace
+  let targetWorkspaceId = workspaceId?.trim() || "";
+  if (!overrideBaseUrl && !overrideApiKey) {
+    targetWorkspaceId = await resolveOpenPostWorkspaceId(targetWorkspaceId);
+  } else if (!targetWorkspaceId) {
+    // Ad-hoc credentials (connection test): discover the token's own workspace
     const wsRes = await fetch(`${baseUrl}/api/v1/workspaces`, {
       method: "GET",
       headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
@@ -277,7 +320,7 @@ export async function uploadMediaToOpenPost(
 
   const baseUrl = current.baseUrl;
   const apiKey = current.apiKey;
-  const targetWorkspaceId = workspaceId?.trim() || current.defaultWorkspaceId || "451b4a2b-a35e-443f-8627-7e3509b00199";
+  const targetWorkspaceId = await resolveOpenPostWorkspaceId(workspaceId);
 
   // 1. Create upload session
   const sessUrl = `${baseUrl}/api/v1/media/upload-session`;
@@ -407,7 +450,7 @@ export async function createOpenPostPublication(
 
   const baseUrl = current.baseUrl;
   const apiKey = current.apiKey;
-  const targetWorkspaceId = params.workspaceId?.trim() || current.defaultWorkspaceId || "451b4a2b-a35e-443f-8627-7e3509b00199";
+  const targetWorkspaceId = await resolveOpenPostWorkspaceId(params.workspaceId);
 
   // Map postType to OpenPost creation_preset:
   // "post" | "thread" | "story" | "short_video" | "video"
@@ -583,7 +626,7 @@ export async function fetchOpenPostPublicationStatus(
 
   const baseUrl = current.baseUrl;
   const apiKey = current.apiKey;
-  const targetWorkspaceId = workspaceId?.trim() || current.defaultWorkspaceId || "451b4a2b-a35e-443f-8627-7e3509b00199";
+  const targetWorkspaceId = await resolveOpenPostWorkspaceId(workspaceId);
 
   const url = `${baseUrl}/api/v1/publications/${publicationId}?workspace_id=${encodeURIComponent(targetWorkspaceId)}`;
   const res = await fetch(url, {
