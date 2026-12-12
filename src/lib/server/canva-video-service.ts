@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import http from "node:http";
+import { buildCanvaHermesPayload } from "@/lib/server/canva-hermes-model";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { DatabaseSync } from "node:sqlite";
@@ -107,7 +108,7 @@ async function fetchCanvaVideoExportUrl(
       Accept: "application/json",
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     },
-    body: JSON.stringify({ model: "hermes-agent", input: prompt }),
+    body: JSON.stringify(buildCanvaHermesPayload(prompt)),
     signal: AbortSignal.timeout(15000),
   });
 

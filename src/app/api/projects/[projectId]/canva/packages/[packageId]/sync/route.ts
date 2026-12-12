@@ -1,6 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
+import { buildCanvaHermesPayload } from "@/lib/server/canva-hermes-model";
 import sharp from "sharp";
 import { isCanvaStudioEnabled, getCanvaConfig } from "@/lib/server/canva-config";
 import { getDatabase } from "@/lib/server/database";
@@ -109,10 +110,7 @@ async function fetchCanvaExportUrls(
       Accept: "application/json",
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     },
-    body: JSON.stringify({
-      model: "hermes-agent",
-      input: exportPrompt,
-    }),
+    body: JSON.stringify(buildCanvaHermesPayload(exportPrompt)),
     signal: AbortSignal.timeout(15000),
   });
 

@@ -1,6 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
+import { buildCanvaHermesPayload } from "@/lib/server/canva-hermes-model";
 import { isCanvaStudioEnabled, getCanvaConfig } from "@/lib/server/canva-config";
 import { getDatabase } from "@/lib/server/database";
 import { saveSinglePackageAsset } from "@/lib/server/canva-package-service";
@@ -105,10 +106,7 @@ async function exportCanvaDesignPages(designId: string, baseUrl: string, apiKey:
       Accept: "application/json",
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     },
-    body: JSON.stringify({
-      model: "hermes-agent",
-      input: exportPrompt,
-    }),
+    body: JSON.stringify(buildCanvaHermesPayload(exportPrompt)),
     signal: AbortSignal.timeout(15000),
   });
 
@@ -451,10 +449,7 @@ CERRAHİ KURALLAR:
         Accept: "application/json",
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
-      body: JSON.stringify({
-        model: "hermes-agent",
-        input: refineTaskPrompt,
-      }),
+      body: JSON.stringify(buildCanvaHermesPayload(refineTaskPrompt)),
       signal: AbortSignal.timeout(15000),
     });
 

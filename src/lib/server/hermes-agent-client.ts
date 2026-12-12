@@ -75,6 +75,7 @@ export async function dispatchHermesCanvaTask(options: {
   apiKey?: string;
   timeoutMs?: number;
   endpoint?: string;
+  model?: string;
 }): Promise<HermesDispatchResult> {
   const config = getCanvaConfig();
   const baseUrl = (options.baseUrl || config.baseUrl).replace(/\/+$/, "");
@@ -94,11 +95,11 @@ export async function dispatchHermesCanvaTask(options: {
   const payload =
     endpoint === "/v1/runs"
       ? {
-          model: "hermes-agent",
+          model: options.model ?? "hermes-agent",
           input: options.taskPrompt,
         }
       : {
-          model: "hermes-agent",
+          model: options.model ?? "hermes-agent",
           messages: [
             {
               role: "user",

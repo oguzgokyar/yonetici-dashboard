@@ -6,6 +6,7 @@ import { renderFramedStockVideo } from "@/lib/server/stock-video-renderer";
 import { getCanvaConfig, createJobCallbackToken } from "@/lib/server/canva-config";
 import { buildHermesCanvaTaskPrompt } from "@/lib/server/hermes-canva-task";
 import { dispatchHermesCanvaTask } from "@/lib/server/hermes-agent-client";
+import { getCanvaHermesModel } from "@/lib/server/canva-hermes-model";
 import { processGoogleVidsJob } from "@/lib/server/google-vids-service";
 import { processFlowEngineJob } from "@/lib/server/flow-engine/flow-engine-job";
 import { processRssVideoJob } from "@/lib/server/rss-video-composer";
@@ -434,13 +435,24 @@ async function processCanvaJob(job: {
     callbackToken: createJobCallbackToken(canvaConfig.callbackToken, job.id),
   });
 
-  const claimed = db.prepare("UPDATE generation_jobs SET status='dispatching', progress_json=? WHERE id=? AND status='queued'").run(
+  let model: string;
+  try {
+    model = getCanvaHermesModel();
+  } catch (err) {
+    db.prepare("UPDATE generation_jobs SET status='failed', error=?, completed_at=? WHERE id=? AND status='queued'").run(
+      err instanceof Error ? err.message : String(err), new Date().toISOString(), job.id
+    );
+    return;
+  }
+
+  const claimed = db.prepare("UPDATE generation_jobs SET status='dispatching', progress_json=?, model=? WHERE id=? AND status='queued'").run(
     JSON.stringify({
       phase: "dispatching",
       percent: 10,
       detail: "Hermes Agent'a görev gönderiliyor...",
       updatedAt: new Date().toISOString(),
     }),
+    model,
     job.id
   );
 
@@ -451,6 +463,7 @@ async function processCanvaJob(job: {
       baseUrl: canvaConfig.baseUrl,
       apiKey: canvaConfig.apiKey,
       taskPrompt,
+      model,
       timeoutMs: 15000,
     });
 
