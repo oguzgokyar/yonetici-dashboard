@@ -187,9 +187,18 @@ export async function POST(request: Request, context: Context) {
       }
     }
     const errMsg = err instanceof Error ? err.message : String(err);
+    const failMessage = `Paket kaydetme hatası: ${errMsg}`;
+    // progress_json must also move to "failed"; otherwise the UI keeps showing the
+    // stale "Paket arşive kaydediliyor..." detail instead of the real error.
+    const failProgress = JSON.stringify({
+      phase: "failed",
+      percent: 0,
+      detail: failMessage,
+      updatedAt: new Date().toISOString(),
+    });
     database
-      .prepare("UPDATE generation_jobs SET status='failed', error=? WHERE id=?")
-      .run(`Paket kaydetme hatası: ${errMsg}`, jobId);
+      .prepare("UPDATE generation_jobs SET status='failed', error=?, progress_json=? WHERE id=?")
+      .run(failMessage, failProgress, jobId);
 
     await finishCanvaCoordination(jobId);
     return Response.json({ ok: false, message: errMsg }, { status: 500 });

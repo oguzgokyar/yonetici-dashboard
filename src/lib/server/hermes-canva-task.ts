@@ -389,7 +389,7 @@ Bu aynı iş kimliğiyle mevcut dashboard claim'ine katılır; yeni/farklı iş 
 ÖNEMLİ KURALLAR:
 1. Kullanıcıyla sohbet ETME, clarification sorusu SORMA. Görevi doğrudan yerine getir.
 2. Kesinlikle harici Telegram bildirimi GÖNDERME ('send_tg.py' yasaktır).
-3. Codex CLI subprocess ÇALIŞTIRMA — terminal aracını kullanma. Sen zaten Canva MCP (canva-mcp) araçlarına sahipsin.
+3. Codex CLI subprocess ÇALIŞTIRMA. Canva işlemleri için yalnızca Canva MCP (canva-mcp) araçlarını kullan; terminal aracını YALNIZCA progress/complete/fail curl çağrıları ve export PNG indirme için kullan (execute_code bu ortamda engellidir).
 4. Canva MCP araçlarını DOĞRUDAN bu ajan dönüşünden çağır (mcp__canva__create_design vb.).
 5. Doğrudan ${meta.width}x${meta.height} boyutunda üret. Asla 16:9 sunum oluşturup resize yapma.
 6. Sayfa/sahne sayısı birebir ${payload.slideCount} olmalıdır.
@@ -406,22 +406,25 @@ CANVA TASARIM KURALLARI:
 
 ADIM ADIM YAPMAN GEREKENLER:
 1. İlerleme bildir: POST ${progressEndpoint} — { "phase":"generating", "percent":20, "completed":0, "total":${payload.slideCount}, "detail":"Canva tasarımı oluşturuluyor..." }
-2. mcp__canva__create_design çağır: brief="${effectiveBrief}", format="${meta.canvaFormat}", sayfa sayısı=${payload.slideCount}.
+2. mcp__canva__create_design çağır: brief="${effectiveBrief}", format="${meta.canvaFormat}" (format adını AYNEN bu şekilde, yönelim ekiyle birlikte gönder; kısaltma), sayfa sayısı=${payload.slideCount}.
 3. Asenkronsa mcp__canva__get_create_design_async_job ile tamamlanmasını bekle.
-4. get_design ile design_id ve edit_url al; get_design_pages ile sayfa sayısını ve boyutları doğrula.
+   - Canva "failed" / internal_error dönerse EN FAZLA 2 yeniden deneme yap: aynı slayt metinlerini koruyup yalnızca kompozisyon/disiplin kurallarını kısalt; format="${meta.canvaFormat}" değerini koru. Her denemede yeni create_design çağır.
+   - YASAK: mcp__canva__copy_design, search_designs sonucu bulunan başka bir tasarım, marka şablonu veya önceki bir işin tasarımını bu işin çıktısı olarak KULLANMA. Çıktı yalnızca bu görevde create_design ile üretilen tasarım olabilir.
+   - Tüm denemeler başarısızsa paketi tamamlama; HATA DURUMUNDA bölümündeki fail çağrısını Canva hata koduyla yap ve dur.
+4. mcp__canva__get_design_pages ile design_id, sayfa sayısı (${payload.slideCount}) ve boyutları (${meta.width}x${meta.height}) doğrula; edit_url'yi read_design / create sonucu üzerinden al.
 5. İlerleme bildir: POST ${progressEndpoint} — { "phase":"reviewing", "percent":45, "completed":0, "total":${payload.slideCount}, "detail":"Tasarım yerleşimi ve görsel disiplin gözden geçiriliyor..." }
 6. GÖZDEN GEÇİRME VE DÜZENLEME (LAYOUT REVIEW & REFINEMENT):
-   - get_design_content çağırarak oluşturulan sayfalardaki metin bloklarını ve hiyerarşiyi incele.
+   - mcp__canva__read_design çağırarak oluşturulan sayfalardaki metin bloklarını ve hiyerarşiyi incele.
    - Gözden Geçirme Kontrolleri:
      a) Okunabilirlik: Başlık aşırı devasa olup liste veya gövde metinleri çok küçük kalmış mı?
      b) Arayüz Marjinleri: Sağ-sol ok butonları ve sağ alttaki sayfa sayacı hizasında ezilen görsel/kablo/yazı var mı?
      c) Katman Çakışması: İllüstrasyon veya arka plan dekoru öndeki metinlerle çarpışıyor mu?
    - Gerekirse cerrahi düzeltme yap:
-     - start_editing_transaction(design_id) aç.
-     - perform_editing_operations ile çakışan veya aşırı küçük kalan metinlerin boyutunu ferahlat veya karmaşık dekoratif katmanı sadeleştir.
-     - commit_editing_transaction ile kaydet.
+     - read_design(open_transaction=true) ile düzenleme oturumu aç.
+     - mcp__canva__edit_design ile çakışan veya aşırı küçük kalan metinlerin boyutunu ferahlat veya karmaşık dekoratif katmanı sadeleştir.
+     - mcp__canva__edit_design(finalize="commit") ile kaydet.
 7. İlerleme bildir: POST ${progressEndpoint} — { "phase":"exporting", "percent":70, "completed":${Math.floor(payload.slideCount / 2)}, "total":${payload.slideCount}, "detail":"Sayfalar dışa aktarılıyor..." }
-8. Her sayfa için get_design_thumbnail veya get_design_pages ile signed thumbnail URL'lerini al.
+8. mcp__canva__export_design ile format={"type":"png"} kullanarak tüm sayfaların ${meta.width}x${meta.height} master çözünürlüklü export URL'lerini al. Thumbnail (400x500) URL'leri KULLANMA; dashboard boyut doğrulamasında reddedilir.
 9. terminal aracıyla her URL'yi /tmp/canva_slides_<jobId>/ dizinine PNG olarak indir (curl veya python3 urllib).
 10. İlerleme bildir: POST ${progressEndpoint} — { "phase":"uploading", "percent":90, "completed":${payload.slideCount}, "total":${payload.slideCount}, "detail":"Paket arşive kaydediliyor..." }
 11. Tüm PNG'leri ve manifest'i multipart/form-data olarak POST ${completeEndpoint} adresine gönder:

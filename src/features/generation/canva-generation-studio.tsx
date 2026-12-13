@@ -76,6 +76,16 @@ export interface CanvaPackage {
   items: CanvaPackageItem[];
 }
 
+// Window after a failed callback during which the studio keeps polling, so a
+// late successful /complete from the same Hermes run replaces the red banner.
+const FAILURE_RECHECK_WINDOW_MS = 10 * 60 * 1000;
+
+function isWithinFailureRecheckWindow(failedAt: string | null): boolean {
+  if (!failedAt) return false;
+  const failedAtMs = new Date(failedAt).getTime();
+  return Number.isFinite(failedAtMs) && Date.now() - failedAtMs < FAILURE_RECHECK_WINDOW_MS;
+}
+
 export interface CanvaJob {
   id: string;
   status: "queued" | "dispatching" | "running" | "exporting" | "uploading" | "complete" | "failed";
@@ -293,6 +303,12 @@ export function CanvaGenerationStudio({
   const latestFailedJob = jobs.find(
     (j) => j.status === "failed" && !dismissedFailedJobIds.has(j.id)
   );
+  // A failed callback can still be followed by a successful /complete from the
+  // same Hermes run (self-healing retry). Keep polling for a short window so a
+  // failed → complete transition clears the banner without a manual refresh.
+  const latestFailedAt = latestFailedJob
+    ? latestFailedJob.progress?.updatedAt || latestFailedJob.completedAt || latestFailedJob.createdAt
+    : null;
   const isProducing = producing || Boolean(activeJob) || Boolean(activeRenderingPackage);
 
   const loadJobs = useCallback(async () => {
@@ -375,8 +391,10 @@ export function CanvaGenerationStudio({
 
   // Polling when a job is in-flight or when packages have pending videos/refining
   useEffect(() => {
+    const hasRecentFailure = isWithinFailureRecheckWindow(latestFailedAt);
     const hasPendingActivity =
       isProducing ||
+      hasRecentFailure ||
       packages.some(
         (p) =>
           p.videoStatus === "rendering" ||
@@ -389,7 +407,7 @@ export function CanvaGenerationStudio({
       await loadPackages(true);
     }, 2500);
     return () => window.clearInterval(timer);
-  }, [isProducing, packages, loadJobs, loadPackages]);
+  }, [isProducing, latestFailedAt, packages, loadJobs, loadPackages]);
 
   function toggleField(key: BrandKey) {
     if (!available[key]) return;
@@ -1278,7 +1296,12 @@ export function CanvaGenerationStudio({
                 </h4>
                 <p style={{ margin: 0, fontSize: "12px", color: "#b91c1c", lineHeight: 1.45 }}>
                   {(() => {
-                    const detail = latestFailedJob.progress?.detail || latestFailedJob.error || "";
+                    // Prefer the persisted error: progress.detail can still hold the last
+                    // in-flight step (e.g. "Paket arşive kaydediliyor...") on failure paths.
+                    const detail =
+                      latestFailedJob.progress?.phase === "failed"
+                        ? latestFailedJob.progress?.detail || latestFailedJob.error || ""
+                        : latestFailedJob.error || latestFailedJob.progress?.detail || "";
                     if (detail.includes("quota_cooldown") || detail.includes("quota_exceeded")) {
                       return "Canva hesabı yapay zeka tasarım üretme kredisini (%100) doldurdu veya kısa süreli bekleme (cooldown) modunda. Canva AI üretimi için kota periyodunun sıfırlanmasını bekleyebilir veya Canva panelinden kredinizi kontrol edebilirsiniz.";
                     }
