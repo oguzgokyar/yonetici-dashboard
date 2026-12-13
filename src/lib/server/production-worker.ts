@@ -218,6 +218,7 @@ interface StockJobRequest {
   originalVolume?: number;
   musicVolume?: number;
   maxDurationSeconds?: number;
+  flipHorizontal?: boolean;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
   voiceoverId?: string;
@@ -304,6 +305,7 @@ async function processStockVideoJob(job: {
       originalVolume: req.originalVolume,
       musicVolume: req.musicVolume,
       maxDurationSeconds: req.maxDurationSeconds,
+      flipHorizontal: req.flipHorizontal === true,
       trimStartSeconds: req.trimStartSeconds,
       trimEndSeconds: req.trimEndSeconds,
       voiceoverId: req.voiceoverId,

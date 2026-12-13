@@ -44,6 +44,7 @@ export async function POST(
     originalVolume?: number;
     musicVolume?: number;
     maxDurationSeconds?: number;
+    flipHorizontal?: boolean;
     trimStartSeconds?: number;
     trimEndSeconds?: number;
     voiceoverId?: string;
@@ -78,6 +79,10 @@ export async function POST(
       { ok: false, message: "Stok video seçilmedi." },
       { status: 400 }
     );
+  }
+
+  if (body.flipHorizontal !== undefined && typeof body.flipHorizontal !== "boolean") {
+    return Response.json({ ok: false, message: "Yatay çevir ayarı boolean olmalıdır." }, { status: 400 });
   }
 
   if (body.musicSelection) {
@@ -160,6 +165,7 @@ export async function POST(
       typeof resolvedBody.maxDurationSeconds === "number" && resolvedBody.maxDurationSeconds > 0
         ? resolvedBody.maxDurationSeconds
         : undefined,
+    flipHorizontal: resolvedBody.flipHorizontal === true,
     trimStartSeconds: typeof resolvedBody.trimStartSeconds === "number" ? resolvedBody.trimStartSeconds : 0,
     trimEndSeconds: typeof resolvedBody.trimEndSeconds === "number" ? resolvedBody.trimEndSeconds : 0,
     voiceoverId: resolvedBody.voiceoverId,

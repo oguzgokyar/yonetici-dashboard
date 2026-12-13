@@ -33,6 +33,7 @@ export interface StockCardProduceStudioState {
   musicSelection?: MusicSelection | null;
   originalVolume: number;
   musicVolume: number;
+  flipHorizontal?: boolean;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
   maxDurationSeconds?: number;
@@ -69,6 +70,7 @@ export interface StockCardProduceStudioState {
 }
 
 export interface StockPinnedSettingsSnapshot {
+  flipHorizontal?: boolean;
   frameStyle?: string;
   headlineColor?: string;
   subtitleColor?: string;
@@ -145,6 +147,7 @@ export function buildStockCardAiProducePayload(
     musicSelection: state.musicSelection || undefined,
     originalVolume: p?.originalVolume ?? state.originalVolume,
     musicVolume: hasMusic ? (p?.musicVolume ?? state.musicVolume) : 0,
+    flipHorizontal: p?.flipHorizontal ?? (isCurrent && state.flipHorizontal === true),
     trimStartSeconds: isCurrent ? state.trimStartSeconds || 0 : 0,
     trimEndSeconds: isCurrent ? state.trimEndSeconds || 0 : 0,
     maxDurationSeconds: isCurrent ? state.maxDurationSeconds : undefined,

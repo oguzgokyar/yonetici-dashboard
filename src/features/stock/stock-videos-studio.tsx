@@ -196,6 +196,9 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
   // Editor states
   const [frameStyle, setFrameStyle] = useState<StockFrameStyle>("none");
+  const [flipState, setFlipState] = useState({ projectId, value: false });
+  const flipHorizontal = flipState.projectId === projectId && flipState.value;
+  const pinnedFlipRef = useRef({ projectId, value: false });
   const [trimStartSeconds, setTrimStartSeconds] = useState<number>(0);
   const [trimEndSeconds, setTrimEndSeconds] = useState<number>(0);
   const [headline, setHeadline] = useState("");
@@ -318,6 +321,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     if (selectedVideoRef.current === id) return;
     selectedVideoRef.current = id;
     setSelectedVideoId(id);
+    setFlipState({ ...pinnedFlipRef.current });
     setTrimStartSeconds(0);
     setTrimEndSeconds(0);
     setMusicSelection(null);
@@ -340,6 +344,10 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
   const loadData = useCallback(async () => {
     const request = ++loadRequestRef.current;
     const hydrateSettings = hydratedProjectRef.current !== projectId;
+    if (pinnedFlipRef.current.projectId !== projectId) {
+      pinnedFlipRef.current = { projectId, value: false };
+      setPinnedSettings(null);
+    }
     try {
       const [stockRes, vidRes, settingsRes, driveRes, studioRes] = await Promise.all([
         fetch(`/api/projects/${projectId}/stock-videos`, { cache: "no-store" }),
@@ -400,9 +408,16 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         if (sData.settings) {
           setPinnedSettings(sData.settings as StockPinnedSettingsSnapshot);
         }
+        if (hydrateSettings && !sData.settings) {
+          hydratedProjectRef.current = projectId;
+          pinnedFlipRef.current = { projectId, value: false };
+          setFlipState({ projectId, value: false });
+        }
         if (hydrateSettings && sData.settings) {
           hydratedProjectRef.current = projectId;
           const s = sData.settings;
+          pinnedFlipRef.current = { projectId, value: s.flipHorizontal === true };
+          setFlipState({ projectId, value: s.flipHorizontal === true });
           if (s.frameStyle) setFrameStyle(s.frameStyle);
           if (s.headlineColor) setHeadlineColor(s.headlineColor);
           if (s.subtitleColor) setSubtitleColor(s.subtitleColor);
@@ -465,6 +480,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
     setSavingSettings(true);
     try {
       const settingsBody = {
+          flipHorizontal,
           frameStyle,
           headlineColor,
           subtitleColor,
@@ -512,6 +528,8 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         body: JSON.stringify(settingsBody),
       });
       if (res.ok) {
+        if (pinnedFlipRef.current.projectId !== projectId) return;
+        pinnedFlipRef.current = { projectId, value: settingsBody.flipHorizontal };
         setPinnedSettings(settingsBody);
         setSettingsSavedNotice(true);
         setTimeout(() => setSettingsSavedNotice(false), 2500);
@@ -1018,6 +1036,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
         musicSelection,
         originalVolume,
         musicVolume,
+        flipHorizontal,
         trimStartSeconds: timeline?.trimStartSeconds || 0,
         trimEndSeconds: timeline?.trimEndSeconds || 0,
         maxDurationSeconds: mainTimeline?.mainDurationSeconds,
@@ -1114,6 +1133,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
           musicSelection: musicSelection || undefined,
           originalVolume,
           musicVolume: musicSelection || musicTrack !== "none" ? musicVolume : 0,
+          flipHorizontal,
           trimStartSeconds: timeline?.trimStartSeconds || 0,
           trimEndSeconds: timeline?.trimEndSeconds || 0,
           maxDurationSeconds: mainTimeline?.mainDurationSeconds,
@@ -1687,6 +1707,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
                       musicOffsetSeconds: musicSelection?.offsetSeconds || 0,
                       originalVolume,
                       musicVolume: musicSelection || musicTrack !== "none" ? musicVolume : 0,
+                      flipHorizontal,
                       trimStartSeconds: timeline.trimStartSeconds,
                       trimEndSeconds: timeline.trimEndSeconds,
                       voiceoverSrc: activeVoiceover?.url,
@@ -2077,16 +2098,28 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
 
                 <StockAccordionSection
                   id="trim"
-                  title="Videoyu Kes"
+                  title="Video efekt"
                   summary={
-                    trimStartSeconds > 0 || trimEndSeconds > 0
-                      ? `Baş: ${trimStartSeconds}s · Son: ${trimEndSeconds}s (Net: ${durationLabel(mainTimeline?.mainDurationSeconds)})`
-                      : "Kesme uygulanmadı (Orijinal)"
+                    [
+                      trimStartSeconds > 0 || trimEndSeconds > 0
+                        ? `Baş: ${trimStartSeconds}s · Son: ${trimEndSeconds}s (Net: ${durationLabel(mainTimeline?.mainDurationSeconds)})`
+                        : "Kesme uygulanmadı",
+                      flipHorizontal ? "Yatay çevrildi" : "",
+                    ].filter(Boolean).join(" · ")
                   }
                   icon={<Scissors size={15} />}
                   openSection={openCustomizerSection}
                   onToggle={(id) => setOpenCustomizerSection((current) => current === id ? "" : id)}
                 >
+                  <div className="stock-ai-toggle-bar" style={{ marginBottom: 12 }}>
+                    <label className={`stock-toggle-chip ${flipHorizontal ? "active" : ""}`}>
+                      <input type="checkbox" checked={flipHorizontal} onChange={(event) => setFlipState({ projectId, value: event.target.checked })} />
+                      <span>Yatay çevir (sağ-sol aynala)</span>
+                    </label>
+                  </div>
+                  <p className="muted" style={{ fontSize: 11 }}>
+                    Firma Ayarlarını Sabitle ile kaydedilir. Kaynağa gömülü yazılar da ters döner; eklenen başlık, logo, altyazı ve outro değişmez.
+                  </p>
                   <div className="stock-trim-grid">
                     <div className="stock-trim-item">
                       <div className="stock-trim-header">

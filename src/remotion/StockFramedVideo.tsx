@@ -52,6 +52,7 @@ export type StockFramedVideoProps = {
   musicOffsetSeconds?: number;
   originalVolume?: number;
   musicVolume?: number;
+  flipHorizontal?: boolean;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
   voiceoverSrc?: string;
@@ -79,6 +80,7 @@ export const defaultStockFramedProps: StockFramedVideoProps = {
   brandNameText: "",
   brandNameLayout: "row",
   brandNameColor: "#ffffff",
+  flipHorizontal: false,
   originalVolume: 1,
   musicVolume: 0.5,
 };
@@ -111,6 +113,7 @@ export function StockFramedVideo({
   musicOffsetSeconds = 0,
   originalVolume = 1,
   musicVolume = 0.5,
+  flipHorizontal = false,
   trimStartSeconds = 0,
   trimEndSeconds = 0,
   voiceoverSrc,
@@ -140,7 +143,7 @@ export function StockFramedVideo({
     width: "100%",
     height: "100%",
     objectFit: "cover",
-    transform: patternInterruptZoom ? `scale(${zoomScale.toFixed(4)})` : undefined,
+    transform: [patternInterruptZoom ? `scale(${zoomScale.toFixed(4)})` : "", flipHorizontal === true ? "scaleX(-1)" : ""].filter(Boolean).join(" ") || undefined,
   };
 
   // Entrance spring for headline
@@ -227,7 +230,7 @@ export function StockFramedVideo({
               src={videoSrc}
               startFrom={startFromFrames}
               muted
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              style={{ width: "100%", height: "100%", objectFit: "cover", transform: flipHorizontal === true ? "scaleX(-1)" : undefined }}
             />
           </AbsoluteFill>
         )}
@@ -238,7 +241,7 @@ export function StockFramedVideo({
             <AbsoluteFill style={{ width: "100%", height: "100%", overflow: "hidden" }}>
               {posterSrc && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={posterSrc} alt="" style={{ ...fgVideoStyle, position: "absolute", inset: 0 }} />
               )}
               <Video
                 src={videoSrc}
@@ -263,7 +266,7 @@ export function StockFramedVideo({
             >
               {posterSrc && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={posterSrc} alt="" style={{ ...fgVideoStyle, position: "absolute", inset: 0 }} />
               )}
               {videoSrc && (
                 <Video
@@ -290,7 +293,7 @@ export function StockFramedVideo({
             >
               {posterSrc && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={posterSrc} alt="" style={{ ...fgVideoStyle, position: "absolute", inset: 0 }} />
               )}
               {videoSrc && (
                 <Video
@@ -317,7 +320,7 @@ export function StockFramedVideo({
             >
               {posterSrc && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={posterSrc} alt="" style={{ ...fgVideoStyle, position: "absolute", inset: 0 }} />
               )}
               {videoSrc && (
                 <Video
@@ -344,7 +347,7 @@ export function StockFramedVideo({
             >
               {posterSrc && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterSrc} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={posterSrc} alt="" style={{ ...fgVideoStyle, position: "absolute", inset: 0 }} />
               )}
               {videoSrc && (
                 <Video

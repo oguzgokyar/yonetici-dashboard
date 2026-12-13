@@ -459,6 +459,7 @@ export function getDatabase() {
   // Dynamic migrations for stock_project_settings
   const settingsColumns = database.prepare("PRAGMA table_info(stock_project_settings)").all() as unknown as { name: string }[];
   if (settingsColumns.length) {
+    if (!settingsColumns.some((c) => c.name === "flip_horizontal")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN flip_horizontal INTEGER NOT NULL DEFAULT 0;");
     if (!settingsColumns.some((c) => c.name === "show_brand_name")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN show_brand_name INTEGER NOT NULL DEFAULT 0;");
     if (!settingsColumns.some((c) => c.name === "brand_name_text")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN brand_name_text TEXT NOT NULL DEFAULT '';");
     if (!settingsColumns.some((c) => c.name === "brand_name_layout")) database.exec("ALTER TABLE stock_project_settings ADD COLUMN brand_name_layout TEXT NOT NULL DEFAULT 'row';");

@@ -86,6 +86,7 @@ export type RenderStockVideoOptions = {
   originalVolume?: number;
   musicVolume?: number;
   maxDurationSeconds?: number;
+  flipHorizontal?: boolean;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
   voiceoverId?: string;
@@ -593,6 +594,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
   // Compose video filters
   const filterParts: string[] = [];
   let currentVideoOut = "v_frame";
+  const sourceFlip = options.flipHorizontal === true ? "hflip," : "";
   const zoomDur = Math.max(1, effectiveDuration).toFixed(3);
   const makeDynamicZoom = (w: number, h: number) =>
     options.patternInterruptZoom
@@ -601,11 +603,11 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
 
   if (frameStyle === "none") {
     // Direct full-screen 9:16 crop/fill without blur background or frame border
-    filterParts.push(`[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${makeDynamicZoom(1080, 1920)}[v_frame]`);
+    filterParts.push(`[0:v]${sourceFlip}scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${makeDynamicZoom(1080, 1920)}[v_frame]`);
   } else {
     filterParts.push(
-      "[0:v]scale=1240:2200:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=32:5,eq=brightness=-0.18:saturation=1.2[bg]",
-      `[0:v]scale=${fgW}:${fgH}:force_original_aspect_ratio=increase,crop=${fgW}:${fgH}${makeDynamicZoom(fgW, fgH)}[fg_raw]`,
+      `[0:v]${sourceFlip}scale=1240:2200:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=32:5,eq=brightness=-0.18:saturation=1.2[bg]`,
+      `[0:v]${sourceFlip}scale=${fgW}:${fgH}:force_original_aspect_ratio=increase,crop=${fgW}:${fgH}${makeDynamicZoom(fgW, fgH)}[fg_raw]`,
       "[fg_raw][1:v]alphamerge[fg_rounded]",
       `[bg][fg_rounded]overlay=${fgX}:${fgY}[v_fg]`,
       "[v_fg][2:v]overlay=0:0[v_frame]"
@@ -791,6 +793,7 @@ async function renderStockVideoCore(options: RenderStockVideoOptions, transientM
     },
     musicTrack: options.musicTrack,
     outroId: options.outroId,
+    flipHorizontal: options.flipHorizontal === true,
     trimStartSeconds: trimStart,
     trimEndSeconds: rawTrimEnd,
     renderer: "ffmpeg-frame-engine",

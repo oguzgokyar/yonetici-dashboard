@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 type StockProjectSettingsRow = {
   project_id: string;
   frame_style: string;
+  flip_horizontal?: number;
   headline_color: string;
   subtitle_color: string;
   headline_font_size?: number;
@@ -94,6 +95,7 @@ export async function GET(
     settings: settingsRow
       ? {
           frameStyle: settingsRow.frame_style,
+          flipHorizontal: settingsRow.flip_horizontal === 1,
           headlineColor: settingsRow.headline_color,
           subtitleColor: settingsRow.subtitle_color,
           headlineFontSize: settingsRow.headline_font_size || 34,
@@ -159,6 +161,7 @@ export async function POST(
   const db = getDatabase();
   const body = (await request.json().catch(() => ({}))) as {
     syncFromBrand?: boolean;
+    flipHorizontal?: boolean;
     frameStyle?: string;
     headlineColor?: string;
     subtitleColor?: string;
@@ -200,6 +203,13 @@ export async function POST(
     patternInterruptZoom?: boolean;
     autoAiScript?: boolean;
   };
+
+  if (body.flipHorizontal !== undefined && typeof body.flipHorizontal !== "boolean") {
+    return Response.json({ ok: false, message: "Yatay çevir ayarı boolean olmalıdır." }, { status: 400 });
+  }
+
+  const existingFlip = db.prepare("SELECT flip_horizontal FROM stock_project_settings WHERE project_id = ?").get(projectId) as { flip_horizontal?: number } | undefined;
+  const flipHorizontal = typeof body.flipHorizontal === "boolean" ? Number(body.flipHorizontal) : (existingFlip?.flip_horizontal ?? 0);
 
   if (body.syncFromBrand) {
     type ProjConceptRow = { brand_json?: string; brand_concept_json?: string };
@@ -284,7 +294,7 @@ export async function POST(
 
   db.prepare(`
     INSERT INTO stock_project_settings (
-      project_id, frame_style, headline_color, subtitle_color, headline_font_size, subtitle_font_size, headline_bg_color,
+      project_id, flip_horizontal, frame_style, headline_color, subtitle_color, headline_font_size, subtitle_font_size, headline_bg_color,
       logo_position, logo_size, show_brand_name, brand_name_text, brand_name_layout, brand_name_color, selected_overlay_id,
       music_track, original_volume, music_volume, selected_outro_id,
       tts_voice, tts_speed, tts_emotion, voice_volume, auto_ducking, voice_duration_policy,
@@ -292,8 +302,9 @@ export async function POST(
       auto_hook_headline, auto_social_caption,
       voice_delay_seconds, ai_tone_style, use_vision_analysis, include_brand_cta,
       engagement_goal, hook_formula, comment_trigger_enabled, pattern_interrupt_zoom, auto_ai_script, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET
+      flip_horizontal = excluded.flip_horizontal,
       frame_style = excluded.frame_style,
       headline_color = excluded.headline_color,
       subtitle_color = excluded.subtitle_color,
@@ -337,6 +348,7 @@ export async function POST(
       updated_at = excluded.updated_at
   `).run(
     projectId,
+    flipHorizontal,
     frameStyle,
     headlineColor,
     subtitleColor,
@@ -393,6 +405,10 @@ export async function PATCH(
   const { projectId } = await context.params;
   const db = getDatabase();
   const body = (await request.json().catch(() => ({}))) as PinnedSettingsPatchInput;
+
+  if (body.flipHorizontal !== undefined && typeof body.flipHorizontal !== "boolean") {
+    return Response.json({ ok: false, message: "Yatay çevir ayarı boolean olmalıdır." }, { status: 400 });
+  }
 
   const selectedOutroId = typeof body.selectedOutroId === "string" ? body.selectedOutroId.trim() : "";
   if (selectedOutroId) {

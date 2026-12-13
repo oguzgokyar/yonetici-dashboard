@@ -7,7 +7,7 @@ test('partial settings merge preserves Stock-only fields while updating shared b
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, brand_json TEXT);
     CREATE TABLE stock_project_settings (
-      project_id TEXT PRIMARY KEY, frame_style TEXT, headline_color TEXT, subtitle_color TEXT,
+      project_id TEXT PRIMARY KEY, flip_horizontal INTEGER NOT NULL DEFAULT 0, frame_style TEXT, headline_color TEXT, subtitle_color TEXT,
       headline_font_size INTEGER, subtitle_font_size INTEGER, headline_bg_color TEXT,
       logo_position TEXT, logo_size INTEGER, show_brand_name INTEGER, brand_name_text TEXT,
       brand_name_layout TEXT, brand_name_color TEXT, selected_overlay_id TEXT,

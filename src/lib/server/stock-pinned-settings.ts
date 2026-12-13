@@ -17,6 +17,7 @@ import type {
 
 type PinnedSettingsRow = {
   frame_style?: string;
+  flip_horizontal?: number;
   headline_color?: string;
   subtitle_color?: string;
   headline_font_size?: number;
@@ -94,6 +95,7 @@ export function resolveStockRenderWithPinnedSettings<T extends Record<string, un
   if (!settingsRow) {
     return {
       ...body,
+      flipHorizontal: body.flipHorizontal === true,
       accentColor: (body.accentColor as string | undefined) || brand.primaryColor,
       logoUrl: (body.logoUrl as string | undefined) || brand.logo,
     };
@@ -117,6 +119,7 @@ export function resolveStockRenderWithPinnedSettings<T extends Record<string, un
 
   return {
     ...body,
+    flipHorizontal: pick(body.flipHorizontal as boolean | undefined, settingsRow.flip_horizontal === 1),
     frameStyle: pick(body.frameStyle as string | undefined, settingsRow.frame_style || "blur_padding"),
     headlineColor: pick(body.headlineColor as string | undefined, settingsRow.headline_color || "#ffffff"),
     subtitleColor: pick(body.subtitleColor as string | undefined, settingsRow.subtitle_color || "#cbd5e1"),
@@ -175,6 +178,7 @@ export function resolveStockRenderWithPinnedSettings<T extends Record<string, un
 }
 
 export interface PinnedSettingsPatchInput {
+  flipHorizontal?: boolean;
   frameStyle?: string;
   headlineColor?: string;
   subtitleColor?: string;
@@ -226,6 +230,7 @@ export function mergePinnedSettingsRow(
     .prepare("SELECT * FROM stock_project_settings WHERE project_id = ?")
     .get(projectId) as PinnedSettingsRow | undefined;
 
+  const flipHorizontal = typeof patch.flipHorizontal === "boolean" ? Number(patch.flipHorizontal) : (existing?.flip_horizontal ?? 0);
   const now = new Date().toISOString();
   const frameStyle = patch.frameStyle ?? existing?.frame_style ?? "blur_padding";
   const headlineColor = patch.headlineColor ?? existing?.headline_color ?? "#ffffff";
@@ -311,7 +316,7 @@ export function mergePinnedSettingsRow(
 
   db.prepare(`
     INSERT INTO stock_project_settings (
-      project_id, frame_style, headline_color, subtitle_color, headline_font_size, subtitle_font_size, headline_bg_color,
+      project_id, flip_horizontal, frame_style, headline_color, subtitle_color, headline_font_size, subtitle_font_size, headline_bg_color,
       logo_position, logo_size, show_brand_name, brand_name_text, brand_name_layout, brand_name_color, selected_overlay_id,
       music_track, original_volume, music_volume, selected_outro_id,
       tts_voice, tts_speed, tts_emotion, voice_volume, auto_ducking, voice_duration_policy,
@@ -319,8 +324,9 @@ export function mergePinnedSettingsRow(
       auto_hook_headline, auto_social_caption,
       voice_delay_seconds, ai_tone_style, use_vision_analysis, include_brand_cta,
       engagement_goal, hook_formula, comment_trigger_enabled, pattern_interrupt_zoom, auto_ai_script, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET
+      flip_horizontal = excluded.flip_horizontal,
       frame_style = excluded.frame_style,
       headline_color = excluded.headline_color,
       subtitle_color = excluded.subtitle_color,
@@ -364,6 +370,7 @@ export function mergePinnedSettingsRow(
       updated_at = excluded.updated_at
   `).run(
     projectId,
+    flipHorizontal,
     frameStyle,
     headlineColor,
     subtitleColor,
