@@ -5,8 +5,8 @@ export default function InstagramGrowthPage() {
     <EmbeddedToolView
       title="Instagram Growth & Takipçi Masası"
       eyebrow="Geliştirici Araçları"
-      iframeSrc="https://growth.43.131.47.253.sslip.io/"
-      externalUrl="https://growth.43.131.47.253.sslip.io/"
+      iframeSrc="https://growth.atolyehanem.com/"
+      externalUrl="https://growth.atolyehanem.com/"
       description="Headless Instagram büyüme botu, otopilot seansları, beyaz liste ve takipçi çıkarma havuzu."
     />
   );

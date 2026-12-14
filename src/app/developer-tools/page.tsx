@@ -145,7 +145,7 @@ export default function DeveloperToolsPage() {
             {/* 4. Instagram Growth */}
             <ToolCard
               href="/instagram-growth"
-              externalUrl="https://growth.43.131.47.253.sslip.io/"
+              externalUrl="https://growth.atolyehanem.com/"
               icon={<TrendingUp size={22} className="text-rose-600" />}
               title="Instagram Growth &amp; Takipçi Masası"
               badge="Otopilot"
