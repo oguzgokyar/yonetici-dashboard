@@ -49,6 +49,11 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
+        source: "/growth",
+        destination: "/instagram-growth",
+        permanent: false,
+      },
+      {
         source: "/developer-tools/zihin",
         destination: "/zihin",
         permanent: false,
