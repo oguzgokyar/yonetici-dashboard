@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { appendMusicAttribution, resolveMusicAttribution } from "@/lib/music-attribution";
+import { buildSourceMediaUrl, postPreviewUrls } from "@/lib/server/post-media";
 import { uploadVideoViaTikTokBrowser } from "@/lib/server/tiktok-browser-service";
 import {
   scheduleExactTikTokPost,
@@ -117,7 +118,7 @@ export async function GET(request: Request, context: Context) {
   const rows = database
     .prepare(`
       SELECT
-        id, project_id, title, content_type, media_url, local_path,
+        id, project_id, title, content_type, media_url, local_path, source_media_url,
         caption, hashtags, status, schedule_type, scheduled_at,
         integration_id, post_type, postiz_post_id, postiz_media_id,
         media_package_id, media_json,
@@ -139,6 +140,14 @@ export async function GET(request: Request, context: Context) {
       title: r.title,
       contentType: r.content_type,
       mediaUrl: r.media_url,
+      ...postPreviewUrls(database, {
+        id: r.id as string,
+        project_id: r.project_id as string,
+        media_url: r.media_url as string,
+        local_path: r.local_path as string,
+        source_media_url: r.source_media_url as string,
+        media_package_id: r.media_package_id as string | null,
+      }),
       caption: r.caption,
       hashtags: r.hashtags,
       status: r.status,
@@ -435,6 +444,9 @@ export async function POST(request: Request, context: Context) {
     if (match) candidateId = match[0];
   }
 
+  // Önizleme kaynağı: media_url yayıncı adresine dönüşür, bu değer uygulama içi kaynağı korur.
+  let previewSourceUrl = "";
+
   if (candidateId) {
     const metaPath = path.join(assetDir, `${candidateId}.json`);
     if (fs.existsSync(metaPath)) {
@@ -446,6 +458,7 @@ export async function POST(request: Request, context: Context) {
           fileBuffer = fs.readFileSync(imgPath);
           filename = `creative-${candidateId}.${ext}`;
           mimeType = meta.mimeType || (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png");
+          previewSourceUrl = buildSourceMediaUrl({ type: "asset", id: candidateId });
         }
       } catch (err) {
         console.error("Error loading asset from .data/assets:", err);
@@ -458,13 +471,14 @@ export async function POST(request: Request, context: Context) {
         fileBuffer = fs.readFileSync(vidPath);
         filename = `video-${candidateId}.mp4`;
         mimeType = "video/mp4";
+        previewSourceUrl = buildSourceMediaUrl({ type: "video", id: candidateId });
       }
     }
 
     if (!fileBuffer) {
       const stockRow = database
         .prepare("SELECT * FROM stock_videos WHERE project_id = ? AND (id = ? OR drive_file_id = ?)")
-        .get(projectId, candidateId, candidateId) as { drive_file_id: string; name: string; mime_type?: string } | undefined;
+        .get(projectId, candidateId, candidateId) as { id: string; drive_file_id: string; name: string; mime_type?: string } | undefined;
       if (stockRow) {
         try {
           const { ensureCachedVideo } = await import("@/lib/server/google-drive");
@@ -473,6 +487,7 @@ export async function POST(request: Request, context: Context) {
             fileBuffer = fs.readFileSync(localPath);
             filename = `stock-${stockRow.name}`;
             mimeType = stockRow.mime_type || "video/mp4";
+            previewSourceUrl = buildSourceMediaUrl({ type: "stock", projectId, id: stockRow.id });
           }
         } catch (e) {
           console.error("Error reading stock video:", e);
@@ -510,6 +525,7 @@ export async function POST(request: Request, context: Context) {
   }
 
   const resolvedContentType = mimeType.startsWith("video/") || filename.endsWith(".mp4") ? "video" : "image";
+  if (!previewSourceUrl) previewSourceUrl = buildSourceMediaUrl({ type: "url", url: body.mediaUrl });
   // Keep the source render reference: media_url becomes a Postiz URL after upload.
   // PATCH must re-read license evidence from the project-scoped job, never client text.
   const sourceMediaUrl = candidateId && mimeType.startsWith("video/")
@@ -659,9 +675,9 @@ export async function POST(request: Request, context: Context) {
                 id, project_id, title, content_type, media_url,
                 caption, hashtags, status, schedule_type, scheduled_at,
                 integration_id, post_type, postiz_post_id, postiz_media_id,
-                local_path, is_ai_generated, related_post_id, related_video_url,
+                local_path, source_media_url, is_ai_generated, related_post_id, related_video_url,
                 error_message, created_at, updated_at
-              ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?)
+              ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
             `)
             .run(
               postId,
@@ -674,6 +690,7 @@ export async function POST(request: Request, context: Context) {
               target.integrationId,
               targetPostType,
               queueFilePath,
+              previewSourceUrl,
               isAi,
               relPostId,
               relVideoUrl,
@@ -721,10 +738,10 @@ export async function POST(request: Request, context: Context) {
             INSERT INTO content_posts (
               id, project_id, title, content_type, media_url,
               caption, hashtags, status, schedule_type, scheduled_at,
-              integration_id, post_type, postiz_post_id, postiz_media_id,
+              integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
               is_ai_generated, related_post_id, related_video_url,
               error_message, created_at, updated_at
-            ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+            ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
           `)
           .run(
             postId,
@@ -740,6 +757,7 @@ export async function POST(request: Request, context: Context) {
             targetPostType,
             `tiktok_browser_${postId.slice(0, 8)}`,
             postizMedia?.id || "",
+            previewSourceUrl,
             isAi,
             relPostId,
             relVideoUrl,
@@ -801,10 +819,10 @@ export async function POST(request: Request, context: Context) {
           INSERT INTO content_posts (
             id, project_id, title, content_type, media_url, caption, hashtags,
             status, schedule_type, scheduled_at, integration_id, post_type,
-            postiz_post_id, postiz_media_id, media_json, local_path,
+            postiz_post_id, postiz_media_id, media_json, local_path, source_media_url,
             is_ai_generated, related_post_id, related_video_url,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           postId,
@@ -823,6 +841,7 @@ export async function POST(request: Request, context: Context) {
           postizMedia ? postizMedia.id : null,
           JSON.stringify(postizMedia ? [{ id: postizMedia.id, path: postizMedia.path }] : []),
           sourceMediaUrl,
+          previewSourceUrl,
           isAi,
           relPostId,
           relVideoUrl,
@@ -844,8 +863,8 @@ export async function POST(request: Request, context: Context) {
           INSERT INTO content_posts (
             id, project_id, title, content_type, media_url, caption, hashtags,
             status, schedule_type, scheduled_at, integration_id, post_type,
-            postiz_media_id, local_path, error_message, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            postiz_media_id, local_path, source_media_url, error_message, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           postId,
@@ -861,6 +880,7 @@ export async function POST(request: Request, context: Context) {
           targetPostType,
           postizMedia ? postizMedia.id : null,
           sourceMediaUrl,
+          previewSourceUrl,
           `Postiz Gönderi Hatası: ${errMsg}`,
           now,
           now

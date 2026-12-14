@@ -31,6 +31,7 @@ function runMigrations(database: DatabaseSync) {
   if (postColumns.length && !postColumns.some((column) => column.name === "is_ai_generated")) database.exec("ALTER TABLE content_posts ADD COLUMN is_ai_generated INTEGER NOT NULL DEFAULT 1");
   if (postColumns.length && !postColumns.some((column) => column.name === "related_post_id")) database.exec("ALTER TABLE content_posts ADD COLUMN related_post_id TEXT");
   if (postColumns.length && !postColumns.some((column) => column.name === "related_video_url")) database.exec("ALTER TABLE content_posts ADD COLUMN related_video_url TEXT");
+  if (postColumns.length && !postColumns.some((column) => column.name === "source_media_url")) database.exec("ALTER TABLE content_posts ADD COLUMN source_media_url TEXT NOT NULL DEFAULT ''");
   const strategyIdeaColumns = database.prepare("PRAGMA table_info(project_strategy_ideas)").all() as unknown as { name: string }[];
   if (strategyIdeaColumns.length && !strategyIdeaColumns.some((column) => column.name === "idea_type")) {
     try {

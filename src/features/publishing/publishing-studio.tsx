@@ -60,6 +60,9 @@ type PostRecord = {
   title: string;
   contentType: "image" | "video";
   mediaUrl: string;
+  /** Uygulama içi önizleme kaynağı; mediaUrl yayıncı (OpenPost/Postiz) adresi olabilir ve tarayıcıda açılmaz. */
+  previewUrl?: string | null;
+  thumbnailUrl?: string | null;
   caption: string;
   hashtags: string;
   status: "draft" | "scheduled" | "published" | "failed";
@@ -4174,11 +4177,7 @@ export function PublishingStudio({
                             minute: "2-digit",
                             timeZone: "Europe/Istanbul",
                           });
-                          const thumbUrl = post.contentType === "video"
-                            ? `/api/media/thumbnail?url=${encodeURIComponent(post.mediaUrl)}`
-                            : post.mediaUrl.startsWith("/api/assets/")
-                            ? `${post.mediaUrl}?thumb=1`
-                            : post.mediaUrl;
+                          const thumbUrl = post.thumbnailUrl || "";
 
                           return (
                             <div
@@ -4194,24 +4193,20 @@ export function PublishingStudio({
 
                               {/* Thumbnail */}
                               <div className="channel-row-thumb">
-                                {post.contentType === "video" ? (
+                                {thumbUrl ? (
                                   <img
                                     src={thumbUrl}
                                     alt=""
                                     loading="lazy"
                                     decoding="async"
                                     onError={(e) => {
-                                      // Fallback for video if thumbnail not found
                                       (e.target as HTMLElement).style.display = "none";
                                     }}
                                   />
+                                ) : post.contentType === "video" ? (
+                                  <Film size={16} style={{ opacity: 0.45 }} />
                                 ) : (
-                                  <img
-                                    src={thumbUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                  />
+                                  <ImageIcon size={16} style={{ opacity: 0.45 }} />
                                 )}
                                 <span className="channel-thumb-badge">
                                   {post.postType === "reel" ? "Reel" : post.postType === "story" ? "Hikâye" : "Post"}
@@ -4342,16 +4337,31 @@ export function PublishingStudio({
               <div className="post-detail-grid">
                 {/* Media Preview Box */}
                 <div className="post-detail-media-box">
-                  {editingPost.contentType === "video" ? (
+                  {!editingPost.previewUrl ? (
+                    <div className="post-detail-media-empty">
+                      {editingPost.contentType === "video" ? <Film size={22} /> : <ImageIcon size={22} />}
+                      <strong>Önizleme yok</strong>
+                      <span>Medya yalnızca yayın servisinde tutuluyor.</span>
+                    </div>
+                  ) : editingPost.contentType === "video" ? (
                     <video
-                      src={editingPost.mediaUrl}
-                      poster={`/api/media/thumbnail?url=${encodeURIComponent(editingPost.mediaUrl)}`}
+                      key={editingPost.id}
+                      src={editingPost.previewUrl}
+                      poster={editingPost.thumbnailUrl || undefined}
                       controls
-                      preload="none"
+                      preload="metadata"
                       playsInline
                     />
                   ) : (
-                    <img src={editingPost.mediaUrl} alt="" />
+                    <img
+                      key={editingPost.id}
+                      src={
+                        editingPost.previewUrl.startsWith("/api/assets/")
+                          ? `${editingPost.previewUrl}?preview=1`
+                          : editingPost.previewUrl
+                      }
+                      alt=""
+                    />
                   )}
                 </div>
 

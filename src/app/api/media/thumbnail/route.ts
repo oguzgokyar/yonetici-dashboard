@@ -4,12 +4,64 @@ import fs from "node:fs";
 import path from "node:path";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
+import dns from "node:dns/promises";
+import net from "node:net";
+import { getOpenPostStoredConfig } from "@/lib/server/openpost-client";
+import { getPostizStoredConfig } from "@/lib/server/postiz-client";
 
 const execAsync = promisify(exec);
 
 export const runtime = "nodejs";
 
 const CACHE_DIR = path.join(process.cwd(), ".data", "video-thumbs");
+
+function isPrivateAddress(address: string): boolean {
+  if (net.isIPv6(address)) {
+    const a = address.toLowerCase();
+    if (a.startsWith("::ffff:")) return isPrivateAddress(a.slice(7));
+    return a === "::1" || a === "::" || a.startsWith("fc") || a.startsWith("fd") || a.startsWith("fe80");
+  }
+  const [a, b] = address.split(".").map(Number);
+  return (
+    a === 10 || a === 127 || a === 0 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+function hostOf(value: string): string {
+  try {
+    return new URL(value).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Uzak adres yalnızca herkese açık bir hosta işaret ediyorsa çekilir.
+ * Yayıncı (OpenPost/Postiz) medya adresleri kimlik doğrulamalıdır; denemek yalnızca zaman aşımı üretir.
+ */
+async function isFetchableRemote(value: string): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const host = url.hostname.toLowerCase();
+  const publisherHosts = [getOpenPostStoredConfig().baseUrl, getPostizStoredConfig().baseUrl].map(hostOf).filter(Boolean);
+  if (publisherHosts.includes(host)) return false;
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
+  try {
+    const records = await dns.lookup(host, { all: true });
+    return records.length > 0 && records.every((r) => !isPrivateAddress(r.address));
+  } catch {
+    return false;
+  }
+}
 
 function ensureCacheDir() {
   if (!fs.existsSync(CACHE_DIR)) {
@@ -60,11 +112,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (!sourcePath) {
-      if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) {
+      if ((mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) && (await isFetchableRemote(mediaUrl))) {
         // Download small piece or full video to generate thumbnail
         const res = await fetch(mediaUrl, {
           headers: { Range: "bytes=0-3000000" }, // fetch first 3MB
           signal: AbortSignal.timeout(10000),
+          redirect: "error", // yönlendirme ile iç ağa sıçramayı engeller
         });
 
         if (res.ok) {
@@ -74,7 +127,7 @@ export async function GET(request: NextRequest) {
           sourcePath = tmpDownloadPath;
         } else {
           // Fallback to full fetch if range not supported
-          const fullRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(15000) });
+          const fullRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(15000), redirect: "error" });
           if (fullRes.ok) {
             tmpDownloadPath = path.join(CACHE_DIR, `tmp_${hash}.mp4`);
             const buf = Buffer.from(await fullRes.arrayBuffer());

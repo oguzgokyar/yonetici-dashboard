@@ -1910,6 +1910,8 @@ button { cursor:pointer; }
   overflow: hidden;
   background: #e2e3ea;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
 }
 .channel-row-thumb img,
 .channel-row-thumb video {
@@ -2014,7 +2016,21 @@ button { cursor:pointer; }
 .post-detail-media-box video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+}
+.post-detail-media-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+}
+.post-detail-media-empty strong {
+  font-size: 12px;
+  color: #fff;
 }
 .post-detail-form-col {
   display: flex;

@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/social-publisher";
 import { convertImagesToYouTubeVideo } from "@/lib/server/image-slideshow-service";
 import { appendMusicAttribution, resolveMusicAttribution } from "@/lib/music-attribution";
+import { buildSourceMediaUrl } from "@/lib/server/post-media";
 import { uploadVideoViaTikTokBrowser } from "@/lib/server/tiktok-browser-service";
 import {
   scheduleExactTikTokPost,
@@ -264,6 +265,8 @@ export async function POST(request: Request, context: Context) {
       let mimeType = item.contentType === "video" ? "video/mp4" : "image/png";
       const uuidRegex = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/i;
       let candidateId = item.assetId?.trim() || "";
+      // Önizleme kaynağı: media_url yayıncı adresine dönüşür, bu değer uygulama içi kaynağı korur.
+      let previewSourceUrl = "";
       if (!candidateId && item.mediaUrl) {
         const match = item.mediaUrl.match(uuidRegex);
         if (match) candidateId = match[0];
@@ -281,6 +284,7 @@ export async function POST(request: Request, context: Context) {
               fileBuffer = fs.readFileSync(imgPath);
               filename = `creative-${candidateId}.${ext}`;
               mimeType = meta.mimeType || (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png");
+              previewSourceUrl = buildSourceMediaUrl({ type: "asset", id: candidateId });
             }
           } catch {}
         }
@@ -291,6 +295,7 @@ export async function POST(request: Request, context: Context) {
             fileBuffer = fs.readFileSync(directImg);
             filename = `creative-${candidateId}.png`;
             mimeType = "image/png";
+            previewSourceUrl = buildSourceMediaUrl({ type: "asset", id: candidateId });
           }
         }
 
@@ -305,6 +310,9 @@ export async function POST(request: Request, context: Context) {
               fileBuffer = fs.readFileSync(vPath);
               filename = `video-${candidateId}.mp4`;
               mimeType = "video/mp4";
+              if (vPath.startsWith(videoRendersDir)) {
+                previewSourceUrl = buildSourceMediaUrl({ type: "video", id: candidateId.replace(/\.mp4$/, "") });
+              }
               break;
             }
           }
@@ -313,7 +321,7 @@ export async function POST(request: Request, context: Context) {
         if (!fileBuffer) {
           const stockRow = database
             .prepare("SELECT * FROM stock_videos WHERE project_id = ? AND (id = ? OR drive_file_id = ?)")
-            .get(projectId, candidateId, candidateId) as { drive_file_id: string; name: string; mime_type?: string } | undefined;
+            .get(projectId, candidateId, candidateId) as { id: string; drive_file_id: string; name: string; mime_type?: string } | undefined;
           if (stockRow) {
             try {
               const { ensureCachedVideo } = await import("@/lib/server/google-drive");
@@ -322,6 +330,7 @@ export async function POST(request: Request, context: Context) {
                 fileBuffer = fs.readFileSync(localPath);
                 filename = `stock-${stockRow.name}`;
                 mimeType = stockRow.mime_type || "video/mp4";
+                previewSourceUrl = buildSourceMediaUrl({ type: "stock", projectId, id: stockRow.id });
               }
             } catch {
               // ignore
@@ -356,6 +365,7 @@ export async function POST(request: Request, context: Context) {
       }
 
       const isVideo = mimeType.startsWith("video/") || filename.endsWith(".mp4");
+      if (!previewSourceUrl) previewSourceUrl = buildSourceMediaUrl({ type: "url", url: item.mediaUrl });
       const musicAttribution = resolveMusicAttribution(database, projectId, {
         assetId: candidateId, mediaUrl: item.mediaUrl,
       });
@@ -468,9 +478,9 @@ export async function POST(request: Request, context: Context) {
                     id, project_id, title, content_type, media_url,
                     caption, hashtags, status, schedule_type, scheduled_at,
                     integration_id, post_type, postiz_post_id, postiz_media_id,
-                    local_path, is_ai_generated, related_post_id, related_video_url,
+                    local_path, source_media_url, is_ai_generated, related_post_id, related_video_url,
                     error_message, created_at, updated_at
-                  ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?)
+                  ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
                 `)
                 .run(
                   postId,
@@ -483,6 +493,7 @@ export async function POST(request: Request, context: Context) {
                   target.integrationId,
                   targetPostType,
                   queueFilePath,
+                  previewSourceUrl,
                   isAi,
                   relPostId,
                   relVideoUrl,
@@ -535,10 +546,10 @@ export async function POST(request: Request, context: Context) {
                 INSERT INTO content_posts (
                   id, project_id, title, content_type, media_url,
                   caption, hashtags, status, schedule_type, scheduled_at,
-                  integration_id, post_type, postiz_post_id, postiz_media_id,
+                  integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
                   is_ai_generated, related_post_id, related_video_url,
                   error_message, created_at, updated_at
-                ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
               `)
               .run(
                 postId,
@@ -554,6 +565,7 @@ export async function POST(request: Request, context: Context) {
                 targetPostType,
                 `tiktok_browser_${postId.slice(0, 8)}`,
                 postizMedia?.id || "",
+                previewSourceUrl,
                 isAi,
                 relPostId,
                 relVideoUrl,
@@ -606,10 +618,10 @@ export async function POST(request: Request, context: Context) {
               INSERT INTO content_posts (
                 id, project_id, title, content_type, media_url,
                 caption, hashtags, status, schedule_type, scheduled_at,
-                integration_id, post_type, postiz_post_id, postiz_media_id,
+                integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
                 is_ai_generated, related_post_id, related_video_url,
                 error_message, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
             `)
             .run(
               postId,
@@ -626,6 +638,7 @@ export async function POST(request: Request, context: Context) {
               targetPostType,
               createdPostId,
               postizMedia ? postizMedia.id : null,
+              previewSourceUrl,
               isAi,
               relPostId,
               relVideoUrl,
