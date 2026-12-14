@@ -14,7 +14,7 @@ async function routeHarness() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE generation_jobs (id TEXT, project_id TEXT, type TEXT, status TEXT, response_json TEXT);
     CREATE TABLE project_social_accounts (project_id TEXT, integration_id TEXT, identifier TEXT, tiktok_method TEXT DEFAULT 'browser');
-    CREATE TABLE content_posts (id TEXT, project_id TEXT, title TEXT, content_type TEXT, media_url TEXT, local_path TEXT DEFAULT '', caption TEXT, hashtags TEXT, status TEXT, schedule_type TEXT, scheduled_at TEXT, integration_id TEXT, post_type TEXT, postiz_post_id TEXT, postiz_media_id TEXT, media_package_id TEXT, media_json TEXT, error_message TEXT, created_at TEXT, updated_at TEXT);`);
+    CREATE TABLE content_posts (id TEXT, project_id TEXT, title TEXT, content_type TEXT, media_url TEXT, local_path TEXT DEFAULT '', caption TEXT, hashtags TEXT, status TEXT, schedule_type TEXT, scheduled_at TEXT, integration_id TEXT, post_type TEXT, postiz_post_id TEXT, postiz_media_id TEXT, media_package_id TEXT, media_json TEXT, source_media_url TEXT DEFAULT '', error_message TEXT, created_at TEXT, updated_at TEXT);`);
   db.prepare('INSERT INTO generation_jobs VALUES (?, ?, ?, ?, ?)').run(videoId, 'project', 'video', 'complete', JSON.stringify({ metadata: { music: { attribution: credit } } }));
   db.prepare('INSERT INTO project_social_accounts (project_id, integration_id, identifier) VALUES (?, ?, ?)').run('project', 'youtube-account', 'youtube');
   const outgoing = [];
@@ -25,6 +25,10 @@ async function routeHarness() {
     '@/lib/server/database': { getDatabase: () => db },
     '@/lib/music-attribution': await load(),
     '@/lib/social/publishing-sanitizer': await loadSanitizer(),
+    '@/lib/server/post-media': {
+      buildSourceMediaUrl: source => source.type === 'video' ? `/api/videos/${source.id}` : source.type === 'asset' ? `/api/assets/${source.id}` : '',
+      postPreviewUrls: () => ({ previewUrl: null, thumbnailUrl: null }),
+    },
     '@/lib/server/canva-package-service': { resolvePackageItemsForPublishing: () => assert.fail('not a package') },
     '@/lib/server/postiz-client': {
       uploadMediaToPostiz: async () => ({ id: 'uploaded', path: 'https://postiz.test/uploaded.mp4' }),
