@@ -12,10 +12,7 @@ import {
 } from "@/lib/server/tiktok-exact-scheduler";
 import { getDatabase } from "@/lib/server/database";
 import { resolvePackageItemsForPublishing } from "@/lib/server/canva-package-service";
-import {
-  YouTubePostSettings,
-  TikTokPostSettings,
-} from "@/lib/server/postiz-client";
+import type { YouTubePostSettings, TikTokPostSettings } from "@/lib/social/platform-settings";
 import {
   cleanYouTubeShortsTitle,
   cleanYouTubeLongTitle,
@@ -25,8 +22,10 @@ import {
 import {
   createUnifiedSocialPost,
   uploadSocialMedia,
-  deleteUnifiedSocialPost,
+  removeProjectPublication,
 } from "@/lib/server/social-publisher";
+import { syncProjectPostStatuses } from "@/lib/server/publishing-sync";
+import { invalidateProjectReconcile } from "@/lib/server/publishing-reconcile";
 import { convertImagesToYouTubeVideo } from "@/lib/server/image-slideshow-service";
 
 export const runtime = "nodejs";
@@ -43,7 +42,7 @@ export type TargetSetting = {
   scheduledAt?: string;
   youtubeSettings?: YouTubePostSettings;
   tiktokSettings?: TikTokPostSettings;
-  tiktokMethod?: "postiz" | "browser";
+  tiktokMethod?: "browser";
   isAiGenerated?: boolean;
   relatedPostId?: string;
   relatedVideoUrl?: string;
@@ -56,63 +55,7 @@ export async function GET(request: Request, context: Context) {
   const database = getDatabase();
 
   if (doSync) {
-    try {
-      const { fetchPostizPosts } = await import("@/lib/server/postiz-client");
-      const postizPosts = await fetchPostizPosts().catch(() => []);
-      if (postizPosts.length > 0) {
-        const localPosts = database
-          .prepare("SELECT id, status, postiz_post_id, release_url, error_message FROM content_posts WHERE project_id = ? AND postiz_post_id IS NOT NULL")
-          .all(projectId) as Array<{
-          id: string;
-          status: string;
-          postiz_post_id: string;
-          release_url?: string;
-          error_message?: string;
-        }>;
-
-        const postizMap = new Map<string, (typeof postizPosts)[0]>();
-        for (const p of postizPosts) {
-          postizMap.set(p.id, p);
-        }
-
-        const now = new Date().toISOString();
-        const updateStmt = database.prepare(`
-          UPDATE content_posts
-          SET status = ?, release_url = COALESCE(?, release_url), error_message = ?, updated_at = ?
-          WHERE id = ?
-        `);
-
-        for (const local of localPosts) {
-          const remote = postizMap.get(local.postiz_post_id);
-          if (!remote) continue;
-
-          let newStatus = local.status;
-          let newReleaseUrl = local.release_url || null;
-          let newErrorMessage = local.error_message || null;
-
-          if (remote.state === "PUBLISHED") {
-            newStatus = "published";
-            if (remote.releaseURL) newReleaseUrl = remote.releaseURL;
-          } else if (remote.state === "ERROR") {
-            newStatus = "failed";
-            if (remote.error) newErrorMessage = remote.error;
-          } else if (remote.state === "QUEUE") {
-            newStatus = "scheduled";
-          } else if (remote.state === "DRAFT") {
-            newStatus = "draft";
-          }
-
-          if (
-            newStatus !== local.status ||
-            (newReleaseUrl && newReleaseUrl !== local.release_url)
-          ) {
-            updateStmt.run(newStatus, newReleaseUrl, newErrorMessage, now, local.id);
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("Inline postiz sync error:", e);
-    }
+    await syncProjectPostStatuses(projectId).catch((e) => console.warn("Inline OpenPost sync error:", e));
   }
 
   const rows = database
@@ -243,7 +186,7 @@ export async function POST(request: Request, context: Context) {
       return Response.json({ ok: false, message: msg }, { status: 400 });
     }
 
-    // Sequentially upload each item to Postiz
+    // Sequentially upload each item to OpenPost
     const postizMediaList: Array<{ id: string; path: string }> = [];
     try {
       for (const item of packageItems) {
@@ -253,7 +196,7 @@ export async function POST(request: Request, context: Context) {
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       return Response.json(
-        { ok: false, message: `Paket medyalarını Postiz'e yükleme başarısız: ${errMsg}` },
+        { ok: false, message: `Paket medyalarını OpenPost'a yükleme başarısız: ${errMsg}` },
         { status: 500 }
       );
     }
@@ -406,7 +349,7 @@ export async function POST(request: Request, context: Context) {
             postizMediaList[0]?.id || null,
             mediaPackageId,
             JSON.stringify(postizMediaList),
-            `Postiz Gönderi Hatası: ${errMsg}`,
+            `OpenPost Gönderi Hatası: ${errMsg}`,
             now,
             now
           );
@@ -419,7 +362,7 @@ export async function POST(request: Request, context: Context) {
         createdPosts.length > 1
           ? `${createdPosts.length} kanala başarıyla dağıtıldı!`
           : defaultScheduleType === "now"
-          ? "Gönderi Postiz üzerinden derhal yayın kuyruğuna alındı!"
+          ? "Gönderi OpenPost üzerinden derhal yayın kuyruğuna alındı!"
           : defaultScheduleType === "schedule"
           ? "Gönderi başarıyla zamanlandı!"
           : "Gönderi taslak olarak kaydedildi.",
@@ -526,7 +469,7 @@ export async function POST(request: Request, context: Context) {
 
   const resolvedContentType = mimeType.startsWith("video/") || filename.endsWith(".mp4") ? "video" : "image";
   if (!previewSourceUrl) previewSourceUrl = buildSourceMediaUrl({ type: "url", url: body.mediaUrl });
-  // Keep the source render reference: media_url becomes a Postiz URL after upload.
+  // Keep the source render reference: media_url becomes a publisher URL after upload.
   // PATCH must re-read license evidence from the project-scoped job, never client text.
   const sourceMediaUrl = candidateId && mimeType.startsWith("video/")
     ? `/api/videos/${candidateId}` : body.mediaUrl || "";
@@ -534,7 +477,7 @@ export async function POST(request: Request, context: Context) {
     assetId: candidateId, mediaUrl: body.mediaUrl,
   });
 
-  // Check if only TikTok (browser mode) is targeted -> bypass Postiz upload completely
+  // Check if only TikTok (browser mode) is targeted -> bypass publisher upload completely
   const isOnlyTikTokBrowser = targets.every((t) => {
     const acc = database
       .prepare("SELECT identifier, tiktok_method FROM project_social_accounts WHERE project_id=? AND integration_id=?")
@@ -544,7 +487,7 @@ export async function POST(request: Request, context: Context) {
     return pId.includes("tiktok") && m === "browser" && (mimeType.startsWith("video/") || filename.endsWith(".mp4"));
   });
 
-  // Upload to Postiz only when other platforms or Postiz mode is requested
+  // Upload to OpenPost only when non-TikTok-browser targets are requested
   let postizMedia: { id: string; path: string } | null = null;
   if (!isOnlyTikTokBrowser) {
     try {
@@ -581,7 +524,7 @@ export async function POST(request: Request, context: Context) {
       postizMedia = await uploadSocialMedia(uploadBuffer, uploadFilename, uploadMimeType);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      return Response.json({ ok: false, message: `Medyayı Postiz'e yükleme başarısız: ${errMsg}` }, { status: 500 });
+      return Response.json({ ok: false, message: `Medyayı OpenPost'a yükleme başarısız: ${errMsg}` }, { status: 500 });
     }
   }
 
@@ -881,7 +824,7 @@ export async function POST(request: Request, context: Context) {
           postizMedia ? postizMedia.id : null,
           sourceMediaUrl,
           previewSourceUrl,
-          `Postiz Gönderi Hatası: ${errMsg}`,
+          `OpenPost Gönderi Hatası: ${errMsg}`,
           now,
           now
         );
@@ -894,7 +837,7 @@ export async function POST(request: Request, context: Context) {
       createdPosts.length > 1
         ? `${createdPosts.length} kanala başarıyla dağıtıldı!`
         : defaultScheduleType === "now"
-        ? "Gönderi Postiz üzerinden derhal yayın kuyruğuna alındı!"
+        ? "Gönderi OpenPost üzerinden derhal yayın kuyruğuna alındı!"
         : defaultScheduleType === "schedule"
         ? "Gönderi başarıyla zamanlandı!"
         : "Gönderi taslak olarak kaydedildi.",
@@ -946,7 +889,7 @@ export async function PATCH(request: Request, context: Context) {
   let finalStatus = status;
   let errorMessage = (existing.error_message as string) || null;
 
-  // If transitioning to scheduled but missing Postiz postId (e.g. failed/draft recovery), create in Postiz now
+  // If transitioning to scheduled but missing a publisher id (e.g. failed/draft recovery), create it in OpenPost now
   if (
     status === "scheduled" &&
     !postizPostId &&
@@ -1016,7 +959,7 @@ export async function PATCH(request: Request, context: Context) {
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       finalStatus = "failed";
-      errorMessage = `Postiz Gönderi Hatası: ${errMsg}`;
+      errorMessage = `OpenPost Gönderi Hatası: ${errMsg}`;
       const now = new Date().toISOString();
       database
         .prepare(`
@@ -1027,7 +970,7 @@ export async function PATCH(request: Request, context: Context) {
         .run(caption, errorMessage, now, body.id, projectId);
 
       return Response.json(
-        { ok: false, message: `Postiz'de zamanlanamadı: ${errMsg}` },
+        { ok: false, message: `OpenPost'ta zamanlanamadı: ${errMsg}` },
         { status: 500 }
       );
     }
@@ -1038,9 +981,20 @@ export async function PATCH(request: Request, context: Context) {
     existing.integration_id &&
     (existing.media_url || existing.postiz_media_id)
   ) {
-    // If post date or content changed while scheduled in Postiz, re-sync with Postiz
+    // Date or content changed while scheduled: replace the OpenPost publication.
+    // The old one must be removed first, otherwise both would publish.
+    const removal = await removeProjectPublication(projectId, postizPostId);
+    if (!removal.ok) {
+      return Response.json(
+        {
+          ok: false,
+          message: `Planlı gönderi OpenPost'ta güncellenemedi; çift yayın olmaması için değişiklik kaydedilmedi. ${removal.reason || ""}`.trim(),
+        },
+        { status: 409 }
+      );
+    }
+    invalidateProjectReconcile(projectId);
     try {
-      await deleteUnifiedSocialPost(postizPostId).catch(() => false);
 
       const targetAccount = database
         .prepare("SELECT identifier FROM project_social_accounts WHERE project_id=? AND integration_id=?")
@@ -1102,7 +1056,11 @@ export async function PATCH(request: Request, context: Context) {
         errorMessage = null;
       }
     } catch (err) {
-      console.warn("Postiz re-schedule warning:", err);
+      // The old publication is already gone: keep the row visible as failed instead of silently scheduled.
+      const errMsg = err instanceof Error ? err.message : String(err);
+      postizPostId = null;
+      finalStatus = "failed";
+      errorMessage = `OpenPost yeniden planlama hatası: ${errMsg}`;
     }
   }
 
@@ -1202,26 +1160,50 @@ export async function DELETE(request: Request, context: Context) {
     postsToDelete = [{ id: existing.id, postiz_post_id: existing.postiz_post_id }];
   }
 
-  // Delete from Postiz (parallel)
-  await Promise.allSettled(
-    postsToDelete
-      .filter((p) => Boolean(p.postiz_post_id))
-      .map((p) => deleteUnifiedSocialPost(p.postiz_post_id!))
-  );
-
-  // Delete from SQLite and cancel any active exact timers
-  const deleteStmt = database.prepare("DELETE FROM content_posts WHERE id = ?");
+  // Remove from OpenPost first (brand-guarded). Rows whose remote removal fails are
+  // kept and marked failed, so the plan never hides a publication that will still go out.
+  const removed: Array<{ id: string; postiz_post_id?: string }> = [];
+  const kept: Array<{ id: string; reason?: string }> = [];
   for (const p of postsToDelete) {
+    const res = await removeProjectPublication(projectId, p.postiz_post_id || "");
+    if (res.ok) removed.push(p);
+    else kept.push({ id: p.id, reason: res.reason });
+  }
+
+  const deleteStmt = database.prepare("DELETE FROM content_posts WHERE id = ? AND project_id = ?");
+  for (const p of removed) {
     cancelExactTikTokPost(p.id);
-    deleteStmt.run(p.id);
+    deleteStmt.run(p.id, projectId);
+  }
+  if (kept.length > 0) {
+    const markStmt = database.prepare(
+      "UPDATE content_posts SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ? AND project_id = ?"
+    );
+    const now = new Date().toISOString();
+    for (const k of kept) {
+      markStmt.run(`Silinemedi: OpenPost'ta hâlâ planlı olabilir. ${k.reason || ""}`.trim(), now, k.id, projectId);
+    }
+  }
+  invalidateProjectReconcile(projectId);
+
+  if (kept.length > 0) {
+    return Response.json(
+      {
+        ok: false,
+        deletedCount: removed.length,
+        keptCount: kept.length,
+        message: `${kept.length} gönderi OpenPost'tan kaldırılamadı ve planda bırakıldı: ${kept[0].reason || "bilinmeyen hata"}`,
+      },
+      { status: 409 }
+    );
   }
 
   return Response.json({
     ok: true,
-    deletedCount: postsToDelete.length,
+    deletedCount: removed.length,
     message:
-      postsToDelete.length > 1
-        ? `Gönderi ${postsToDelete.length} kanaldan başarıyla silindi.`
+      removed.length > 1
+        ? `Gönderi ${removed.length} kanaldan başarıyla silindi.`
         : "Gönderi başarıyla silindi.",
   });
 }

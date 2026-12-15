@@ -28,7 +28,6 @@ type ConnectedAccount = {
   profile: string;
   picture: string;
   disabled: boolean;
-  tiktokMethod?: "browser" | "postiz";
   createdAt: string;
 };
 
@@ -43,16 +42,13 @@ type AvailableIntegration = {
 
 type AccountsResponse = {
   ok: boolean;
-  activePublisher?: "openpost" | "postiz";
+  activePublisher?: "openpost";
   connected: ConnectedAccount[];
   available: AvailableIntegration[];
   publisherConfigured?: boolean;
   publisherError?: string;
   openPostConfigured?: boolean;
   openPostWebUrl?: string;
-  postizConfigured?: boolean;
-  postizError?: string;
-  postizWebUrl?: string;
 };
 
 // Platform bilgilerini döndüren yardımcı fonksiyon
@@ -111,28 +107,6 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
   const [tiktokSession, setTiktokSession] = useState<{ loggedIn?: boolean; novncUrl?: string } | null>(null);
   const [loadingTiktokSession, setLoadingTiktokSession] = useState(false);
   const [startingTiktokBrowser, setStartingTiktokBrowser] = useState(false);
-
-  const [savingTiktokMethod, setSavingTiktokMethod] = useState(false);
-
-  async function handleUpdateTiktokMethod(method: "browser" | "postiz", integrationId?: string) {
-    setSavingTiktokMethod(true);
-    try {
-      const res = await fetch(`/api/projects/${projectId}/accounts`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tiktokMethod: method, integrationId }),
-      });
-      const resJson = await res.json();
-      if (!res.ok) throw new Error(resJson.message || "Ayar kaydedilemedi.");
-      setSuccessMessage(resJson.message);
-      setTimeout(() => setSuccessMessage(null), 4000);
-      await loadAccounts();
-    } catch (e) {
-      alert("Hata: " + (e instanceof Error ? e.message : String(e)));
-    } finally {
-      setSavingTiktokMethod(false);
-    }
-  }
 
   async function loadTiktokSession() {
     setLoadingTiktokSession(true);
@@ -269,12 +243,9 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
     .map((id) => getPlatformMeta(id).label)
     .join(", ") || "—";
 
-  const isOp = data?.activePublisher === "openpost" || Boolean(data?.openPostConfigured);
-  const publisherName = isOp ? "OpenPost" : "Postiz";
-  const publisherConfigured = Boolean(isOp ? data?.openPostConfigured : data?.postizConfigured);
-  const publisherWebUrl = isOp
-    ? (data?.openPostWebUrl || "https://sm.atolyehanem.com")
-    : (data?.postizWebUrl || "http://postiz.43.131.47.253.sslip.io");
+  const publisherName = "OpenPost";
+  const publisherConfigured = Boolean(data?.openPostConfigured);
+  const publisherWebUrl = data?.openPostWebUrl || "https://sm.atolyehanem.com";
 
   // Desteklenen platformlar: YouTube ve TikTok bağlama kılavuzu
   const hasYoutube = (data?.available || []).some((a) => a.identifier === "youtube") ||
@@ -361,8 +332,8 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
             <CircleAlert size={20} />
           </div>
           <div>
-            <strong>Postiz API Bağlantısı Tanımlanmamış</strong>
-            <p>Sosyal medya hesaplarınızı eşleştirmek için önce Sistem Ayarları &gt; API Yönetimi bölümünden Postiz anahtarınızı kaydedin.</p>
+            <strong>OpenPost API Bağlantısı Tanımlanmamış</strong>
+            <p>Sosyal medya hesaplarınızı eşleştirmek için önce Sistem Ayarları &gt; API Yönetimi bölümünden OpenPost anahtarınızı kaydedin.</p>
           </div>
           <Link href="/settings" className="button secondary">
             <Settings size={15} />
@@ -433,39 +404,12 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
                         {meta.label} · {meta.description}
                       </span>
                       {account.identifier.includes("tiktok") && (
-                        <div
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "4px",
-                            marginLeft: "4px",
-                            padding: "2px 6px",
-                            borderRadius: "6px",
-                            background: (account.tiktokMethod || "browser") === "browser" ? "#fdf2f8" : "#f1f5f9",
-                            border: `1px solid ${(account.tiktokMethod || "browser") === "browser" ? "#fbcfe8" : "#cbd5e1"}`,
-                            fontSize: "11px",
-                          }}
+                        <span
+                          className="badge-pill"
+                          style={{ background: "#fdf2f8", color: "#be185d", border: "1px solid #fbcfe8" }}
                         >
-                          <span style={{ fontWeight: 600, color: "#475569" }}>Yayın Motoru:</span>
-                          <select
-                            value={account.tiktokMethod || "browser"}
-                            onChange={(e) => void handleUpdateTiktokMethod(e.target.value as "browser" | "postiz", account.integrationId)}
-                            disabled={savingTiktokMethod}
-                            style={{
-                              height: "22px",
-                              fontSize: "10.5px",
-                              padding: "0 4px",
-                              border: "none",
-                              background: "transparent",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              color: (account.tiktokMethod || "browser") === "browser" ? "#be185d" : "#0f172a",
-                            }}
-                          >
-                            <option value="browser">🖥️ Tarayıcı (TikTok Studio Doğrudan)</option>
-                            <option value="postiz">⚡ Postiz API (Gelen Kutusu / Taslak)</option>
-                          </select>
-                        </div>
+                          🖥️ Tarayıcı (TikTok Studio Doğrudan)
+                        </span>
                       )}
                     </div>
                   </div>
@@ -566,9 +510,9 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
           ) : (
             <div className="panel-empty" style={{ minHeight: "160px" }}>
               <div><CheckCircle2 size={22} /></div>
-              <strong>{data.available.length === 0 ? `${publisherName}'ta bağlı hesap bulunamadı` : "Tüm hesaplar eşleştirildi"}</strong>
+              <strong>{(data?.available.length ?? 0) === 0 ? `${publisherName}'ta bağlı hesap bulunamadı` : "Tüm hesaplar eşleştirildi"}</strong>
               <p>
-                {data.available.length === 0
+                {(data?.available.length ?? 0) === 0
                   ? `Yeni bir hesap bağlamak için ${publisherName} panelini açıp yetkilendirme yapın.`
                   : `${publisherName}'taki tüm hesaplar bu projeyle zaten eşleştirilmiş durumda.`}
               </p>
@@ -598,7 +542,7 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
             </div>
             <div>
               <h3 style={{ color: "#9a3412" }}>TikTok Tarayıcı Otomasyonu (Doğrudan Web Yükleme)</h3>
-              <p>Postiz API kısıtlamalarını atlayarak TikTok Creator Studio web arayüzünden doğrudan herkese açık video paylaşır.</p>
+              <p>TikTok Creator Studio web arayüzünden doğrudan herkese açık video paylaşır.</p>
             </div>
           </div>
           <span
@@ -668,7 +612,7 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
           <div className="panel-header" style={{ flexWrap: "wrap", gap: "8px" }}>
             <div>
               <h3>YouTube & TikTok Bağlama Kılavuzu</h3>
-              <p>Bu platformları aktifleştirmek için Postiz üzerinde yetkilendirme adımları</p>
+              <p>Bu platformları aktifleştirmek için OpenPost üzerinde yetkilendirme adımları</p>
             </div>
             <span className="badge-pill" style={{ background: "#fff8e6", color: "#b57c00" }}>API Anahtarı Bekleniyor</span>
           </div>
@@ -1018,7 +962,7 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
                   </div>
 
                   <p style={{ margin: 0, fontSize: "11px", color: "#64748b", lineHeight: 1.4 }}>
-                    Postiz API kısıtlamalarını atlayarak TikTok Creator Studio web arayüzünden doğrudan herkese açık video paylaşır.
+                    TikTok Creator Studio web arayüzünden doğrudan herkese açık video paylaşır.
                   </p>
 
                   {/* 1. Projeye Bağlı Hesap Durumu */}

@@ -7,13 +7,14 @@ import { promisify } from "node:util";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { getOpenPostStoredConfig } from "@/lib/server/openpost-client";
-import { getPostizStoredConfig } from "@/lib/server/postiz-client";
 
 const execAsync = promisify(exec);
 
 export const runtime = "nodejs";
 
 const CACHE_DIR = path.join(process.cwd(), ".data", "video-thumbs");
+// Retired Postiz publisher hosts; old content_posts rows may still reference them.
+const RETIRED_PUBLISHER_URLS = ["http://postiz.43.131.47.253.sslip.io", "http://10.0.1.1:4007"];
 
 function isPrivateAddress(address: string): boolean {
   if (net.isIPv6(address)) {
@@ -41,7 +42,8 @@ function hostOf(value: string): string {
 
 /**
  * Uzak adres yalnızca herkese açık bir hosta işaret ediyorsa çekilir.
- * Yayıncı (OpenPost/Postiz) medya adresleri kimlik doğrulamalıdır; denemek yalnızca zaman aşımı üretir.
+ * Yayıncı (OpenPost) medya adresleri kimlik doğrulamalıdır; denemek yalnızca zaman aşımı üretir.
+ * Kaldırılan Postiz'in eski adresleri de eski kayıtlarda kalabildiği için engellenir.
  */
 async function isFetchableRemote(value: string): Promise<boolean> {
   let url: URL;
@@ -52,7 +54,7 @@ async function isFetchableRemote(value: string): Promise<boolean> {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
   const host = url.hostname.toLowerCase();
-  const publisherHosts = [getOpenPostStoredConfig().baseUrl, getPostizStoredConfig().baseUrl].map(hostOf).filter(Boolean);
+  const publisherHosts = [getOpenPostStoredConfig().baseUrl, ...RETIRED_PUBLISHER_URLS].map(hostOf).filter(Boolean);
   if (publisherHosts.includes(host)) return false;
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
   try {

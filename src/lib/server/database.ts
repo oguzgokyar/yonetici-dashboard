@@ -81,7 +81,7 @@ function runMigrations(database: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS project_social_accounts (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      service TEXT NOT NULL DEFAULT 'postiz',
+      service TEXT NOT NULL DEFAULT 'openpost',
       integration_id TEXT NOT NULL,
       name TEXT NOT NULL DEFAULT '',
       identifier TEXT NOT NULL DEFAULT '',

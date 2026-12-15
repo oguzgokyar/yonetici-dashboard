@@ -6,24 +6,15 @@ import {
   fetchOpenPostAccounts,
   uploadMediaToOpenPost,
   createOpenPostPublication,
-  fetchOpenPostPublicationStatus,
-  resolveOpenPostWorkspaceId,
-  OpenPostAccount,
+  getOpenPostPublication,
+  deleteOpenPostPublication,
+  cancelOpenPostPublication,
 } from "@/lib/server/openpost-client";
-import {
-  getPostizStoredConfig,
-  fetchPostizIntegrations,
-  uploadMediaToPostiz,
-  createPostizPost,
-  deletePostizPost,
-  PostizIntegration,
-  CreatePostizPostParams,
-  YouTubePostSettings,
-  TikTokPostSettings,
-} from "@/lib/server/postiz-client";
 import { truncatePreservingWords } from "@/lib/social/publishing-sanitizer";
+import type { YouTubePostSettings, TikTokPostSettings } from "@/lib/social/platform-settings";
 
-export type PublisherService = "openpost" | "postiz";
+/** OpenPost is the only publisher; the type is kept for stored `service` columns. */
+export type PublisherService = "openpost";
 
 export type UnifiedAccount = {
   id: string;
@@ -39,66 +30,30 @@ export type UnifiedAccount = {
 export function getActivePublisherService(): {
   activeService: PublisherService;
   isOpenPostConfigured: boolean;
-  isPostizConfigured: boolean;
   openPostEnabled: boolean;
-  postizEnabled: boolean;
   openPostWebUrl: string;
-  postizWebUrl: string;
 } {
-  const openPostConfig = getOpenPostStoredConfig();
-  const postizConfig = getPostizStoredConfig();
-
-  // If OpenPost is explicitly enabled, it takes precedence
-  let activeService: PublisherService = "openpost";
-  if (!openPostConfig.enabled && postizConfig.enabled) {
-    activeService = "postiz";
-  } else if (openPostConfig.enabled) {
-    activeService = "openpost";
-  } else if (postizConfig.hasApiKey && !openPostConfig.hasApiKey) {
-    activeService = "postiz";
-  }
-
+  const config = getOpenPostStoredConfig();
   return {
-    activeService,
-    isOpenPostConfigured: openPostConfig.hasApiKey,
-    isPostizConfigured: postizConfig.hasApiKey,
-    openPostEnabled: openPostConfig.enabled,
-    postizEnabled: postizConfig.enabled,
-    openPostWebUrl: openPostConfig.baseUrl || "https://sm.atolyehanem.com",
-    postizWebUrl: postizConfig.baseUrl.includes("10.0.1.1")
-      ? "http://postiz.43.131.47.253.sslip.io"
-      : postizConfig.baseUrl,
+    activeService: "openpost",
+    isOpenPostConfigured: config.hasApiKey,
+    openPostEnabled: config.enabled,
+    openPostWebUrl: config.baseUrl || "https://sm.atolyehanem.com",
   };
 }
 
 export async function fetchAvailableAccountsForActivePublisher(): Promise<UnifiedAccount[]> {
-  const { activeService } = getActivePublisherService();
-
-  if (activeService === "openpost") {
-    const opAccounts = await fetchOpenPostAccounts().catch(() => []);
-    return opAccounts.map((a) => ({
-      id: a.id,
-      service: "openpost",
-      integrationId: a.id,
-      name: a.name,
-      identifier: a.identifier,
-      profile: a.profile,
-      picture: a.picture,
-      disabled: a.disabled,
-    }));
-  } else {
-    const postizIntegrations = await fetchPostizIntegrations().catch(() => []);
-    return postizIntegrations.map((p) => ({
-      id: p.id,
-      service: "postiz",
-      integrationId: p.id,
-      name: p.name,
-      identifier: p.identifier,
-      profile: p.profile,
-      picture: p.picture,
-      disabled: p.disabled,
-    }));
-  }
+  const accounts = await fetchOpenPostAccounts().catch(() => []);
+  return accounts.map((a) => ({
+    id: a.id,
+    service: "openpost",
+    integrationId: a.id,
+    name: a.name,
+    identifier: a.identifier,
+    profile: a.profile,
+    picture: a.picture,
+    disabled: a.disabled,
+  }));
 }
 
 export type UnifiedUploadedMedia = {
@@ -111,36 +66,16 @@ export type UnifiedUploadedMedia = {
 export async function uploadSocialMedia(
   fileBuffer: Buffer,
   filename: string,
-  mimeType: string,
-  serviceOverride?: PublisherService
+  mimeType: string
 ): Promise<UnifiedUploadedMedia> {
-  const { activeService } = getActivePublisherService();
-  const targetService = serviceOverride || activeService;
-
-  if (targetService === "openpost") {
-    const res = await uploadMediaToOpenPost(fileBuffer, filename, mimeType);
-    return {
-      id: res.id,
-      path: res.url,
-      name: res.originalFilename,
-      service: "openpost",
-    };
-  } else {
-    const res = await uploadMediaToPostiz(fileBuffer, filename, mimeType);
-    return {
-      id: res.id,
-      path: res.path,
-      name: res.name,
-      service: "postiz",
-    };
-  }
+  const res = await uploadMediaToOpenPost(fileBuffer, filename, mimeType);
+  return { id: res.id, path: res.url, name: res.originalFilename, service: "openpost" };
 }
 
 export type CreateUnifiedPostParams = {
   type: "now" | "schedule" | "draft";
   date?: string; // ISO 8601 UTC
   integrationId: string;
-  service?: PublisherService;
   platformIdentifier?: string;
   caption: string;
   title?: string;
@@ -155,88 +90,96 @@ export type CreateUnifiedPostParams = {
 export async function createUnifiedSocialPost(
   params: CreateUnifiedPostParams
 ): Promise<Array<{ postId: string; integration: string }>> {
-  const database = getDatabase();
-
-  // If service not explicitly provided, check what service is associated with this integrationId in project_social_accounts
-  let targetService = params.service;
-  if (!targetService) {
-    const accountRow = database
-      .prepare("SELECT service FROM project_social_accounts WHERE integration_id = ? LIMIT 1")
-      .get(params.integrationId) as { service?: string } | undefined;
-    if (accountRow?.service === "openpost" || accountRow?.service === "postiz") {
-      targetService = accountRow.service as PublisherService;
-    } else {
-      targetService = getActivePublisherService().activeService;
-    }
+  let preset: "post" | "short_video" | "story" | "video" = "post";
+  if (params.postType === "reel" || params.postType === "short_video") {
+    preset = "short_video";
+  } else if (params.postType === "story") {
+    preset = "story";
+  } else if (params.postType === "video") {
+    preset = "video";
   }
 
-  if (targetService === "openpost") {
-    let preset: "post" | "short_video" | "story" | "video" = "post";
-    if (params.postType === "reel" || params.postType === "short_video") {
-      preset = "short_video";
-    } else if (params.postType === "story") {
-      preset = "story";
-    } else if (params.postType === "video") {
-      preset = "video";
-    }
+  const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
+  const safeFallbackTitle = firstLine ? truncatePreservingWords(firstLine, 80) : "";
+  const pubResult = await createOpenPostPublication({
+    type: params.type,
+    date: params.date,
+    accountIds: [params.integrationId],
+    title: params.title || safeFallbackTitle || "Gönderi",
+    caption: params.caption,
+    media: params.media,
+    postType: preset,
+  });
 
-    const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
-    const safeFallbackTitle = firstLine ? truncatePreservingWords(firstLine, 80) : "";
-    const pubResult = await createOpenPostPublication({
-      type: params.type,
-      date: params.date,
-      accountIds: [params.integrationId],
-      title: params.title || safeFallbackTitle || "Gönderi",
-      caption: params.caption,
-      media: params.media,
-      postType: preset,
-    });
-
-    return [
-      {
-        postId: pubResult.publicationId,
-        integration: params.integrationId,
-      },
-    ];
-  } else {
-    return await createPostizPost({
-      type: params.type,
-      date: params.date,
-      integrationId: params.integrationId,
-      platformIdentifier: params.platformIdentifier,
-      caption: params.caption,
-      media: params.media?.map((m) => ({ id: m.id, path: m.path || "" })),
-      postType: params.postType === "reel" ? "reel" : params.postType === "story" ? "story" : "post",
-      youtubeSettings: params.youtubeSettings,
-      tiktokSettings: params.tiktokSettings,
-      isAiGenerated: params.isAiGenerated,
-      relatedVideoUrl: params.relatedVideoUrl,
-    });
-  }
+  return [{ postId: pubResult.publicationId, integration: params.integrationId }];
 }
 
-export async function deleteUnifiedSocialPost(postId: string): Promise<boolean> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(postId);
-  if (isUuid) {
-    const config = getOpenPostStoredConfig();
-    if (!config.apiKey) return false;
-    try {
-      const targetWorkspaceId = await resolveOpenPostWorkspaceId();
-      const url = `${config.baseUrl}/api/v1/publications/${postId}?workspace_id=${encodeURIComponent(targetWorkspaceId)}`;
-      const res = await fetch(url, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(10_000),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
-  } else {
-    return await deletePostizPost(postId);
-  }
+export type RemovePublicationResult = {
+  ok: boolean;
+  action: "deleted" | "cancelled" | "already_gone" | "already_published" | "none";
+  reason?: string;
+};
+
+/** OpenPost social account ids owned by one project/brand. */
+export function getProjectAccountIds(projectId: string): Set<string> {
+  const rows = getDatabase()
+    .prepare("SELECT integration_id FROM project_social_accounts WHERE project_id = ?")
+    .all(projectId) as Array<{ integration_id: string }>;
+  return new Set(rows.map((r) => r.integration_id).filter(Boolean));
 }
 
+export const isPublisherUuid = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+/**
+ * Removes a publication from OpenPost on behalf of one brand only.
+ * Brand guard: every rendition must target an account of `projectId`;
+ * otherwise nothing is touched. Tries permanent delete first, then cancel.
+ * Callers must keep their local row when `ok` is false.
+ */
+export async function removeProjectPublication(
+  projectId: string,
+  publicationId: string
+): Promise<RemovePublicationResult> {
+  // Non-UUID ids are TikTok browser queue ids or retired Postiz ids: nothing remote to remove.
+  if (!publicationId || !isPublisherUuid(publicationId)) return { ok: true, action: "none" };
+
+  let publication;
+  try {
+    publication = await getOpenPostPublication(publicationId);
+  } catch (error) {
+    return { ok: false, action: "none", reason: error instanceof Error ? error.message : String(error) };
+  }
+  if (!publication) return { ok: true, action: "already_gone" };
+
+  const projectAccounts = getProjectAccountIds(projectId);
+  const renditionAccounts = (publication.renditions || [])
+    .map((r) => r.social_account_id || "")
+    .filter(Boolean);
+  const foreign = renditionAccounts.filter((a) => !projectAccounts.has(a));
+  if (renditionAccounts.length === 0 || foreign.length > 0) {
+    return {
+      ok: false,
+      action: "none",
+      reason: "Bu OpenPost gönderisi başka bir markanın hesabını içeriyor; güvenlik için dokunulmadı.",
+    };
+  }
+
+  const status = (publication.status || "").toLowerCase();
+  if (status === "published") return { ok: true, action: "already_published" };
+
+  const revision = publication.revision || 1;
+  const del = await deleteOpenPostPublication(publicationId, revision).catch(() => null);
+  if (del && (del.ok || del.status === 404)) return { ok: true, action: "deleted" };
+  const deleteDetail = del ? `${del.status} ${(await del.text().catch(() => "")).slice(0, 160)}` : "ağ hatası";
+
+  if (status === "draft" || status === "cancelled") {
+    return { ok: true, action: "cancelled", reason: `Silinemedi (${deleteDetail}); gönderi zaten zamanlanmamış.` };
+  }
+
+  const cancel = await cancelOpenPostPublication(publicationId, revision).catch(() => null);
+  if (cancel && cancel.ok) return { ok: true, action: "cancelled", reason: `Silme yerine iptal edildi (${deleteDetail}).` };
+  const cancelDetail = cancel ? `${cancel.status} ${(await cancel.text().catch(() => "")).slice(0, 160)}` : "ağ hatası";
+
+  return { ok: false, action: "none", reason: `OpenPost silme (${deleteDetail}) ve iptal (${cancelDetail}) başarısız.` };
+}

@@ -51,7 +51,7 @@ type ConnectedAccount = {
   identifier: string; // "instagram", "youtube", "tiktok", "facebook" etc.
   profile: string;
   picture: string;
-  tiktokMethod?: "browser" | "postiz";
+  tiktokMethod?: "browser";
 };
 
 type PostRecord = {
@@ -60,7 +60,7 @@ type PostRecord = {
   title: string;
   contentType: "image" | "video";
   mediaUrl: string;
-  /** Uygulama içi önizleme kaynağı; mediaUrl yayıncı (OpenPost/Postiz) adresi olabilir ve tarayıcıda açılmaz. */
+  /** Uygulama içi önizleme kaynağı; mediaUrl yayıncı (OpenPost) adresi olabilir ve tarayıcıda açılmaz. */
   previewUrl?: string | null;
   thumbnailUrl?: string | null;
   caption: string;
@@ -235,7 +235,7 @@ export function PublishingStudio({
   const [editTagsInput, setEditTagsInput] = useState<string>("");
   const [savingEditSet, setSavingEditSet] = useState(false);
   const [seedingTemplates, setSeedingTemplates] = useState(false);
-  const [tiktokUploadMethod, setTiktokUploadMethod] = useState<"browser" | "postiz">("browser");
+  const [tiktokUploadMethod, setTiktokUploadMethod] = useState<"browser">("browser");
   const [isAiGenerated, setIsAiGenerated] = useState<boolean>(true);
   const [relatedVideoUrl, setRelatedVideoUrl] = useState<string>("");
   const [cleaningWatermark, setCleaningWatermark] = useState<boolean>(false);
@@ -1708,7 +1708,7 @@ export function PublishingStudio({
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <PublishingHealthBadge />
+          <PublishingHealthBadge projectId={projectId} />
           <button
             type="button"
             onClick={() => {

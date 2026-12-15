@@ -13,12 +13,12 @@ import { ServerMonitor } from "@/features/settings/server-monitor";
 import { ServerImprovements } from "@/features/settings/server-improvements";
 
 type SettingsTab = "api" | "system" | "server";
-type ApiSubTab = "ai_postiz" | "canva" | "google_vids" | "music";
+type ApiSubTab = "ai_social" | "canva" | "google_vids" | "music";
 type ServerSubTab = "monitor" | "improvements";
 
 export function SettingsTabs() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("api");
-  const [apiSubTab, setApiSubTab] = useState<ApiSubTab>("ai_postiz");
+  const [apiSubTab, setApiSubTab] = useState<ApiSubTab>("ai_social");
   const [serverSubTab, setServerSubTab] = useState<ServerSubTab>("monitor");
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function SettingsTabs() {
           <Bot size={18} className="tab-icon" />
           <span>
             <strong>API Yönetimi</strong>
-            <small>AI ve Sosyal Medya (Postiz)</small>
+            <small>AI ve Sosyal Medya (OpenPost)</small>
           </span>
         </button>
 
@@ -100,8 +100,8 @@ export function SettingsTabs() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={apiSubTab === "ai_postiz"}
-                onClick={() => setApiSubTab("ai_postiz")}
+                aria-selected={apiSubTab === "ai_social"}
+                onClick={() => setApiSubTab("ai_social")}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -112,13 +112,13 @@ export function SettingsTabs() {
                   fontWeight: 600,
                   cursor: "pointer",
                   transition: "all 0.15s ease",
-                  border: apiSubTab === "ai_postiz" ? "1px solid #6366f1" : "1px solid #e2e8f0",
-                  background: apiSubTab === "ai_postiz" ? "#eef2ff" : "white",
-                  color: apiSubTab === "ai_postiz" ? "#4338ca" : "#64748b",
+                  border: apiSubTab === "ai_social" ? "1px solid #6366f1" : "1px solid #e2e8f0",
+                  background: apiSubTab === "ai_social" ? "#eef2ff" : "white",
+                  color: apiSubTab === "ai_social" ? "#4338ca" : "#64748b",
                 }}
               >
                 <Bot size={15} />
-                AI Modelleri &amp; Postiz
+                AI Modelleri &amp; OpenPost
               </button>
 
               <button
@@ -195,7 +195,7 @@ export function SettingsTabs() {
             </div>
 
             {/* Alt Sekme İçeriği */}
-            {apiSubTab === "ai_postiz" && <AiProviders />}
+            {apiSubTab === "ai_social" && <AiProviders />}
             {apiSubTab === "canva" && <CanvaAccountSettings />}
             {apiSubTab === "google_vids" && <GoogleVidsAccountSettings />}
             {apiSubTab === "music" && <MusicProviderSettings />}

@@ -13,7 +13,7 @@ export type YouTubePostSettings = {
   title: string;                              // Required, 2-100 chars
   type: "public" | "unlisted" | "private";
   selfDeclaredMadeForKids?: "yes" | "no";
-  tags?: Array<string | YouTubeTagObject>;    // Postiz requires [{ value, label }]
+  tags?: Array<string | YouTubeTagObject>;    // [{ value, label }] objects or plain strings
 };
 
 export type TikTokPostSettings = {
@@ -53,7 +53,7 @@ export function isYouTubeShorts(
 }
 
 /**
- * Normalizes YouTube tags into Postiz's expected [{ value, label }] format.
+ * Normalizes YouTube tags into [{ value, label }] objects.
  * Strips leading '#' hashes, trims whitespace, deduplicates, and limits to 15 tags.
  */
 export function formatYouTubeTags(rawTags?: Array<string | YouTubeTagObject>): YouTubeTagObject[] {
@@ -88,7 +88,7 @@ export function formatYouTubeTags(rawTags?: Array<string | YouTubeTagObject>): Y
 }
 
 /**
- * Builds platform-specific settings for a Postiz post based on the platform identifier.
+ * Builds platform-specific publisher settings from the platform identifier.
  */
 export function buildPlatformSettings(params: PlatformSettingsParams): Record<string, unknown> {
   const platform = (params.platformIdentifier || "instagram").toLowerCase();
@@ -147,9 +147,9 @@ export function buildPlatformSettings(params: PlatformSettingsParams): Record<st
   }
 
   // Instagram / Instagram Standalone (default)
-  const postizPostType = params.postType === "story" ? "story" : "post";
+  const settingsPostType = params.postType === "story" ? "story" : "post";
   return {
-    post_type: postizPostType,
+    post_type: settingsPostType,
     ...(params.isAiGenerated !== undefined ? { is_ai_generated: params.isAiGenerated } : {}),
   };
 }

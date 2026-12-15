@@ -5,7 +5,7 @@ import {
   buildCaption,
   formatYouTubeTags,
   isYouTubeShorts,
-} from "./postiz-settings.ts";
+} from "./platform-settings.ts";
 
 test("formatYouTubeTags converts strings to { value, label } objects and strips #", () => {
   const input = ["#robotik", "kodlama", " #teknofest ", "ROBOTİK"];
@@ -66,7 +66,7 @@ test("isYouTubeShorts detects reel postType or 9:16 duration <= 60s", () => {
   );
 });
 
-test("buildPlatformSettings creates Postiz-compliant YouTube settings with __type and object tags", () => {
+test("buildPlatformSettings creates YouTube settings with __type and object tags", () => {
   const settings = buildPlatformSettings({
     platformIdentifier: "youtube-standalone",
     caption: "Açıklama metni",

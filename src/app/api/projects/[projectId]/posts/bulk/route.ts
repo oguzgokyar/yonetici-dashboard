@@ -1,9 +1,6 @@
 import { getDatabase } from "@/lib/server/database";
 import { resolvePackageItemsForPublishing } from "@/lib/server/canva-package-service";
-import {
-  YouTubePostSettings,
-  TikTokPostSettings,
-} from "@/lib/server/postiz-client";
+import type { YouTubePostSettings, TikTokPostSettings } from "@/lib/social/platform-settings";
 import {
   createUnifiedSocialPost,
   uploadSocialMedia,
@@ -41,7 +38,7 @@ type TargetSetting = {
   scheduledAt?: string;
   youtubeSettings?: YouTubePostSettings;
   tiktokSettings?: TikTokPostSettings;
-  tiktokMethod?: "postiz" | "browser";
+  tiktokMethod?: "browser";
   isAiGenerated?: boolean;
   relatedPostId?: string;
   relatedVideoUrl?: string;
@@ -252,7 +249,7 @@ export async function POST(request: Request, context: Context) {
             results.push({
               success: false,
               title: itemTitle,
-              error: tErr instanceof Error ? tErr.message : "Postiz paylaşım hatası",
+              error: tErr instanceof Error ? tErr.message : "OpenPost paylaşım hatası",
             });
           }
         }
@@ -370,7 +367,7 @@ export async function POST(request: Request, context: Context) {
         assetId: candidateId, mediaUrl: item.mediaUrl,
       });
 
-      // Sadece TikTok (Tarayıcı modu) ise Postiz'e gereksiz yüklemeyi atla
+      // Sadece TikTok (Tarayıcı modu) ise OpenPost'a gereksiz yüklemeyi atla
       const isOnlyTikTokBrowser = item.targets.every((t) => {
         const acc = database
           .prepare("SELECT identifier, tiktok_method FROM project_social_accounts WHERE project_id=? AND integration_id=?")
@@ -388,7 +385,7 @@ export async function POST(request: Request, context: Context) {
           results.push({
             success: false,
             title: itemTitle,
-            error: `Postiz yükleme hatası: ${err instanceof Error ? err.message : String(err)}`
+            error: `OpenPost yükleme hatası: ${err instanceof Error ? err.message : String(err)}`
           });
           continue;
         }
@@ -651,7 +648,7 @@ export async function POST(request: Request, context: Context) {
           results.push({
             success: false,
             title: itemTitle,
-            error: tErr instanceof Error ? tErr.message : "Postiz paylaşım hatası",
+            error: tErr instanceof Error ? tErr.message : "OpenPost paylaşım hatası",
           });
         }
       }

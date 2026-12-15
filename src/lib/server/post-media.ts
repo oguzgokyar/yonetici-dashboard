@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 /**
  * Paylaşım Planı önizleme kaynağı çözümleyicisi.
  *
- * `content_posts.media_url` yayıncıya (OpenPost / Postiz) yüklendikten sonra yayıncı adresini tutar;
+ * `content_posts.media_url` yayıncıya (OpenPost) yüklendikten sonra yayıncı adresini tutar;
  * bu adresler kimlik doğrulamalı ya da geçicidir ve tarayıcıda önizlenemez. Önizleme her zaman
  * uygulamanın kendi kaynağından (asset, render, stok video, TikTok kuyruğu) sunulur.
  */
@@ -80,7 +80,7 @@ function tiktokQueueFile(localPath?: string | null): string | null {
 /**
  * Öncelik: açık kaynak adresi → eski kayıtlarda local_path'e yazılmış uygulama adresi →
  * TikTok kuyruk dosyası → uygulama içi media_url → Canva paketinin ilk sayfası.
- * Yayıncı (OpenPost/Postiz) adresleri bilinçli olarak kullanılmaz.
+ * Yayıncı (OpenPost) adresleri bilinçli olarak kullanılmaz.
  */
 export function resolvePostPreviewSource(database: DatabaseSync, row: PostMediaRow): PostPreviewSource {
   if (isAppMediaUrl(row.source_media_url)) return app(row.source_media_url);

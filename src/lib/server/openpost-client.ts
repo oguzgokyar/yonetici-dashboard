@@ -683,3 +683,97 @@ export async function fetchOpenPostPublicationStatus(
     errorMessage,
   };
 }
+
+/** Raw publication shape used by reconciliation and safe removal. */
+export type OpenPostPublicationRecord = {
+  id: string;
+  status: string;
+  revision: number;
+  title?: string;
+  scheduled_at?: string | null;
+  renditions?: Array<{ social_account_id?: string; platform?: string; status?: string; error_message?: string }>;
+};
+
+async function openPostRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  const current = getOpenPostStoredConfig();
+  if (!current.apiKey) throw new Error("OpenPost API token yapılandırılmamış.");
+  return fetch(`${current.baseUrl}/api/v1${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${current.apiKey}`,
+      Accept: "application/json",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.headers || {}),
+    },
+    signal: init.signal || AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+}
+
+/** Returns null when the publication no longer exists (404). */
+export async function getOpenPostPublication(publicationId: string): Promise<OpenPostPublicationRecord | null> {
+  const workspaceId = await resolveOpenPostWorkspaceId();
+  const res = await openPostRequest(
+    `/publications/${encodeURIComponent(publicationId)}?workspace_id=${encodeURIComponent(workspaceId)}`
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`OpenPost gönderisi okunamadı (${res.status})`);
+  return (await res.json()) as OpenPostPublicationRecord;
+}
+
+/** Lists publications in one activity bucket (scheduled | failed | draft | published). */
+export async function listOpenPostPublications(
+  bucket: "scheduled" | "failed" | "draft" | "published",
+  limit = 200
+): Promise<OpenPostPublicationRecord[]> {
+  const workspaceId = await resolveOpenPostWorkspaceId();
+  const res = await openPostRequest(
+    `/publications?workspace_id=${encodeURIComponent(workspaceId)}&activity_bucket=${bucket}&limit=${limit}`
+  );
+  if (!res.ok) throw new Error(`OpenPost gönderi listesi alınamadı (${res.status})`);
+  const data = (await res.json()) as OpenPostPublicationRecord[] | null;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function deleteOpenPostPublication(publicationId: string, revision: number): Promise<Response> {
+  const workspaceId = await resolveOpenPostWorkspaceId();
+  return openPostRequest(
+    `/publications/${encodeURIComponent(publicationId)}?workspace_id=${encodeURIComponent(workspaceId)}&confirm=true&expected_revision=${revision}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function cancelOpenPostPublication(publicationId: string, revision: number): Promise<Response> {
+  const workspaceId = await resolveOpenPostWorkspaceId();
+  return openPostRequest(
+    `/publications/${encodeURIComponent(publicationId)}/cancel?workspace_id=${encodeURIComponent(workspaceId)}`,
+    { method: "POST", body: JSON.stringify({ expected_revision: revision }) }
+  );
+}
+
+export async function checkOpenPostServerHealth(): Promise<boolean> {
+  const current = getOpenPostStoredConfig();
+  try {
+    const res = await fetch(`${current.baseUrl}/api/v1/health`, { signal: AbortSignal.timeout(5_000), cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Probes whether the token may delete publications without touching data:
+ * a DELETE on a random non-existent id without `confirm` answers 400 when
+ * authorised and 403 when the token scope forbids deletion.
+ */
+export async function probeOpenPostDeletePermission(): Promise<"allowed" | "forbidden" | "unauthorized" | "unknown"> {
+  const workspaceId = await resolveOpenPostWorkspaceId();
+  const res = await openPostRequest(
+    `/publications/00000000-0000-4000-8000-000000000000?workspace_id=${encodeURIComponent(workspaceId)}`,
+    { method: "DELETE" }
+  );
+  if (res.status === 401) return "unauthorized";
+  if (res.status === 403) return "forbidden";
+  if (res.status === 400 || res.status === 404 || res.status === 422) return "allowed";
+  return "unknown";
+}

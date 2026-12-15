@@ -30,16 +30,13 @@ async function routeHarness() {
       postPreviewUrls: () => ({ previewUrl: null, thumbnailUrl: null }),
     },
     '@/lib/server/canva-package-service': { resolvePackageItemsForPublishing: () => assert.fail('not a package') },
-    '@/lib/server/postiz-client': {
-      uploadMediaToPostiz: async () => ({ id: 'uploaded', path: 'https://postiz.test/uploaded.mp4' }),
-      createPostizPost: async params => { outgoing.push(params); if (state.failPublishing) throw new Error('Mock publisher failure'); return [{ postId: 'remote' }]; },
-      deletePostizPost: async () => true,
-    },
     '@/lib/server/social-publisher': {
-      uploadSocialMedia: async () => ({ id: 'uploaded', path: 'https://postiz.test/uploaded.mp4' }),
+      uploadSocialMedia: async () => ({ id: 'uploaded', path: 'https://openpost.test/uploaded.mp4' }),
       createUnifiedSocialPost: async params => { outgoing.push(params); if (state.failPublishing) throw new Error('Mock publisher failure'); return [{ postId: 'remote' }]; },
-      deleteUnifiedSocialPost: async () => true,
+      removeProjectPublication: async () => ({ ok: true, action: 'deleted' }),
     },
+    '@/lib/server/publishing-sync': { syncProjectPostStatuses: async () => ({ syncedCount: 0, checkedCount: 0 }) },
+    '@/lib/server/publishing-reconcile': { invalidateProjectReconcile: () => {} },
     '@/lib/server/tiktok-browser-service': {
       uploadVideoViaTikTokBrowser: async () => ({ ok: true }),
     },
