@@ -50,6 +50,14 @@ function runMigrations(database: DatabaseSync) {
     } catch {}
   }
   database.exec(`
+    CREATE TABLE IF NOT EXISTS post_schedule_operations (
+      project_id TEXT NOT NULL, request_id TEXT NOT NULL, source_id TEXT NOT NULL, target_id TEXT NOT NULL,
+      action TEXT NOT NULL, version TEXT NOT NULL, scheduled_at TEXT, remote_id TEXT,
+      phase TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(project_id, request_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS active_post_schedule ON post_schedule_operations(project_id,source_id)
+      WHERE phase IN ('writing','pending');
+    CREATE INDEX IF NOT EXISTS repeated_post ON post_schedule_operations(project_id,target_id,action);
     CREATE TABLE IF NOT EXISTS content_ideas (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

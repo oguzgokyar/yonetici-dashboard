@@ -22,6 +22,7 @@ async function routeHarness() {
   const mocks = {
     'node:crypto': crypto, 'node:path': path,
     'node:fs': { existsSync: p => p.includes('video-renders'), readFileSync: () => Buffer.from('mock video bytes') },
+    '@/lib/server/publishing-reschedule': { withPlanMaintenance: (_project, work) => work() },
     '@/lib/server/database': { getDatabase: () => db },
     '@/lib/music-attribution': await load(),
     '@/lib/social/publishing-sanitizer': await loadSanitizer(),
@@ -75,7 +76,7 @@ test('POST target overrides persist authoritative credit and send it in the YouT
   } finally { h.db.close(); }
 });
 
-test('PATCH restores deleted credit from retained source and failed recovery sends it', async () => {
+test('PATCH restores credit before explicit requeue; legacy status change is refused', async () => {
   const h = await routeHarness();
   try {
     await h.POST(request('POST', { assetId: videoId, contentType: 'video', integrationId: 'youtube-account', caption: 'Before' }), context);
@@ -84,9 +85,11 @@ test('PATCH restores deleted credit from retained source and failed recovery sen
     assert.equal((await response.json()).post.caption, `Edited without credit\n\n${credit}`);
     assert.equal(h.db.prepare('SELECT caption FROM content_posts').get().caption, `Edited without credit\n\n${credit}`);
     h.db.prepare("UPDATE content_posts SET status='failed', postiz_post_id=NULL").run();
-    response = await h.PATCH(request('PATCH', { id, caption: '', hashtags: 'home', status: 'scheduled', scheduleType: 'schedule' }), context);
+    response = await h.PATCH(request('PATCH', { id, caption: '', hashtags: 'home' }), context);
     assert.equal(response.status, 200);
-    assert.equal(h.outgoing.at(-1).caption, `${credit}\n\n#home`);
+    const retry = await h.PATCH(request('PATCH', { id, status: 'scheduled', scheduleType: 'schedule' }), context);
+    assert.equal(retry.status, 409);
+    assert.equal(h.outgoing.length, 1);
     assert.equal(h.db.prepare('SELECT caption FROM content_posts').get().caption, credit);
     response = await h.PATCH(request('PATCH', { id, caption: credit }), context);
     assert.equal((await response.json()).post.caption, credit);
@@ -103,8 +106,10 @@ test('failed publishing retains credit/source and PATCH recovery failures keep e
     assert.equal(row.status, 'failed');
     assert.equal(row.caption, `Before\n\n${credit}`);
     assert.equal(row.local_path, `/api/videos/${videoId}`);
-    const response = await h.PATCH(request('PATCH', { id: row.id, caption: 'Recovery', status: 'scheduled' }), context);
-    assert.equal(response.status, 500);
+    const edit = await h.PATCH(request('PATCH', { id: row.id, caption: 'Recovery' }), context);
+    assert.equal(edit.status, 200);
+    const response = await h.PATCH(request('PATCH', { id: row.id, status: 'scheduled' }), context);
+    assert.equal(response.status, 409);
     assert.equal(h.db.prepare('SELECT caption FROM content_posts').get().caption, `Recovery\n\n${credit}`);
   } finally { h.db.close(); }
 });

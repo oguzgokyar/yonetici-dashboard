@@ -1,3 +1,4 @@
+import { withPlanMaintenance } from "@/lib/server/publishing-reschedule";
 import { getDatabase } from "@/lib/server/database";
 import { removeProjectPublication } from "@/lib/server/social-publisher";
 import { reconcileProject, invalidateProjectReconcile } from "@/lib/server/publishing-reconcile";
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   }
   const action = body.action || "sync";
 
-  try {
+  const run = async () => {
     if (action === "sync") {
       const result = await syncProjectPostStatuses(projectId);
       invalidateProjectReconcile(projectId);
@@ -102,6 +103,9 @@ export async function POST(request: Request) {
     }
 
     return Response.json({ ok: false, message: "Geçersiz aksiyon." }, { status: 400 });
+  };
+  try {
+    return await (action === "purge_stuck" || action === "cancel_orphans" ? withPlanMaintenance(projectId, run) : run());
   } catch (error) {
     return Response.json(
       { ok: false, message: error instanceof Error ? error.message : String(error) },

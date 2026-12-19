@@ -70,6 +70,7 @@ type PostRecord = {
   scheduledAt?: string;
   integrationId: string;
   postType: "post" | "reel" | "story";
+  schedulingPending?: boolean;
   postizPostId?: string;
   mediaPackageId?: string;
   releaseUrl?: string;
@@ -156,6 +157,9 @@ type HashtagSet = {
   enabled: boolean;
   isDefault: boolean;
 };
+
+const canPlan = (identifier?: string) => ["instagram", "facebook", "youtube"].includes(identifier || "");
+const planLabels = { scheduled: "Zamanı değiştir", published: "Tekrar planla", draft: "Planla", failed: "Yeniden dene" };
 
 type PlatformCopyResult = {
   title: string;
@@ -1598,6 +1602,45 @@ export function PublishingStudio({
   }
 
   // Toggle Pause/Resume (Beklet / Zamanla)
+  const [planning, setPlanning] = useState<{ post: PostRecord; account: ConnectedAccount; time: string; key: string } | null>(null);
+  const [planError, setPlanError] = useState("");
+  const [planBusy, setPlanBusy] = useState(false);
+  const editingSupported = canPlan(accounts.find(a => a.integrationId === editingPost?.integrationId)?.identifier);
+
+  async function savePlan(post: PostRecord, selection: typeof planning) {
+    if (planBusy || post.schedulingPending) return;
+    const action = !selection ? "pause" : post.status === "published" ? "repeat" : post.status === "scheduled" ? "reschedule" : "requeue";
+    const scheduledAt = selection ? parseIstanbulDatetimeLocalToUtc(selection.time) : undefined;
+    if (selection && (!scheduledAt || Date.parse(scheduledAt) <= Date.now() ||
+      (action === "reschedule" && selection.time === toIstanbulDatetimeLocal(post.scheduledAt)))) {
+      setPlanError("Gelecekte farklı bir tarih ve saat seçin.");
+      return;
+    }
+    setPlanBusy(true);
+    setPlanError("");
+    try {
+      const response = await fetch(`/api/projects/${projectId}/posts`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: post.id, expectedUpdatedAt: post.updatedAt, action, scheduledAt,
+          requestId: selection?.key || crypto.randomUUID(), confirmed: action === "repeat" }),
+      });
+      const result = await response.json();
+      if (response.status !== 200 || !result.ok || !result.post?.id || (selection && result.post.scheduledAt !== scheduledAt)) {
+        if (response.status === 202 || response.status === 409) await loadData(true);
+        throw new Error(result.message || "İşlem doğrulanamadı. Listeyi yenileyin.");
+      }
+      setPlanning(null);
+      setChannelSubTabs(prev => ({ ...prev, [post.integrationId]: selection ? "scheduled" : "draft" }));
+      await loadData(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "İşlem doğrulanamadı.";
+      if (selection) setPlanError(message);
+      else alert(message);
+    } finally {
+      setPlanBusy(false);
+    }
+  }
+
   async function togglePostPause(post: PostRecord) {
     const nextStatus = post.status === "scheduled" ? "draft" : "scheduled";
     const nextScheduleType = nextStatus === "scheduled" ? "schedule" : "draft";
@@ -1661,7 +1704,7 @@ export function PublishingStudio({
           postType: editingPost.postType,
         }),
       });
-      if (!response.ok) throw new Error("Güncelleme başarısız.");
+      if (!response.ok) throw new Error((await response.json()).message || "Güncelleme başarısız.");
       setEditingPost(null);
       await loadData();
     } catch (err) {
@@ -4219,7 +4262,7 @@ export function PublishingStudio({
                                   {post.title || "İsimsiz İçerik"}
                                 </span>
                                 <span className="channel-row-snippet">
-                                  {post.caption || "Açıklama girilmedi"}
+                                  {post.schedulingPending ? "Zamanlama doğrulanıyor · Listeyi yenileyin" : post.caption || "Açıklama girilmedi"}
                                 </span>
                               </div>
 
@@ -4228,17 +4271,29 @@ export function PublishingStudio({
                                 className="channel-row-actions"
                                 onClick={(e) => e.stopPropagation()}
                               >
+                                {canPlan(acc.identifier) && (
+                                  <button type="button" className="channel-action-btn" title={planLabels[post.status]}
+                                    aria-label={`${planLabels[post.status]}: ${post.title}`} disabled={planBusy || post.schedulingPending}
+                                    onClick={() => {
+                                      setPlanError("");
+                                      setPlanning({ post, account: acc, key: crypto.randomUUID(),
+                                        time: post.status === "scheduled" ? toIstanbulDatetimeLocal(post.scheduledAt) : "" });
+                                    }}>
+                                    <CalendarClock size={15} />
+                                  </button>
+                                )}
                                 {post.status === "scheduled" && (
                                   <button
                                     type="button"
-                                    onClick={() => togglePostPause(post)}
+                                    disabled={canPlan(acc.identifier) && (planBusy || post.schedulingPending)}
+                                    onClick={() => canPlan(acc.identifier) ? savePlan(post, null) : togglePostPause(post)}
                                     className="channel-action-btn pause"
                                     title="Beklemeye / Taslağa Al"
                                   >
                                     <Pause size={14} />
                                   </button>
                                 )}
-                                {post.status === "draft" && (
+                                {post.status === "draft" && !canPlan(acc.identifier) && (
                                   <button
                                     type="button"
                                     onClick={() => togglePostPause(post)}
@@ -4306,6 +4361,35 @@ export function PublishingStudio({
       {/* ------------------------------------------------------------- */}
       {/* POST DETAIL & EDIT MODAL                                      */}
       {/* ------------------------------------------------------------- */}
+      {planning && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plan-heading"
+          onKeyDown={e => { if (e.key === "Escape" && !planBusy) setPlanning(null); }}>
+          <form className="modal" style={{ width: "min(420px, calc(100vw - 40px))", maxHeight: "90dvh", overflowY: "auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, padding: 22 }}
+            onSubmit={e => { e.preventDefault(); void savePlan(planning.post, planning); }}>
+            <h3 id="plan-heading" style={{ margin: 0 }}>{planLabels[planning.post.status]}</h3>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {planning.post.thumbnailUrl && <img src={planning.post.thumbnailUrl} alt="" width={54} height={54} style={{ borderRadius: 8, objectFit: "cover" }} />}
+              <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                <strong>{planning.post.title || "İsimsiz İçerik"}</strong>
+                <div style={{ color: "var(--muted)", fontSize: 13 }}>{planning.account.identifier} · {planning.account.profile || planning.account.name}</div>
+              </div>
+            </div>
+            {planning.post.scheduledAt && <small>Önceki plan: {new Date(planning.post.scheduledAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "medium", timeStyle: "short" })}</small>}
+            {planning.post.status === "published" && <div>Önceki yayın korunacak. Bu içerik aynı hesapta tekrar paylaşılacak.</div>}
+            <label className="input-label">Yeni tarih ve saat (Türkiye saati)
+              <input autoFocus required className="custom-input" type="datetime-local" value={planning.time} disabled={planBusy}
+                onChange={e => { setPlanning({ ...planning, time: e.target.value, key: crypto.randomUUID() }); setPlanError(""); }} />
+            </label>
+            {planError && <div role="alert" style={{ color: "var(--danger, #ba3030)" }}>{planError}</div>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <button type="button" className="button secondary" disabled={planBusy} onClick={() => setPlanning(null)}>Vazgeç</button>
+              <button type="submit" className="button primary" disabled={planBusy || !planning.time}>
+                {planBusy ? "Doğrulanıyor…" : planning.post.status === "published" ? "Tekrar kuyruğa al" : planning.post.status === "scheduled" ? "Zamanı güncelle" : "Kuyruğa al"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {editingPost && (
         <div
           className="modal-backdrop"
@@ -4415,6 +4499,7 @@ export function PublishingStudio({
                         Durum
                       </label>
                       <select
+                        disabled={editingSupported}
                         value={editingPost.status}
                         onChange={(e) =>
                           setEditingPost({
@@ -4428,6 +4513,7 @@ export function PublishingStudio({
                         <option value="scheduled">Planlanan (Kuyrukta)</option>
                         <option value="draft">Bekleyen (Taslak)</option>
                         <option value="published">Yayınlandı</option>
+                        {editingPost.status === "failed" && <option value="failed">Başarısız</option>}
                       </select>
                     </div>
 
@@ -4459,6 +4545,7 @@ export function PublishingStudio({
                       </label>
                       <input
                         type="datetime-local"
+                        readOnly={editingSupported}
                         value={
                           editingPost.scheduledAt
                             ? toIstanbulDatetimeLocal(editingPost.scheduledAt)

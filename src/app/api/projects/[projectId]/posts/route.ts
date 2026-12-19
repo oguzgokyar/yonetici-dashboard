@@ -24,6 +24,7 @@ import {
   uploadSocialMedia,
   removeProjectPublication,
 } from "@/lib/server/social-publisher";
+import { changeSchedule, updatePlanContent, withPlanMaintenance, type ScheduleInput } from "@/lib/server/publishing-reschedule";
 import { syncProjectPostStatuses } from "@/lib/server/publishing-sync";
 import { invalidateProjectReconcile } from "@/lib/server/publishing-reconcile";
 import { convertImagesToYouTubeVideo } from "@/lib/server/image-slideshow-service";
@@ -65,7 +66,9 @@ export async function GET(request: Request, context: Context) {
         caption, hashtags, status, schedule_type, scheduled_at,
         integration_id, post_type, postiz_post_id, postiz_media_id,
         media_package_id, media_json,
-        release_url, error_message, created_at, updated_at
+        release_url, error_message, created_at, updated_at,
+        EXISTS (SELECT 1 FROM post_schedule_operations o WHERE o.project_id=content_posts.project_id
+          AND o.source_id=content_posts.id AND o.phase IN ('writing','pending')) AS scheduling_pending
       FROM content_posts
       WHERE project_id = ?
       ORDER BY
@@ -80,6 +83,7 @@ export async function GET(request: Request, context: Context) {
     posts: rows.map((r) => ({
       id: r.id,
       projectId: r.project_id,
+      schedulingPending: Boolean(r.scheduling_pending),
       title: r.title,
       contentType: r.content_type,
       mediaUrl: r.media_url,
@@ -849,6 +853,7 @@ export async function POST(request: Request, context: Context) {
 export async function PATCH(request: Request, context: Context) {
   const { projectId } = await context.params;
   const body = (await request.json().catch(() => ({}))) as {
+    action?: string;
     id?: string;
     title?: string;
     caption?: string;
@@ -872,6 +877,19 @@ export async function PATCH(request: Request, context: Context) {
     return Response.json({ ok: false, message: "Gönderi bulunamadı." }, { status: 404 });
   }
 
+  if (body.action) return changeSchedule(projectId, body as ScheduleInput);
+
+  const account = database.prepare("SELECT identifier FROM project_social_accounts WHERE project_id=? AND integration_id=?")
+    .get(projectId, existing.integration_id as string) as { identifier: string } | undefined;
+  const supported = account && ["instagram", "facebook", "youtube"].includes(account.identifier);
+  if (!account && (body.status || body.scheduledAt || body.scheduleType)) {
+    return Response.json({ ok: false, message: "Hesap bağlantısını kontrol edin." }, { status: 409 });
+  }
+  if (supported && ((body.status !== undefined && body.status !== existing.status) ||
+    (body.scheduleType !== undefined && body.scheduleType !== existing.schedule_type) ||
+    (body.scheduledAt !== undefined && body.scheduledAt !== existing.scheduled_at))) {
+    return Response.json({ ok: false, message: "Zamanlama için karttaki takvim düğmesini kullanın." }, { status: 409 });
+  }
   const title = body.title !== undefined ? body.title : (existing.title as string);
   const musicAttribution = resolveMusicAttribution(database, projectId, {
     mediaUrl: (existing.local_path as string) || (existing.media_url as string),
@@ -884,6 +902,23 @@ export async function PATCH(request: Request, context: Context) {
   const scheduleType = body.scheduleType !== undefined ? body.scheduleType : (existing.schedule_type as string);
   const scheduledAt = body.scheduledAt !== undefined ? body.scheduledAt : (existing.scheduled_at as string | null);
   const postType = body.postType !== undefined ? body.postType : (existing.post_type as string);
+
+  if (supported) {
+    return withPlanMaintenance(projectId, async () => {
+      if (existing.status === "scheduled" || existing.status === "draft") {
+        const changed = caption !== existing.caption || title !== existing.title || hashtags !== existing.hashtags || postType !== existing.post_type;
+        if (changed && existing.postiz_post_id) {
+          const result = await updatePlanContent(projectId, body.id!, { title, caption, hashtags, postType });
+          if (result) return result;
+        }
+      }
+      const updatedAt = new Date().toISOString();
+      database.prepare(`UPDATE content_posts SET title=?,caption=?,hashtags=?,post_type=?,updated_at=? WHERE id=? AND project_id=?`)
+        .run(title, caption, hashtags, postType, updatedAt, body.id!, projectId);
+      invalidateProjectReconcile(projectId);
+      return Response.json({ ok: true, post: { id: body.id, title, caption, hashtags, postType, status, scheduleType, scheduledAt, updatedAt } });
+    }, body.id);
+  }
 
   let postizPostId = (existing.postiz_post_id as string) || null;
   let finalStatus = status;
@@ -1122,6 +1157,10 @@ export async function DELETE(request: Request, context: Context) {
     return Response.json({ ok: false, message: "Silinecek gönderi id'si eksik." }, { status: 400 });
   }
 
+  return withPlanMaintenance(projectId, () => deletePosts(projectId, postId, scope), scope === "all" ? "*" : postId);
+}
+
+async function deletePosts(projectId: string, postId: string, scope: string) {
   const database = getDatabase();
   const existing = database
     .prepare("SELECT id, title, scheduled_at, media_url, media_package_id, postiz_post_id FROM content_posts WHERE id = ? AND project_id = ?")
@@ -1156,6 +1195,11 @@ export async function DELETE(request: Request, context: Context) {
     }
   }
 
+  if (scope === "all") {
+    const repeat = database.prepare(`SELECT 1 FROM post_schedule_operations
+      WHERE project_id=? AND target_id=? AND action='repeat' AND phase='done'`);
+    postsToDelete = repeat.get(projectId, postId) ? [] : postsToDelete.filter(p => !repeat.get(projectId, p.id));
+  }
   if (postsToDelete.length === 0) {
     postsToDelete = [{ id: existing.id, postiz_post_id: existing.postiz_post_id }];
   }

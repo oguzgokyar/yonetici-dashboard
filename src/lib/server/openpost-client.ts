@@ -685,13 +685,26 @@ export async function fetchOpenPostPublicationStatus(
 }
 
 /** Raw publication shape used by reconciliation and safe removal. */
+type PublicationMedia = { id: string; role?: string; alt_text?: string; settings?: object; thumbnail_timestamp_ms?: number };
+
 export type OpenPostPublicationRecord = {
+  workspace_id?: string;
+  source_text?: string;
+  creation_preset?: string;
+  content_profile?: string;
+  media?: PublicationMedia[];
+  segments?: unknown[];
   id: string;
   status: string;
   revision: number;
   title?: string;
   scheduled_at?: string | null;
-  renditions?: Array<{ social_account_id?: string; platform?: string; status?: string; error_message?: string }>;
+  renditions?: Array<{
+    social_account_id?: string; platform?: string; status?: string; error_message?: string;
+    body?: string; title?: string; description?: string; settings?: Record<string, unknown>;
+    media?: PublicationMedia[]; profile?: string; output_profile?: string; format_locked?: boolean;
+    schedule_override?: string; segments?: unknown[]; external_id?: string;
+  }>;
 };
 
 async function openPostRequest(path: string, init: RequestInit = {}): Promise<Response> {
@@ -708,6 +721,15 @@ async function openPostRequest(path: string, init: RequestInit = {}): Promise<Re
     signal: init.signal || AbortSignal.timeout(15_000),
     cache: "no-store",
   });
+}
+
+/** Revision-checked edits and replay-safe draft/schedule writes. Never retry a lost response blindly. */
+export async function writePublication(path: string, method: "POST" | "PUT", body: object, key: string) {
+  const response = await openPostRequest(`/publications${path}`, {
+    method, headers: { "Idempotency-Key": key }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw Object.assign(new Error(`OpenPost işlemi reddetti (${response.status}).`), { status: response.status });
+  return await response.json() as { id?: string };
 }
 
 /** Returns null when the publication no longer exists (404). */
