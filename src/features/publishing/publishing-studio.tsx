@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CalendarClock,
@@ -1601,14 +1601,35 @@ export function PublishingStudio({
     }
   }
 
-  // Toggle Pause/Resume (Beklet / Zamanla)
-  const [planning, setPlanning] = useState<{ post: PostRecord; account: ConnectedAccount; time: string; key: string } | null>(null);
+  const [timing, setTiming] = useState({ time: "", key: "", focus: false });
   const [planError, setPlanError] = useState("");
   const [planBusy, setPlanBusy] = useState(false);
-  const editingSupported = canPlan(accounts.find(a => a.integrationId === editingPost?.integrationId)?.identifier);
+  const opener = useRef<HTMLElement | null>(null);
+  const editingAccount = accounts.find(a => a.integrationId === editingPost?.integrationId);
+  const editingSupported = canPlan(editingAccount?.identifier);
+  const savedPost = posts.find(p => p.id === editingPost?.id);
+  const contentChanged = editingPost && savedPost && (editingPost.title !== savedPost.title ||
+    editingPost.caption !== savedPost.caption || editingPost.hashtags !== savedPost.hashtags || editingPost.postType !== savedPost.postType);
+  const timeChanged = timing.time !== "" && (editingPost?.status !== "scheduled" || timing.time !== toIstanbulDatetimeLocal(editingPost.scheduledAt));
+  const editorBusy = savingEdit || planBusy;
+  const locked = editingSupported && (editingPost?.schedulingPending || savedPost?.schedulingPending || savedPost?.updatedAt !== editingPost?.updatedAt);
 
-  async function savePlan(post: PostRecord, selection: typeof planning) {
-    if (planBusy || post.schedulingPending) return;
+  function openEditor(post: PostRecord, focus = false) {
+    opener.current = document.activeElement as HTMLElement | null;
+    setPlanError("");
+    setTiming({ time: post.status === "scheduled" ? toIstanbulDatetimeLocal(post.scheduledAt) : "", key: "", focus });
+    setEditingPost(post);
+  }
+
+  function closeEditor() {
+    setEditingPost(null);
+    setTiming({ time: "", key: "", focus: false });
+    setPlanError("");
+    opener.current?.focus({ preventScroll: true });
+  }
+
+  async function savePlan(post: PostRecord, selection: typeof timing | null) {
+    if (editorBusy || post.schedulingPending || (selection && (locked || contentChanged))) return;
     const action = !selection ? "pause" : post.status === "published" ? "repeat" : post.status === "scheduled" ? "reschedule" : "requeue";
     const scheduledAt = selection ? parseIstanbulDatetimeLocalToUtc(selection.time) : undefined;
     if (selection && (!scheduledAt || Date.parse(scheduledAt) <= Date.now() ||
@@ -1626,10 +1647,13 @@ export function PublishingStudio({
       });
       const result = await response.json();
       if (response.status !== 200 || !result.ok || !result.post?.id || (selection && result.post.scheduledAt !== scheduledAt)) {
-        if (response.status === 202 || response.status === 409) await loadData(true);
+        if (response.status === 202 || response.status === 409) {
+          if (selection) setEditingPost({ ...post, schedulingPending: true });
+          await loadData(true);
+        }
         throw new Error(result.message || "İşlem doğrulanamadı. Listeyi yenileyin.");
       }
-      setPlanning(null);
+      if (selection) closeEditor();
       setChannelSubTabs(prev => ({ ...prev, [post.integrationId]: selection ? "scheduled" : "draft" }));
       await loadData(false);
     } catch (error) {
@@ -1673,7 +1697,7 @@ export function PublishingStudio({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || "Silme işlemi başarısız.");
-      if (editingPost?.id === target.id) setEditingPost(null);
+      if (editingPost?.id === target.id) closeEditor();
       setDeleteTarget(null);
       setSuccess(data.message || "Gönderi silindi.");
       setTimeout(() => setSuccess(null), 4000);
@@ -1688,7 +1712,8 @@ export function PublishingStudio({
   // Save Edit from Modal
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingPost) return;
+    if (!editingPost || editorBusy || locked || (editingSupported && !contentChanged)) return;
+    setPlanError("");
     setSavingEdit(true);
     try {
       const response = await fetch(`/api/projects/${projectId}/posts`, {
@@ -1704,11 +1729,20 @@ export function PublishingStudio({
           postType: editingPost.postType,
         }),
       });
-      if (!response.ok) throw new Error((await response.json()).message || "Güncelleme başarısız.");
-      setEditingPost(null);
-      await loadData();
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message || "Güncelleme başarısız.");
+      if (editingSupported && timeChanged) {
+        if (result.post?.id !== editingPost.id || !result.post.updatedAt) throw new Error("Kayıt doğrulanamadı. Listeyi yenileyin.");
+        const saved = { ...editingPost, ...result.post };
+        setPosts(prev => prev.map(p => p.id === saved.id ? saved : p));
+        setEditingPost(saved);
+        setTiming({ ...timing, key: crypto.randomUUID() });
+      } else {
+        closeEditor();
+        await loadData();
+      }
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      setPlanError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingEdit(false);
     }
@@ -1736,7 +1770,7 @@ export function PublishingStudio({
     (previewAccount?.identifier?.includes("facebook") && "facebook") ||
     "instagram";
 
-  if (loading) {
+  if (loading && !editingPost) {
     return <div className="overview-loading" style={{ minHeight: "380px" }} />;
   }
 
@@ -4226,7 +4260,7 @@ export function PublishingStudio({
                             <div
                               key={post.id}
                               className="channel-post-row"
-                              onClick={() => setEditingPost(post)}
+                              onClick={() => openEditor(post)}
                             >
                               {/* Date & Time */}
                               <div className="channel-row-date">
@@ -4274,11 +4308,7 @@ export function PublishingStudio({
                                 {canPlan(acc.identifier) && (
                                   <button type="button" className="channel-action-btn" title={planLabels[post.status]}
                                     aria-label={`${planLabels[post.status]}: ${post.title}`} disabled={planBusy || post.schedulingPending}
-                                    onClick={() => {
-                                      setPlanError("");
-                                      setPlanning({ post, account: acc, key: crypto.randomUUID(),
-                                        time: post.status === "scheduled" ? toIstanbulDatetimeLocal(post.scheduledAt) : "" });
-                                    }}>
+                                    onClick={() => openEditor(post, true)}>
                                     <CalendarClock size={15} />
                                   </button>
                                 )}
@@ -4361,55 +4391,28 @@ export function PublishingStudio({
       {/* ------------------------------------------------------------- */}
       {/* POST DETAIL & EDIT MODAL                                      */}
       {/* ------------------------------------------------------------- */}
-      {planning && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plan-heading"
-          onKeyDown={e => { if (e.key === "Escape" && !planBusy) setPlanning(null); }}>
-          <form className="modal" style={{ width: "min(420px, calc(100vw - 40px))", maxHeight: "90dvh", overflowY: "auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, padding: 22 }}
-            onSubmit={e => { e.preventDefault(); void savePlan(planning.post, planning); }}>
-            <h3 id="plan-heading" style={{ margin: 0 }}>{planLabels[planning.post.status]}</h3>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              {planning.post.thumbnailUrl && <img src={planning.post.thumbnailUrl} alt="" width={54} height={54} style={{ borderRadius: 8, objectFit: "cover" }} />}
-              <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong>{planning.post.title || "İsimsiz İçerik"}</strong>
-                <div style={{ color: "var(--muted)", fontSize: 13 }}>{planning.account.identifier} · {planning.account.profile || planning.account.name}</div>
-              </div>
-            </div>
-            {planning.post.scheduledAt && <small>Önceki plan: {new Date(planning.post.scheduledAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "medium", timeStyle: "short" })}</small>}
-            {planning.post.status === "published" && <div>Önceki yayın korunacak. Bu içerik aynı hesapta tekrar paylaşılacak.</div>}
-            <label className="input-label">Yeni tarih ve saat (Türkiye saati)
-              <input autoFocus required className="custom-input" type="datetime-local" value={planning.time} disabled={planBusy}
-                onChange={e => { setPlanning({ ...planning, time: e.target.value, key: crypto.randomUUID() }); setPlanError(""); }} />
-            </label>
-            {planError && <div role="alert" style={{ color: "var(--danger, #ba3030)" }}>{planError}</div>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button type="button" className="button secondary" disabled={planBusy} onClick={() => setPlanning(null)}>Vazgeç</button>
-              <button type="submit" className="button primary" disabled={planBusy || !planning.time}>
-                {planBusy ? "Doğrulanıyor…" : planning.post.status === "published" ? "Tekrar kuyruğa al" : planning.post.status === "scheduled" ? "Zamanı güncelle" : "Kuyruğa al"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
       {editingPost && (
         <div
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="post-editor-heading"
+          onKeyDown={e => { if (e.key === "Escape" && !editorBusy && !deleteTarget) closeEditor(); }}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !savingEdit) setEditingPost(null);
+            if (e.target === e.currentTarget && !editorBusy) closeEditor();
           }}
         >
           <section className="modal post-detail-modal">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Pencil size={16} style={{ color: "var(--primary)" }} />
-                <h3 style={{ margin: 0, font: "700 16px 'Manrope'" }}>
+                <h3 id="post-editor-heading" style={{ margin: 0, font: "700 16px 'Manrope'" }}>
                   Gönderi Detayı &amp; Düzenleme
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setEditingPost(null)}
+                disabled={editorBusy} onClick={closeEditor}
                 className="icon-button"
                 title="Kapat"
               >
@@ -4418,6 +4421,7 @@ export function PublishingStudio({
             </div>
 
             <form onSubmit={handleSaveEdit}>
+              <fieldset disabled={editorBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <div className="post-detail-grid">
                 {/* Media Preview Box */}
                 <div className="post-detail-media-box">
@@ -4498,8 +4502,11 @@ export function PublishingStudio({
                       <label className="input-label" style={{ fontSize: "11px", fontWeight: 700 }}>
                         Durum
                       </label>
-                      <select
-                        disabled={editingSupported}
+                      {editingSupported ? (
+                        <div className="custom-input" aria-label="Gönderi durumu">
+                          {{ scheduled: "Planlanan", published: "Yayınlanan", draft: "Bekleyen", failed: "Başarısız" }[editingPost.status]}
+                        </div>
+                      ) : <select
                         value={editingPost.status}
                         onChange={(e) =>
                           setEditingPost({
@@ -4514,7 +4521,7 @@ export function PublishingStudio({
                         <option value="draft">Bekleyen (Taslak)</option>
                         <option value="published">Yayınlandı</option>
                         {editingPost.status === "failed" && <option value="failed">Başarısız</option>}
-                      </select>
+                      </select>}
                     </div>
 
                     <div>
@@ -4538,40 +4545,57 @@ export function PublishingStudio({
                     </div>
                   </div>
 
-                  {editingPost.status === "scheduled" && (
-                    <div>
-                      <label className="input-label" style={{ fontSize: "11px", fontWeight: 700 }}>
-                        Planlanan Zaman
+                  {(editingSupported || editingPost.status === "scheduled") && (
+                    <div className="post-editor-time">
+                      <label className="input-label" htmlFor="post-editor-time">
+                        {editingSupported ? "Yayın zamanı · Türkiye saati" : "Planlanan Zaman"}
                       </label>
-                      <input
-                        type="datetime-local"
-                        readOnly={editingSupported}
-                        value={
-                          editingPost.scheduledAt
-                            ? toIstanbulDatetimeLocal(editingPost.scheduledAt)
-                            : ""
-                        }
-                        onChange={(e) =>
-                          setEditingPost({
-                            ...editingPost,
-                            scheduledAt: e.target.value
-                              ? parseIstanbulDatetimeLocalToUtc(e.target.value)
-                              : undefined,
-                          })
-                        }
-                        className="custom-input"
-                      />
+                      {editingSupported && editingAccount && (
+                        <small>{editingAccount.identifier} · {editingAccount.profile || editingAccount.name}
+                          {editingPost.scheduledAt && ` · Önceki plan: ${new Date(editingPost.scheduledAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "medium", timeStyle: "short" })}`}
+                        </small>
+                      )}
+                      <div className="post-editor-time-controls">
+                        <input id="post-editor-time" className="custom-input" type="datetime-local"
+                          autoFocus={timing.focus} disabled={Boolean(locked)}
+                          value={editingSupported ? timing.time : toIstanbulDatetimeLocal(editingPost.scheduledAt)}
+                          onChange={e => {
+                            if (editingSupported) {
+                              setTiming({ ...timing, time: e.target.value, key: crypto.randomUUID() });
+                              setPlanError("");
+                            } else {
+                              setEditingPost({ ...editingPost, scheduledAt: parseIstanbulDatetimeLocalToUtc(e.target.value) });
+                            }
+                          }}
+                        />
+                        {editingSupported && (
+                          <button type="button" data-plan-action className="button primary compact"
+                            disabled={Boolean(locked || contentChanged || !timeChanged)}
+                            onClick={() => savePlan(editingPost, timing)}>
+                            <CalendarClock size={15} />
+                            {planBusy ? "Doğrulanıyor…" : editingPost.status === "published" ? "Tekrar kuyruğa al" :
+                              editingPost.status === "scheduled" ? "Zamanı güncelle" : editingPost.status === "failed" ? "Yeniden dene" : "Kuyruğa al"}
+                          </button>
+                        )}
+                      </div>
+                      {editingSupported && editingPost.status === "published" && <small>Önceki yayın korunur. OpenPost’taki özgün içerik aynı hesapta tekrar paylaşılır.</small>}
+                      {editingSupported && editingPost.status === "failed" && <small>{editingPost.errorMessage || "Önceki paylaşım başarısız oldu."}</small>}
+                      {editingSupported && contentChanged && timeChanged && <small>Önce içerik değişikliklerini kaydedin. Seçtiğiniz saat korunacak.</small>}
+                      {locked && <small role="status">Durum değişti veya doğrulama sürüyor. Listeyi yenileyip gönderiyi tekrar açın.</small>}
                     </div>
                   )}
                 </div>
               </div>
 
+              </fieldset>
+              {planError && <p role="alert" style={{ color: "#ba3030" }}>{planError}</p>}
               {/* Modal Footer */}
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  flexWrap: "wrap", gap: 8,
                   marginTop: "20px",
                   paddingTop: "14px",
                   borderTop: "1px solid #f0f0f5",
@@ -4579,6 +4603,7 @@ export function PublishingStudio({
               >
                 <button
                   type="button"
+                  disabled={editorBusy || locked}
                   onClick={() => setDeleteTarget(editingPost)}
                   className="button danger ghost"
                   style={{ color: "#ef4444" }}
@@ -4587,17 +4612,17 @@ export function PublishingStudio({
                   İçeriği Sil
                 </button>
 
-                <div style={{ display: "flex", gap: "8px" }}>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <button
                     type="button"
-                    onClick={() => setEditingPost(null)}
+                    disabled={editorBusy} onClick={closeEditor}
                     className="button secondary"
                   >
                     Vazgeç
                   </button>
                   <button
                     type="submit"
-                    disabled={savingEdit}
+                    disabled={editorBusy || locked || (editingSupported && !contentChanged)}
                     className="button primary"
                   >
                     {savingEdit ? (

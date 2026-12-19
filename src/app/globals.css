@@ -2032,7 +2032,21 @@ button { cursor:pointer; }
   font-size: 12px;
   color: #fff;
 }
+.post-editor-time {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #f0f0f5);
+}
+.post-editor-time small { color: var(--muted); overflow-wrap: anywhere; }
+.post-editor-time-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.post-editor-time-controls input { flex: 1 1 190px; min-width: 0; }
+@media (max-width: 680px) {
+  .post-editor-time-controls > * { width: 100%; flex-basis: 100%; }
+  .post-detail-modal { width: min(100%, calc(100vw - 40px)); padding: 16px; }
+}
 .post-detail-form-col {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
