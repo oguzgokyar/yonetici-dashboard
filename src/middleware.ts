@@ -11,6 +11,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/assets/") ||
     pathname === "/favicon.ico" ||
     pathname === "/robots.txt" ||
+    pathname === "/gizlilik" ||
+    pathname === "/veri-silme" ||
     pathname === "/api/health" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/session" ||
