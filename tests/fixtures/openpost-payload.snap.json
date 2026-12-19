@@ -1,0 +1,173 @@
+{
+  "instagram_image_post": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-ig/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "IG Görsel",
+        "content_profile": "default",
+        "creation_preset": "post",
+        "source_text": "Instagram görsel metni\n#etiket",
+        "social_account_ids": [
+          "acc-ig"
+        ],
+        "media": [
+          {
+            "media_id": "m-img"
+          }
+        ],
+        "scheduled_at": "2026-12-21T09:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "instagram_reel": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-ig/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "IG Reel",
+        "content_profile": "default",
+        "creation_preset": "short_video",
+        "source_text": "Instagram reel metni",
+        "social_account_ids": [
+          "acc-ig"
+        ],
+        "media": [
+          {
+            "media_id": "m-vid"
+          }
+        ],
+        "scheduled_at": "2026-12-21T10:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "youtube_short": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-yt/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "YT Short Başlık",
+        "content_profile": "default",
+        "creation_preset": "short_video",
+        "source_text": "YouTube açıklama\n#Shorts",
+        "social_account_ids": [
+          "acc-yt"
+        ],
+        "media": [
+          {
+            "media_id": "m-vid"
+          }
+        ],
+        "renditions": [
+          {
+            "social_account_id": "acc-yt",
+            "title": "YT Short Başlık",
+            "body": "YouTube açıklama\n#Shorts",
+            "settings": {
+              "category_id": "27",
+              "privacy": "public",
+              "playlist_id": "PL1"
+            }
+          }
+        ],
+        "scheduled_at": "2026-12-21T11:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "youtube_publish_now": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-yt/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "YT Şimdi",
+        "content_profile": "default",
+        "creation_preset": "short_video",
+        "source_text": "Hemen yayın",
+        "social_account_ids": [
+          "acc-yt"
+        ],
+        "media": [
+          {
+            "media_id": "m-vid"
+          }
+        ],
+        "renditions": [
+          {
+            "social_account_id": "acc-yt",
+            "title": "YT Şimdi",
+            "body": "Hemen yayın",
+            "settings": {
+              "category_id": "27",
+              "privacy": "public",
+              "playlist_id": "PL1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/publish-now",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ]
+}

@@ -1,46 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
-import ts from "typescript";
-import { DatabaseSync } from "node:sqlite";
 
-test("OpenPost integration client and publisher router standalone test", async () => {
-  const encKeyFile = "/opt/data/yonetici-dashboard/.data/encryption.key";
-  const rawKey = fs.readFileSync(encKeyFile);
-  const encKey = crypto.createHash("sha256").update(rawKey).digest();
+// Canlı OpenPost hesap testi. Varsayılan olarak çalışmaz; secret repoya gömülmez.
+// Çalıştırmak için: OPENPOST_LIVE=1 OPENPOST_API_KEY=*** [OPENPOST_WORKSPACE_ID=...] node --test tests/openpost-standalone.test.mjs
+const LIVE = process.env.OPENPOST_LIVE === "1" && Boolean(process.env.OPENPOST_API_KEY);
+const BASE_URL = (process.env.OPENPOST_BASE_URL || "https://sm.atolyehanem.com").replace(/\/+$/, "");
 
-  // Test AES-GCM decrypt with secrets helper
+test("secrets AES-GCM şifreleme formatı gidiş-dönüş çalışır", () => {
+  const encKey = crypto.createHash("sha256").update(crypto.randomBytes(32)).digest();
+  const plain = "test-value-not-a-secret";
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", encKey, iv);
-  const tokenPlain = "op_cli_a7d3ce0a_zu0nqAUPCzZ7nYnGaKMTMnKTxzopZKVCoPKH1A8FJms";
-  const encrypted = Buffer.concat([cipher.update(tokenPlain, "utf8"), cipher.final()]);
-  const encSecret = ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", encKey, iv);
+  decipher.setAuthTag(cipher.getAuthTag());
+  assert.equal(Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8"), plain);
+});
 
-  const decipher = crypto.createDecipheriv("aes-256-gcm", encKey, Buffer.from(iv.toString("base64url"), "base64url"));
-  decipher.setAuthTag(Buffer.from(cipher.getAuthTag().toString("base64url"), "base64url"));
-  const dec = Buffer.concat([decipher.update(Buffer.from(encrypted.toString("base64url"), "base64url")), decipher.final()]).toString("utf8");
-  assert.equal(dec, tokenPlain, "Encryption/Decryption must roundtrip identically");
-
-  // Test live OpenPost accounts API
-  const url = "https://sm.atolyehanem.com/api/v1/accounts?workspace_id=451b4a2b-a35e-443f-8627-7e3509b00199";
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${tokenPlain}`,
-      Accept: "application/json",
-    },
+test("canlı OpenPost hesapları YouTube ve Facebook içerir", { skip: !LIVE && "OPENPOST_LIVE=1 ve OPENPOST_API_KEY gerekli" }, async () => {
+  const workspaceId = process.env.OPENPOST_WORKSPACE_ID || "451b4a2b-a35e-443f-8627-7e3509b00199";
+  const res = await fetch(`${BASE_URL}/api/v1/accounts?workspace_id=${encodeURIComponent(workspaceId)}`, {
+    headers: { Authorization: `Bearer ${process.env.OPENPOST_API_KEY}`, Accept: "application/json" },
   });
-  assert.equal(res.status, 200, "OpenPost API must return 200 OK");
+  assert.equal(res.status, 200, "OpenPost API 200 dönmeli");
   const accounts = await res.json();
-  assert.ok(Array.isArray(accounts), "Accounts must be an array");
-  assert.ok(accounts.length >= 2, "Must return at least 2 connected accounts (YouTube and Facebook)");
-
-  const yt = accounts.find((a) => a.platform === "youtube");
-  assert.ok(yt, "Must contain YouTube account");
-  assert.equal(yt.account_username, "@atolye-hanem");
-
-  const fb = accounts.find((a) => a.platform === "facebook");
-  assert.ok(fb, "Must contain Facebook account");
-  assert.equal(fb.account_username, "Atölye Hanem");
+  assert.ok(Array.isArray(accounts));
+  assert.ok(accounts.some((a) => a.platform === "youtube"), "YouTube hesabı olmalı");
+  assert.ok(accounts.some((a) => a.platform === "facebook"), "Facebook hesabı olmalı");
 });
