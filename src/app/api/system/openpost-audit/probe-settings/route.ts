@@ -28,7 +28,7 @@ async function attempt(label: string, fn: () => Promise<ResolvedDestination | nu
   try {
     return { label, ok: true, result: summarize(await fn()) };
   } catch (error) {
-    return { label, ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { label, ok: false, error: (error instanceof Error ? error.message : String(error)).slice(0, 900) };
   }
 }
 

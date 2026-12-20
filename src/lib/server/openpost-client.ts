@@ -752,13 +752,13 @@ export async function resolveOpenPostCapabilities(input: {
     body: JSON.stringify({
       account_ids: [input.accountId],
       creation_preset: input.preset,
-      segments: [{ content: input.caption ?? "", media: (input.mediaIds ?? []).map((id) => ({ media_id: id })) }],
+      segments: [{ id: "s1", content: input.caption ?? "", media: (input.mediaIds ?? []).map((id) => ({ media_id: id })) }],
       ...(input.settings ? { account_settings: { [input.accountId]: input.settings } } : {}),
       ...(input.requestedOutputProfile ? { requested_output_profiles: { [input.accountId]: input.requestedOutputProfile } } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`OpenPost yetenek çözümleme hatası (${res.status}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  if (!res.ok) throw new Error(`OpenPost yetenek çözümleme hatası (${res.status}): ${(await res.text().catch(() => "")).slice(0, 800)}`);
   const data = (await res.json()) as { accounts?: ResolvedDestination[] | null };
   return data.accounts?.[0] ?? null;
 }
