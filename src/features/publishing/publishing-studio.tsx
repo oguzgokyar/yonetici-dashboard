@@ -159,6 +159,42 @@ type HashtagSet = {
 };
 
 const canPlan = (identifier?: string) => ["instagram", "facebook", "youtube"].includes(identifier || "");
+
+/** Facebook Reels'i akışta da paylaş anahtarı (tekli ve toplu araçta ortak). */
+function FacebookShareToFeedToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "10px",
+        padding: "10px 14px",
+        background: "#f7f9ff",
+        border: "1px solid #dbe4fb",
+        borderRadius: "10px",
+        margin: "10px 0",
+        cursor: "pointer",
+      }}
+    >
+      <span>
+        <span style={{ fontSize: "12.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
+          <FacebookIcon size={12} /> Facebook Reels&apos;i akışta da paylaş
+        </span>
+        <span style={{ fontSize: "11px", color: "var(--muted)", display: "block", marginTop: "2px" }}>
+          Açıkken Reels hem Reels sekmesinde hem sayfa akışında görünür. Görsel gönderilerini etkilemez.
+        </span>
+      </span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: "20px", height: "20px", cursor: "pointer", accentColor: "#1877f2" }}
+        title="Facebook Reels'i akışta da paylaş"
+      />
+    </label>
+  );
+}
 const planLabels = { scheduled: "Zamanı değiştir", published: "Tekrar planla", draft: "Planla", failed: "Yeniden dene" };
 
 type PlatformCopyResult = {
@@ -241,6 +277,8 @@ export function PublishingStudio({
   const [seedingTemplates, setSeedingTemplates] = useState(false);
   const [tiktokUploadMethod, setTiktokUploadMethod] = useState<"browser">("browser");
   const [isAiGenerated, setIsAiGenerated] = useState<boolean>(true);
+  // Facebook Reels'i akışta da paylaş (tekli + toplu araç, varsayılan açık).
+  const [fbShareToFeed, setFbShareToFeed] = useState<boolean>(true);
   const [relatedVideoUrl, setRelatedVideoUrl] = useState<string>("");
   const [cleaningWatermark, setCleaningWatermark] = useState<boolean>(false);
   const [watermarkMode, setWatermarkMode] = useState<"delogo" | "logo_cover" | "crop">("delogo");
@@ -1431,6 +1469,7 @@ export function PublishingStudio({
           tiktokMethod: isTt ? tiktokUploadMethod : undefined,
           isAiGenerated: item.isAiGenerated !== undefined ? item.isAiGenerated : isAiGenerated,
           relatedVideoUrl: item.relatedVideoUrl || relatedVideoUrl.trim() || undefined,
+          facebookShareToFeed: acc?.identifier?.includes("facebook") ? fbShareToFeed : undefined,
         };
       });
 
@@ -1565,6 +1604,7 @@ export function PublishingStudio({
         tiktokMethod: isTt ? tiktokUploadMethod : undefined,
         isAiGenerated,
         relatedVideoUrl: relatedVideoUrl.trim() || undefined,
+        facebookShareToFeed: acc?.identifier?.includes("facebook") ? fbShareToFeed : undefined,
       };
     });
 
@@ -2846,7 +2886,7 @@ export function PublishingStudio({
                     </span>
                   </div>
                   <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
-                    TikTok botunda resmi web switch'ini açar; X ve destekleyen platformlarda şeffaflık rozetini uygular.
+                    TikTok&apos;ta resmi YZ switch&apos;ini açar; YouTube&apos;da &quot;değiştirilmiş veya yapay içerik&quot; beyanı ekler; X ve destekleyen platformlarda şeffaflık rozetini uygular.
                   </div>
                 </div>
                 <input
@@ -2857,6 +2897,10 @@ export function PublishingStudio({
                   title="Yapay zeka içerik etiketini aç/kapat"
                 />
               </div>
+
+              {selectedIntegrationIds.some((id) => accounts.find((a) => a.integrationId === id)?.identifier.includes("facebook")) && (
+                <FacebookShareToFeedToggle checked={fbShareToFeed} onChange={setFbShareToFeed} />
+              )}
 
               {/* Sonraki Video / Video Bağla */}
               <div style={{ marginBottom: "10px" }}>
@@ -3579,6 +3623,10 @@ export function PublishingStudio({
                   <span>Taslak Olarak Beklet</span>
                 </label>
               </div>
+
+              {selectedIntegrationIds.some((id) => accounts.find((a) => a.integrationId === id)?.identifier.includes("facebook")) && (
+                <FacebookShareToFeedToggle checked={fbShareToFeed} onChange={setFbShareToFeed} />
+              )}
 
               {/* Ek Zaman Ayarları */}
               {(bulkScheduleMode === "interval" || bulkScheduleMode === "daily_fixed") && (

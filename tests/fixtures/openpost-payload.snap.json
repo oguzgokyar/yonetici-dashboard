@@ -107,7 +107,12 @@
             "settings": {
               "category_id": "27",
               "privacy": "public",
-              "playlist_id": "PL1"
+              "playlist_id": "PL1",
+              "self_declared_made_for_kids": false,
+              "tags": [
+                "a",
+                "b"
+              ]
             }
           }
         ],
@@ -165,6 +170,204 @@
     {
       "method": "POST",
       "path": "/api/v1/publications/pub-1/publish-now",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "youtube_short_full_settings": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-yt/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "YT Tam",
+        "content_profile": "default",
+        "creation_preset": "short_video",
+        "source_text": "YouTube tam ayar",
+        "social_account_ids": [
+          "acc-yt"
+        ],
+        "media": [
+          {
+            "media_id": "m-vid"
+          }
+        ],
+        "renditions": [
+          {
+            "social_account_id": "acc-yt",
+            "title": "YT Tam",
+            "body": "YouTube tam ayar",
+            "settings": {
+              "category_id": "27",
+              "privacy": "public",
+              "playlist_id": "PL1",
+              "self_declared_made_for_kids": false,
+              "contains_synthetic_media": true,
+              "tags": [
+                "Mikro Beton",
+                "zemin"
+              ]
+            }
+          }
+        ],
+        "scheduled_at": "2026-12-21T12:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "facebook_reel": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-fb/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/capabilities/resolve",
+      "body": {
+        "account_ids": [
+          "acc-fb"
+        ],
+        "creation_preset": "short_video",
+        "segments": [
+          {
+            "id": "s1",
+            "content": "Facebook reel metni",
+            "media": [
+              {
+                "media_id": "m-vid"
+              }
+            ]
+          }
+        ],
+        "account_settings": {
+          "acc-fb": {
+            "share_to_feed": true
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "FB Reel",
+        "content_profile": "default",
+        "creation_preset": "short_video",
+        "source_text": "Facebook reel metni",
+        "social_account_ids": [
+          "acc-fb"
+        ],
+        "media": [
+          {
+            "media_id": "m-vid"
+          }
+        ],
+        "renditions": [
+          {
+            "social_account_id": "acc-fb",
+            "output_profile": "facebook.reel",
+            "format_locked": true,
+            "title": "FB Reel",
+            "body": "Facebook reel metni",
+            "settings": {
+              "share_to_feed": true
+            }
+          }
+        ],
+        "scheduled_at": "2026-12-21T13:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
+      "body": {
+        "expected_revision": 1
+      }
+    }
+  ],
+  "facebook_photo": [
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/acc-fb/destination-options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/capabilities/resolve",
+      "body": {
+        "account_ids": [
+          "acc-fb"
+        ],
+        "creation_preset": "post",
+        "segments": [
+          {
+            "id": "s1",
+            "content": "Facebook görsel metni",
+            "media": [
+              {
+                "media_id": "m-img"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications",
+      "body": {
+        "workspace_id": "ws-1",
+        "title": "FB Foto",
+        "content_profile": "default",
+        "creation_preset": "post",
+        "source_text": "Facebook görsel metni",
+        "social_account_ids": [
+          "acc-fb"
+        ],
+        "media": [
+          {
+            "media_id": "m-img"
+          }
+        ],
+        "renditions": [
+          {
+            "social_account_id": "acc-fb",
+            "output_profile": "facebook.photo",
+            "format_locked": true,
+            "title": "FB Foto",
+            "body": "Facebook görsel metni",
+            "settings": {}
+          }
+        ],
+        "scheduled_at": "2026-12-21T14:00:00.000Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/publications/pub-1/schedule",
       "body": {
         "expected_revision": 1
       }

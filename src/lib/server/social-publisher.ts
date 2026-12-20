@@ -11,6 +11,7 @@ import {
   cancelOpenPostPublication,
 } from "@/lib/server/openpost-client";
 import { truncatePreservingWords } from "@/lib/social/publishing-sanitizer";
+import { buildDestinationSettings } from "@/lib/social/destination-settings";
 import type { YouTubePostSettings, TikTokPostSettings } from "@/lib/social/platform-settings";
 
 /** OpenPost is the only publisher; the type is kept for stored `service` columns. */
@@ -85,6 +86,8 @@ export type CreateUnifiedPostParams = {
   tiktokSettings?: TikTokPostSettings;
   isAiGenerated?: boolean;
   relatedVideoUrl?: string;
+  /** Facebook Reel'i akışta da paylaş (varsayılan true). */
+  facebookShareToFeed?: boolean;
 };
 
 export async function createUnifiedSocialPost(
@@ -99,6 +102,16 @@ export async function createUnifiedSocialPost(
     preset = "video";
   }
 
+  const platform = (params.platformIdentifier || "").toLowerCase();
+  const destinationSettings = buildDestinationSettings({
+    platform,
+    postType: params.postType,
+    youtubeSettings: params.youtubeSettings,
+    isAiGenerated: params.isAiGenerated,
+    facebookShareToFeed: params.facebookShareToFeed,
+  });
+  const isFacebook = platform.includes("facebook");
+
   const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
   const safeFallbackTitle = firstLine ? truncatePreservingWords(firstLine, 80) : "";
   const pubResult = await createOpenPostPublication({
@@ -109,6 +122,8 @@ export async function createUnifiedSocialPost(
     caption: params.caption,
     media: params.media,
     postType: preset,
+    ...(Object.keys(destinationSettings).length ? { destinationSettings } : {}),
+    ...(isFacebook ? { lockResolvedFormat: true } : {}),
   });
 
   return [{ postId: pubResult.publicationId, integration: params.integrationId }];

@@ -3,6 +3,7 @@ import "server-only";
 import { getDatabase } from "@/lib/server/database";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/server/secrets";
 import { truncatePreservingWords } from "@/lib/social/publishing-sanitizer";
+import { keepDeclaredSettings } from "@/lib/social/destination-settings";
 
 export type OpenPostConfig = {
   enabled: boolean;
@@ -438,6 +439,10 @@ export type CreateOpenPostPublicationParams = {
   media?: Array<{ id: string; path?: string }>;
   postType?: "post" | "reel" | "story" | "short_video" | "video";
   workspaceId?: string;
+  /** Platform rendition ayarları (destination-settings.ts). Boşsa istek bugünkü gibi kalır. */
+  destinationSettings?: Record<string, unknown>;
+  /** true: OpenPost'un seçtiği çıktı biçimini /capabilities/resolve ile alıp rendition'da kilitler (Facebook). */
+  lockResolvedFormat?: boolean;
 };
 
 export async function createOpenPostPublication(
@@ -500,12 +505,42 @@ export async function createOpenPostPublication(
             social_account_id: accId,
             title: params.title || safeFallbackTitle || "Gönderi",
             body: params.caption,
-            settings,
+            settings: { ...settings, ...(params.destinationSettings || {}) },
           });
         }
       }
     } catch {
       // Non-blocking fallback to server defaults
+    }
+  }
+
+  // Facebook: OpenPost'un önerdiği biçimi açıkça seç ve kilitle; yalnız ilan edilen ayarları gönder.
+  if (params.lockResolvedFormat) {
+    for (const accId of params.accountIds) {
+      if (renditions.some((r) => r.social_account_id === accId)) continue;
+      try {
+        const resolved = await resolveOpenPostCapabilities({
+          accountId: accId,
+          preset,
+          mediaIds: (params.media || []).map((m) => m.id),
+          caption: params.caption,
+          settings: params.destinationSettings,
+        });
+        if (resolved?.output_profile) {
+          const firstLine = params.caption ? params.caption.split("\n")[0].trim() : "";
+          renditions.push({
+            social_account_id: accId,
+            output_profile: resolved.output_profile,
+            format_locked: true,
+            title: params.title || (firstLine ? truncatePreservingWords(firstLine, 80) : "") || "Gönderi",
+            body: params.caption,
+            settings: keepDeclaredSettings(params.destinationSettings || {}, resolved.settings, resolved.output_profile),
+          });
+        }
+      } catch (error) {
+        // Yayın kaçmasın: çözümleme başarısızsa OpenPost'un kendi seçimiyle (bugünkü davranış) devam et.
+        console.warn("[OpenPost] Facebook biçim çözümlemesi atlandı:", error instanceof Error ? error.message : error);
+      }
     }
   }
 

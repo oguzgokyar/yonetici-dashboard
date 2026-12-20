@@ -46,6 +46,8 @@ export type TargetSetting = {
   tiktokMethod?: "browser";
   isAiGenerated?: boolean;
   relatedPostId?: string;
+  /** Facebook Reel'i akışta da paylaş (varsayılan true). */
+  facebookShareToFeed?: boolean;
   relatedVideoUrl?: string;
 };
 
@@ -288,6 +290,8 @@ export async function POST(request: Request, context: Context) {
           postType: effectivePostType,
           youtubeSettings: effectiveYoutubeSettings,
           tiktokSettings: target.tiktokSettings,
+          isAiGenerated: target.isAiGenerated !== undefined ? target.isAiGenerated : defaultIsAi,
+          facebookShareToFeed: target.facebookShareToFeed,
         });
 
         const createdPostId = postizResult[0]?.postId || "";
@@ -755,6 +759,7 @@ export async function POST(request: Request, context: Context) {
         },
         isAiGenerated: isAi === 1,
         relatedVideoUrl: relVideoUrl || undefined,
+        facebookShareToFeed: target.facebookShareToFeed,
       });
 
       const createdPostId = postizResult[0]?.postId || "";
@@ -985,6 +990,7 @@ export async function PATCH(request: Request, context: Context) {
               video_made_with_ai: true,
             }
           : undefined,
+        isAiGenerated: existing.is_ai_generated !== 0,
       });
 
       if (postizResult[0]?.postId) {
@@ -1084,6 +1090,7 @@ export async function PATCH(request: Request, context: Context) {
               video_made_with_ai: true,
             }
           : undefined,
+        isAiGenerated: existing.is_ai_generated !== 0,
       });
 
       if (postizResult[0]?.postId) {

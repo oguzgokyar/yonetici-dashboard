@@ -107,6 +107,7 @@ function harness() {
     "@/lib/server/database": { getDatabase: () => db },
     "@/lib/server/openpost-client": op.client,
     "@/lib/social/publishing-sanitizer": { truncatePreservingWords: (t, n) => String(t).slice(0, n), sanitizeAndDeduplicateHashtags: ({ caption }) => ({ combinedFullCaption: caption }) },
+    "@/lib/social/destination-settings": compile("src/lib/social/destination-settings.ts", {}),
   };
   const publisher = compile("src/lib/server/social-publisher.ts", base);
   const withPublisher = { ...base, "@/lib/server/social-publisher": publisher };

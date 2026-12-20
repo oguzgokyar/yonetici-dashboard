@@ -31,18 +31,39 @@ const fakeDb = {
 };
 const sanitizer = { truncatePreservingWords: (t, n) => (t.length > n ? t.slice(0, n) : t) };
 
+// Saf modül: platform-settings tip-importu dışında bağımlılığı yok; doğrudan derlenir.
+const destinationSettings = compile("src/lib/social/destination-settings.ts", {});
+
 const client = compile("src/lib/server/openpost-client.ts", {
   "server-only": {},
   "@/lib/server/database": { getDatabase: () => fakeDb },
   "@/lib/server/secrets": { decryptSecret: () => "test-key", encryptSecret: (v) => v, maskSecret: () => "***" },
   "@/lib/social/publishing-sanitizer": sanitizer,
+  "@/lib/social/destination-settings": destinationSettings,
 });
 const publisher = compile("src/lib/server/social-publisher.ts", {
   "server-only": {},
   "@/lib/server/database": { getDatabase: () => fakeDb },
   "@/lib/server/openpost-client": client,
   "@/lib/social/publishing-sanitizer": sanitizer,
+  "@/lib/social/destination-settings": destinationSettings,
 });
+
+/** Sahte /capabilities/resolve: medya türüne göre FB biçimi önerir (canlı davranış, 20.12 probu). */
+function fakeResolve(body) {
+  const mediaId = body.segments?.[0]?.media?.[0]?.media_id || "";
+  const isVideo = mediaId.startsWith("m-vid");
+  const output_profile = isVideo ? "facebook.reel" : "facebook.photo";
+  return {
+    accounts: [{
+      account_id: body.account_ids[0],
+      output_profile,
+      compatible: false,
+      issues: [{ severity: "error", code: "format_selection_required", field: "output_profile" }],
+      settings: isVideo ? [{ key: "share_to_feed", type: "boolean", output_profiles: ["facebook.reel"] }] : [],
+    }],
+  };
+}
 
 /** Sahte OpenPost; her isteği (method, yol, gövde, Idempotency-Key) kaydeder. */
 function withFakeOpenPost(destinationOptions, fn) {
@@ -61,6 +82,7 @@ function withFakeOpenPost(destinationOptions, fn) {
     const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
     if (url.pathname === "/api/v1/workspaces") return json([{ id: WS }]);
     if (url.pathname.endsWith("/destination-options")) return json({ options: destinationOptions });
+    if (url.pathname === "/api/v1/capabilities/resolve") return json(fakeResolve(body));
     if (url.pathname === "/api/v1/publications") return json({ id: "pub-1", status: "draft", revision: 1 });
     if (/\/publications\/pub-1\/(schedule|publish-now)$/.test(url.pathname)) return json({ publication_id: "pub-1" });
     return json({}, 404);
@@ -94,6 +116,25 @@ const CASES = {
     options: YT_OPTIONS,
     params: { type: "now", integrationId: "acc-yt", platformIdentifier: "youtube",
       caption: "Hemen yayın", title: "YT Şimdi", media: [{ id: "m-vid", path: `${BASE}/media/m-vid` }], postType: "reel" },
+  },
+  // Plan v4: YZ beyanı + etiketler + gizlilik + çocuk beyanı OpenPost'a ulaşmalı.
+  youtube_short_full_settings: {
+    options: YT_OPTIONS,
+    params: { type: "schedule", date: "2026-12-21T12:00:00.000Z", integrationId: "acc-yt", platformIdentifier: "youtube",
+      caption: "YouTube tam ayar", title: "YT Tam", media: [{ id: "m-vid", path: `${BASE}/media/m-vid` }], postType: "reel",
+      isAiGenerated: true,
+      youtubeSettings: { title: "YT Tam", type: "public", selfDeclaredMadeForKids: "no", tags: ["#Mikro Beton", "zemin", "ZEMİN"] } },
+  },
+  // Plan v4: FB Reel biçimi kilitli + share_to_feed; FB görsel kilitli, ayarsız.
+  facebook_reel: {
+    options: {},
+    params: { type: "schedule", date: "2026-12-21T13:00:00.000Z", integrationId: "acc-fb", platformIdentifier: "facebook",
+      caption: "Facebook reel metni", title: "FB Reel", media: [{ id: "m-vid", path: `${BASE}/media/m-vid` }], postType: "reel" },
+  },
+  facebook_photo: {
+    options: {},
+    params: { type: "schedule", date: "2026-12-21T14:00:00.000Z", integrationId: "acc-fb", platformIdentifier: "facebook",
+      caption: "Facebook görsel metni", title: "FB Foto", media: [{ id: "m-img", path: `${BASE}/media/m-img` }], postType: "post" },
   },
 };
 
