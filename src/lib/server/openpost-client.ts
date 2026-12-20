@@ -723,6 +723,46 @@ async function openPostRequest(path: string, init: RequestInit = {}): Promise<Re
   });
 }
 
+export type ResolvedDestination = {
+  account_id?: string;
+  provider?: string;
+  output_profile?: string;
+  profile?: string;
+  compatible?: boolean;
+  unavailable_reason?: string;
+  issues?: Array<{ code?: string; message?: string; severity?: string; field?: string }> | null;
+  settings?: Array<{ key: string; type?: string; output_profiles?: string[] | null; intents?: string[] | null }> | null;
+  available_formats?: Array<{ output_profile: string; compatible: boolean }> | null;
+};
+
+/**
+ * Read-only: asks OpenPost which output profile and which setting keys apply to one destination.
+ * Never creates or changes a publication.
+ */
+export async function resolveOpenPostCapabilities(input: {
+  accountId: string;
+  preset: "post" | "short_video" | "story" | "video";
+  mediaIds?: string[];
+  caption?: string;
+  settings?: Record<string, unknown>;
+  requestedOutputProfile?: string;
+}): Promise<ResolvedDestination | null> {
+  const res = await openPostRequest("/capabilities/resolve", {
+    method: "POST",
+    body: JSON.stringify({
+      account_ids: [input.accountId],
+      creation_preset: input.preset,
+      segments: [{ content: input.caption ?? "", media: (input.mediaIds ?? []).map((id) => ({ media_id: id })) }],
+      ...(input.settings ? { account_settings: { [input.accountId]: input.settings } } : {}),
+      ...(input.requestedOutputProfile ? { requested_output_profiles: { [input.accountId]: input.requestedOutputProfile } } : {}),
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`OpenPost yetenek çözümleme hatası (${res.status}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  const data = (await res.json()) as { accounts?: ResolvedDestination[] | null };
+  return data.accounts?.[0] ?? null;
+}
+
 /** Revision-checked edits and replay-safe draft/schedule writes. Never retry a lost response blindly. */
 export async function writePublication(path: string, method: "POST" | "PUT", body: object, key: string) {
   const response = await openPostRequest(`/publications${path}`, {
