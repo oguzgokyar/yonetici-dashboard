@@ -3,6 +3,7 @@ import type {DatabaseSync} from 'node:sqlite';
 import {getDatabase} from './database';
 import {fetchProjectAnalytics,listOpenPostPublications,getOpenPostStoredConfig} from './openpost-client';
 import {dayTR,packageView,reconcile} from './asistan-store';
+import {brandLogin} from './asistan-access';
 
 type Stats=Awaited<ReturnType<typeof fetchProjectAnalytics>>;
 export type Source={platform:string;id:string;name:string;profile:string;selected:number;state:string|null;checked:string|null};
@@ -70,10 +71,10 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
 export type Overview=ReturnType<typeof overview>;
 export function adminData(db:DatabaseSync,project:string){
  const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
- const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE m.project_id=? ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number}[];
+ const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number}[];
  const templates=db.prepare('SELECT DISTINCT name,limits_json FROM assistant_periods ORDER BY name').all().map(row=>({name:String(row.name),limits:JSON.parse(String(row.limits_json)) as number[]}));
  const review=db.prepare(`SELECT count(*) n FROM assistant_publications v JOIN content_posts p ON p.id=v.post_id JOIN assistant_periods b ON b.project_id=v.project_id WHERE v.project_id=? AND v.state='published' AND v.at>=b.cutoff AND date(v.at,'+3 hours') BETWEEN b.period_start AND b.period_end AND p.delivery_id IS NULL`).get(project);
  const periods=db.prepare(`SELECT name,period_start AS 'from',period_end AS 'to' FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC`).all(project) as {name:string;from:string;to:string}[];
- return {enabled,members,accounts:sources(db,project),templates,review:Number(review?.n||0),periods,view:overview(db,project,30)};
+ return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,review:Number(review?.n||0),periods,view:overview(db,project,30)};
 }
 export type AdminData=ReturnType<typeof adminData>;

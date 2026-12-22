@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
 import ts from 'typescript';
 
+const DEFAULT = 'Marka.1453!';
 const path = new URL('../src/lib/server/asistan-access.ts', import.meta.url);
 const require = createRequire(import.meta.url);
 function setup(t) {
@@ -44,6 +45,44 @@ test('Access is opt-in per project; removing a shared brand does not affect othe
   assert.deepEqual(list('v'), []);
   assert.throws(() => access.requireAssistantBrand(db,'v','c'));
   assert.deepEqual(list('missing'), []);
+});
+
+test('Brand login uses the registered brand name and the default password, with or without an e-mail', async t => {
+  const {db,access} = setup(t);
+  const now = Date.now();
+  db.exec(`UPDATE projects SET name='Atölye Hanem' WHERE id='a'; UPDATE projects SET name='Karton Lab' WHERE id='b';`);
+  // Assistant closed: brand login refused even with the default password.
+  assert.equal(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now),null);
+  db.exec(`INSERT INTO assistant_settings(project_id,enabled) VALUES ('a',1),('b',1)`);
+  for (const name of ['Atölye Hanem','atölye hanem','ATOLYE HANEM','  atolye   hanem ']) {
+    const session = await access.loginAssistant(db,name,DEFAULT,now);
+    assert.ok(session, name);
+    const user = access.assistantSessionUser(db,session,now);
+    assert.deepEqual(access.listAssistantBrands(db,user),[{id:'a',name:'Atölye Hanem'}]);
+  }
+  assert.equal(await access.loginAssistant(db,'Atölye Hanem','wrong-password',now),null);
+  assert.equal(await access.loginAssistant(db,'Atölye',DEFAULT,now),null);
+  // Brand accounts never appear as e-mail members and cannot reach other brands.
+  assert.equal(db.prepare(`SELECT count(*) n FROM assistant_memberships WHERE user_id=?`).get(access.brandUserId('a')).n,1);
+  // Custom password replaces the default and ends open sessions.
+  const old = await access.loginAssistant(db,'Karton Lab',DEFAULT,now);
+  await access.setBrandPassword(db,'b','kendi-sifrem');
+  assert.equal(access.assistantSessionUser(db,old,now),null);
+  assert.equal(await access.loginAssistant(db,'Karton Lab',DEFAULT,now),null);
+  assert.ok(await access.loginAssistant(db,'karton lab','kendi-sifrem',now));
+  assert.equal(access.brandLogin(db,'b').isDefault,false);
+  await access.setBrandPassword(db,'b',null);
+  assert.equal(access.brandLogin(db,'b').isDefault,true);
+  assert.ok(await access.loginAssistant(db,'Karton Lab',DEFAULT,now));
+  await assert.rejects(access.setBrandPassword(db,'b','kisa'));
+  // Disabled brand login is refused.
+  access.setBrandLoginEnabled(db,'a',false);
+  assert.equal(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now),null);
+  access.setBrandLoginEnabled(db,'a',true);
+  assert.ok(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now));
+  // Two brands normalising to the same name are ambiguous: nobody gets in.
+  db.exec(`UPDATE projects SET name='Atolye Hanem' WHERE id='c'; INSERT INTO assistant_settings VALUES ('c',1);`);
+  assert.equal(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now),null);
 });
 
 test('Invitation, login, reset and session expiry remain isolated from other users', async t => {

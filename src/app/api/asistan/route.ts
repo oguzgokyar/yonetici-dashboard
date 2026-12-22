@@ -6,7 +6,7 @@ import {resolvePostPreviewSource,type PostMediaRow} from '@/lib/server/post-medi
 import {createHash} from 'node:crypto';
 import {getDatabase} from '@/lib/server/database';
 import {isAssistant,sameOrigin} from '@/lib/asistan-host';
-import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink} from '@/lib/server/asistan-access';
+import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink,normalizeBrandName} from '@/lib/server/asistan-access';
 import {overview} from '@/lib/server/asistan-data';
 
 const production=process.env.NODE_ENV!=='development';
@@ -67,13 +67,13 @@ export async function POST(req:NextRequest){
  const body=await req.json().catch(()=>null);const db=getDatabase();
  if(body?.action==='logout'){logoutAssistant(db,req.cookies.get(cookie)?.value||'');return session('')}
  if(typeof body?.password!=='string'||body.password.length>256)return forbidden();
- const email=String(body.email||'').trim().toLowerCase();
- if(limited('all',80)||limited(body.action==='redeem'?'redeem:'+String(body.token):'email:'+email,8))return reply({error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'},429);
+ const login=String(body.username??body.email??'').trim();
+ if(limited('all',80)||limited(body.action==='redeem'?'redeem:'+String(body.token):'login:'+normalizeBrandName(login),8))return reply({error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'},429);
  if(body.action==='redeem'){
  try{await redeemAssistantLink(db,String(body.token),body.password);return session('')}
  catch{return reply({error:'Bağlantı geçersiz veya süresi dolmuş. Şifre 12–256 karakter olmalı.'},400)}
  }
- if(body.action!=='login'||!email||email.length>254)return forbidden();
- const token=await loginAssistant(db,email,body.password);
- return token?session(token):reply({error:'E-posta veya şifre hatalı.'},401);
+ if(body.action!=='login'||!login||login.length>254)return forbidden();
+ const token=await loginAssistant(db,login,body.password);
+ return token?session(token):reply({error:'Marka adı veya şifre hatalı.'},401);
 }

@@ -3,7 +3,7 @@ import {NextRequest} from 'next/server';
 import {assistantHost,isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {AUTH_COOKIE_NAME,verifySessionToken} from '@/lib/auth-token';
 import {getDatabase} from '@/lib/server/database';
-import {issueAssistantLink} from '@/lib/server/asistan-access';
+import {issueAssistantLink,setBrandLoginEnabled,setBrandPassword} from '@/lib/server/asistan-access';
 import {adjustUsage,savePeriod,dayTR} from '@/lib/server/asistan-store';
 import {adminData,refreshAssistant,selectSource,overview} from '@/lib/server/asistan-data';
 
@@ -46,6 +46,14 @@ export async function POST(req:NextRequest,ctx:Context){
  link=origin+'/giris#davet='+issueAssistantLink(db,user,row.activated?'reset':'invite');
  message=row.activated?'Şifre yenileme bağlantısı 30 dakika geçerli.':'Davet 24 saat geçerli.';
  }break;
+ }
+ case 'brandLogin':{
+ if(typeof body.enabled!=='boolean')throw Error('Giriş durumunu seçin.');
+ setBrandLoginEnabled(db,id,body.enabled);message=body.enabled?'Marka girişi açıldı.':'Marka girişi kapatıldı, açık oturumlar sonlandı.';break;
+ }
+ case 'brandPassword':{
+ if(body.password!==null&&typeof body.password!=='string')throw Error('Şifre girin.');
+ await setBrandPassword(db,id,body.password);message=body.password===null?'Varsayılan şifreye dönüldü.':'Marka şifresi kaydedildi. Açık oturumlar sonlandı.';break;
  }
  case 'source':selectSource(db,id,String(body.platform),String(body.accountId));break;
  case 'refresh':{

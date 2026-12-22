@@ -35,7 +35,84 @@ export function migrateAssistantAccess(db: DatabaseSync) {
       PRIMARY KEY(user_id, project_id)
     );
     CREATE INDEX IF NOT EXISTS idx_assistant_memberships_project ON assistant_memberships(project_id);
+    CREATE TABLE IF NOT EXISTS assistant_brand_logins (
+      project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+      password_hash TEXT
+    );
   `);
+}
+
+// Brand login: username = the brand name as registered in the system; password defaults to this value
+// until an admin sets a brand-specific one. Works whether or not the brand has an e-mail on file.
+// Only the SHA-256 of the default password is kept in source; ASSISTANT_DEFAULT_PASSWORD overrides it.
+const defaultBrandDigest = process.env.ASSISTANT_DEFAULT_PASSWORD
+  ? createHash("sha256").update(process.env.ASSISTANT_DEFAULT_PASSWORD).digest()
+  : Buffer.from("440cd7401c8357df4e2c53e2a69a456214b3d0d15b410f3d89a2cabce949292c", "hex");
+export const brandUserId = (projectId: string) => `brand:${projectId}`;
+const fold: Record<string, string> = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", â: "a", î: "i", û: "u" };
+export function normalizeBrandName(value: string) {
+  return value.normalize("NFC").toLocaleLowerCase("tr").replace(/[çğıöşüâîû]/g, c => fold[c])
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+
+export function brandLogin(db: DatabaseSync, projectId: string) {
+  const row = db.prepare(`SELECT p.name, COALESCE(b.enabled,1) enabled, b.password_hash FROM projects p
+    LEFT JOIN assistant_brand_logins b ON b.project_id=p.id WHERE p.id=?`).get(projectId) as
+    { name: string; enabled: number; password_hash: string | null } | undefined;
+  if (!row) throw new Error("Marka bulunamadı.");
+  return { username: row.name, enabled: Boolean(row.enabled), isDefault: !row.password_hash };
+}
+
+function ensureBrandUser(db: DatabaseSync, projectId: string, enabled: boolean) {
+  const id = brandUserId(projectId);
+  db.prepare("INSERT INTO assistant_users(id,email,enabled) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled")
+    .run(id, `marka:${projectId}`, Number(enabled));
+  db.prepare("INSERT INTO assistant_memberships(user_id,project_id) VALUES(?,?) ON CONFLICT(user_id,project_id) DO UPDATE SET enabled=1")
+    .run(id, projectId);
+  if (!enabled) db.prepare("DELETE FROM assistant_sessions WHERE user_id=?").run(id);
+}
+
+export function setBrandLoginEnabled(db: DatabaseSync, projectId: string, enabled: boolean) {
+  db.prepare(`INSERT INTO assistant_brand_logins(project_id,enabled) VALUES(?,?)
+    ON CONFLICT(project_id) DO UPDATE SET enabled=excluded.enabled`).run(projectId, Number(enabled));
+  ensureBrandUser(db, projectId, enabled);
+}
+
+/** null restores the default password. Every open brand session ends. */
+export async function setBrandPassword(db: DatabaseSync, projectId: string, password: string | null) {
+  let stored: string | null = null;
+  if (password !== null) {
+    if (password.length < 8 || password.length > 256) throw new Error("Şifre 8–256 karakter olmalı.");
+    const salt = randomBytes(16).toString("hex");
+    stored = `${salt}:${(await derive(password, salt)).toString("hex")}`;
+  }
+  db.prepare(`INSERT INTO assistant_brand_logins(project_id,password_hash) VALUES(?,?)
+    ON CONFLICT(project_id) DO UPDATE SET password_hash=excluded.password_hash`).run(projectId, stored);
+  db.prepare("DELETE FROM assistant_sessions WHERE user_id=?").run(brandUserId(projectId));
+}
+
+async function brandLoginSession(db: DatabaseSync, name: string, password: string, now: number) {
+  const wanted = normalizeBrandName(name);
+  const candidates = (db.prepare(`SELECT p.id, p.name, COALESCE(b.enabled,1) login, b.password_hash FROM projects p
+    JOIN assistant_settings s ON s.project_id=p.id AND s.enabled=1
+    LEFT JOIN assistant_brand_logins b ON b.project_id=p.id`).all() as
+    { id: string; name: string; login: number; password_hash: string | null }[])
+    .filter(row => wanted && normalizeBrandName(row.name) === wanted);
+  const brand = candidates.length === 1 && candidates[0].login ? candidates[0] : undefined;
+  // Always run one scrypt so timing does not reveal brand names or whether the default is in use.
+  const [salt, hash] = brand?.password_hash?.split(":") ?? ["0".repeat(32), "0".repeat(64)];
+  const candidate = await derive(password, salt);
+  const ok = brand?.password_hash
+    ? timingSafeEqual(Buffer.from(hash, "hex"), candidate)
+    : Boolean(brand) && timingSafeEqual(createHash("sha256").update(password).digest(), defaultBrandDigest);
+  if (!brand || !ok) return null;
+  ensureBrandUser(db, brand.id, true);
+  const session = issueToken();
+  db.prepare("DELETE FROM assistant_sessions WHERE expires_at<=?").run(now);
+  db.prepare("INSERT INTO assistant_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)")
+    .run(digest(session), brandUserId(brand.id), now + assistantSessionSeconds * 1000);
+  return session;
 }
 
 // Only call with the user id from a validated customer session, never a request parameter.
@@ -106,8 +183,11 @@ export async function redeemAssistantLink(db: DatabaseSync, token: string, passw
   }
 }
 
-export async function loginAssistant(db: DatabaseSync, email: string, password: string, now = Date.now()) {
-  if (password.length > 256) return null;
+/** `login` is a brand name (as registered) or, for invited users, an e-mail address. */
+export async function loginAssistant(db: DatabaseSync, login: string, password: string, now = Date.now()) {
+  if (password.length > 256 || login.length > 254) return null;
+  if (!login.includes("@")) return brandLoginSession(db, login, password, now);
+  const email = login;
   const user = db.prepare("SELECT id,password_hash FROM assistant_users WHERE enabled=1 AND email=?")
     .get(email.trim()) as { id: string; password_hash: string | null } | undefined;
   const [salt, hash] = user?.password_hash?.split(":") ?? ["0".repeat(32), "0".repeat(64)];
