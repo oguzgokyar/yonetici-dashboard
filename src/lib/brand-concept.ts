@@ -30,8 +30,36 @@ export const emptyBrandConcept: BrandConcept = {
   updatedAt: "",
 };
 
+// AI çıktıları bazen metin alanlarını dizi/nesne olarak döndürür (ör. personality: ["Güvenilir", "Modern"]).
+// Arayüz ve prompt'lar bu alanları string kabul ettiği için her zaman string'e indirgenir.
+function toConceptText(value: unknown, fallback: string | undefined): string | undefined {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => toConceptText(item, "") ?? "")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>)
+      .map((item) => toConceptText(item, "") ?? "")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(", ");
+  }
+  return fallback;
+}
+
 export function normalizeBrandConcept(value?: Partial<BrandConcept> | null): BrandConcept {
-  return { ...emptyBrandConcept, ...(value || {}) };
+  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const merged = { ...emptyBrandConcept, ...source } as Record<string, unknown>;
+  for (const key of Object.keys(emptyBrandConcept) as Array<keyof BrandConcept>) {
+    merged[key] = toConceptText(source[key], emptyBrandConcept[key]);
+  }
+  return merged as BrandConcept;
 }
 
 export function brandConceptInstruction(concept: Partial<BrandConcept> | null | undefined) {
