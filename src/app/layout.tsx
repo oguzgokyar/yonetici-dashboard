@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { headers } from "next/headers";
+import { isAssistant } from "@/lib/asistan-host";
 import { ProjectsProvider } from "@/features/projects/projects-context";
 
 export const metadata: Metadata = {
@@ -7,11 +9,11 @@ export const metadata: Metadata = {
   description: "Markalar için içerik üretim ve dağıtım paneli",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="tr">
       <body>
-        <ProjectsProvider>{children}</ProjectsProvider>
+        {isAssistant((await headers()).get("host")) ? children : <ProjectsProvider>{children}</ProjectsProvider>}
       </body>
     </html>
   );

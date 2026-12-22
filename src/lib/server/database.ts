@@ -3,6 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { migrateGrowth } from "./platform-growth-store";
+import { migrateAssistantAccess } from "./asistan-access";
+import { migrateAssistantStore } from "./asistan-store";
 import { migrateBrandBriefs } from "./strategy-brand-store";
 import { migrateBrandDescriptions } from "./brand-description-store";
 import { dedupeLegacyDriveAccounts } from "@/lib/stock-drive-architecture";
@@ -721,6 +723,8 @@ export function getDatabase() {
   migrateBrandBriefs(database);
   migrateBrandDescriptions(database);
   migrateGrowth(database);
+  migrateAssistantAccess(database);
+  migrateAssistantStore(database);
   database.exec("PRAGMA optimize;");
   globalDatabase.__yoneticiDb = database;
   return database;

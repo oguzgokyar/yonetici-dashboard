@@ -28,6 +28,7 @@ const projectNavigation = [
   { label: "Stok İçerik", href: "/stock-videos", icon: Film },
   { label: "Paylaşım Planı", href: "/publishing", icon: Send },
   { label: "Hesaplar", href: "/accounts", icon: Share2 },
+  { label: "Asistan", href: "/asistan", icon: Bot },
   { label: "Pinterest", href: "/pinterest", icon: Pin },
 ];
 

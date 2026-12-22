@@ -734,7 +734,9 @@ export type OpenPostPublicationRecord = {
   revision: number;
   title?: string;
   scheduled_at?: string | null;
+  actual_run_at?: string | null;
   renditions?: Array<{
+    external_url?: string;
     social_account_id?: string; platform?: string; status?: string; error_message?: string;
     body?: string; title?: string; description?: string; settings?: Record<string, unknown>;
     media?: PublicationMedia[]; profile?: string; output_profile?: string; format_locked?: boolean;
@@ -805,6 +807,74 @@ export async function writePublication(path: string, method: "POST" | "PUT", bod
   });
   if (!response.ok) throw Object.assign(new Error(`OpenPost işlemi reddetti (${response.status}).`), { status: response.status });
   return await response.json() as { id?: string };
+}
+
+type AnalyticsRow = {
+  id?: string;
+  account_id?: string;
+  platform: string;
+  status: string;
+  metrics?: Record<string, number>;
+  last_synced_at?: string;
+  error_code?: string;
+  stale?: boolean;
+  follower_delta?: number;
+  follower_series?: {date: string; value: number}[];
+  publication_id?: string;
+  published_at?: string;
+};
+
+function measurement(row: AnalyticsRow, metric: string) {
+  const value = row.metrics?.[metric];
+  return row.status === "ok" && typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/** Internal reader. Caller must authorize the user for projectId first. */
+export async function fetchProjectAnalytics(projectId: string, accountId: string, days: 7 | 30) {
+  const db = getDatabase();
+  const link = db.prepare(`SELECT identifier FROM project_social_accounts
+    WHERE project_id=? AND integration_id=? AND disabled=0 AND service='openpost'
+      AND identifier IN ('instagram','youtube')`).get(projectId, accountId);
+  if (!link || !accountId.trim() || ![7, 30].includes(days)) throw new Error("Geçersiz hesap veya dönem.");
+  const { enabled, defaultWorkspaceId } = getOpenPostStoredConfig();
+  if (!enabled || !defaultWorkspaceId) throw new Error("OpenPost çalışma alanı tanımlı değil.");
+  const query = new URLSearchParams({
+    workspace_id: defaultWorkspaceId, account_id: accountId, days: String(days), limit: "100",
+  });
+  const res = await openPostRequest(`/analytics?${query}`, { method: "GET", redirect: "error" });
+  if (!res.ok) throw new Error(`OpenPost istatistikleri alınamadı (${res.status}).`);
+  const body = await res.json() as { accounts?: AnalyticsRow[]; content?: AnalyticsRow[] };
+  // Even an account_id-filtered overview may contain every workspace account.
+  const matches = body.accounts?.filter(a => a.id === accountId && a.platform === link.identifier);
+  if (matches?.length !== 1) throw new Error("OpenPost hesabı doğrulanamadı.");
+  const account = matches[0];
+  const owns = db.prepare(`SELECT 1 FROM content_posts WHERE project_id=? AND integration_id=?
+    AND postiz_post_id=? AND status='published'`);
+  const measured = (body.content ?? [])
+    .filter(row => row.account_id === accountId && row.platform === link.identifier && row.publication_id &&
+      row.published_at && Date.parse(row.published_at) > 0 && owns.get(projectId, accountId, row.publication_id))
+    .sort((a, b) => Date.parse(b.published_at!) - Date.parse(a.published_at!))
+    .map(row => ({
+      publicationId: row.publication_id!, publishedAt: row.published_at!,
+      views: measurement(row, "views"), likes: measurement(row, "likes"), comments: measurement(row, "comments"),
+    }));
+  const series = (account.follower_series ?? [])
+    .filter(p => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isSafeInteger(p.value) && p.value >= 0)
+    .sort((a,b) => a.date.localeCompare(b.date))
+    .map(({ date, value }) => ({ date, value }));
+  const sync = account.last_synced_at;
+  return {
+    state: account.error_code === "feature_disabled" || account.error_code === "accessNotConfigured" ? account.error_code : account.status,
+    syncedAt: sync && Date.parse(sync) > 0 ? sync : null,
+    stale: account.stale === true,
+    followers: measurement(account, "followers"),
+    netChange: account.status === "ok" && series.length >= 2 && Number.isSafeInteger(account.follower_delta)
+      ? account.follower_delta! : null,
+    series,
+    recent: measured.slice(0, 2),
+    measured,
+    incomplete: Boolean((body as {content_next_cursor?:string}).content_next_cursor),
+  };
 }
 
 /** Returns null when the publication no longer exists (404). */

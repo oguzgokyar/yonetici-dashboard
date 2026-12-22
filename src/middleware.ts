@@ -1,8 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAssistant } from "@/lib/asistan-host";
 import { AUTH_COOKIE_NAME, verifySessionToken, getAuthSecret } from "@/lib/auth-token";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (isAssistant(request.headers.get("host"))) {
+    if (pathname === "/api/asistan" || pathname === "/api/health" || pathname === "/favicon.ico" || pathname.startsWith("/_next/static/")) return NextResponse.next();
+    if (!/^\/(?:giris|markalar(?:\/[a-zA-Z0-9_-]+(?:\/(?:kanallar|paketim))?)?)?\/?$/.test(pathname)) {
+      return new NextResponse(null, {status:404});
+    }
+    const response=NextResponse.next();
+    response.headers.set("Cache-Control","private, no-store");
+    response.headers.set("X-Robots-Tag","noindex, nofollow");
+    response.headers.set("Referrer-Policy","no-referrer");
+    response.headers.set("Content-Security-Policy","frame-ancestors 'none'");
+    return response;
+  }
+  if (pathname === "/giris" || pathname.startsWith("/markalar") || pathname.startsWith("/api/asistan")) return new NextResponse(null,{status:404});
 
   // 1. Whitelist static assets & public system routes
   if (
@@ -58,9 +73,8 @@ export const config = {
     /*
      * Match all request paths except for the ones starting with:
      * - _next/static (static files)
-     * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|favicon.ico).*)",
   ],
 };

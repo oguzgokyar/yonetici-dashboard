@@ -88,6 +88,7 @@ export async function POST(request: Request, context: Context) {
   }> = [];
 
   for (const item of items) {
+    const deliveryId = crypto.randomUUID();
     const itemTitle = item.title?.trim() || "Toplu Gönderi";
     try {
       if (!Array.isArray(item.targets) || item.targets.length === 0) {
@@ -218,15 +219,15 @@ export async function POST(request: Request, context: Context) {
             database
               .prepare(`
                 INSERT INTO content_posts (
-                  id, project_id, title, content_type, media_url,
+                  delivery_id, id, project_id, title, content_type, media_url,
                   caption, hashtags, status, schedule_type, scheduled_at,
                   integration_id, post_type, postiz_post_id, media_package_id,
                   media_json, is_ai_generated, related_post_id, related_video_url,
                   error_message, created_at, updated_at
-                ) VALUES (?, ?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                ) VALUES (?, ?, ?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
               `)
               .run(
-                postId,
+                deliveryId, postId,
                 projectId,
                 finalTargetTitle,
                 postizMediaList[0]?.path || "",
@@ -475,15 +476,15 @@ export async function POST(request: Request, context: Context) {
               database
                 .prepare(`
                   INSERT INTO content_posts (
-                    id, project_id, title, content_type, media_url,
+                    delivery_id, id, project_id, title, content_type, media_url,
                     caption, hashtags, status, schedule_type, scheduled_at,
                     integration_id, post_type, postiz_post_id, postiz_media_id,
                     local_path, source_media_url, is_ai_generated, related_post_id, related_video_url,
                     error_message, created_at, updated_at
-                  ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
+                  ) VALUES (?, ?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
                 `)
                 .run(
-                  postId,
+                  deliveryId, postId,
                   projectId,
                   targetTitle,
                   item.mediaUrl || "",
@@ -544,15 +545,15 @@ export async function POST(request: Request, context: Context) {
             database
               .prepare(`
                 INSERT INTO content_posts (
-                  id, project_id, title, content_type, media_url,
+                  delivery_id, id, project_id, title, content_type, media_url,
                   caption, hashtags, status, schedule_type, scheduled_at,
                   integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
                   is_ai_generated, related_post_id, related_video_url,
                   error_message, created_at, updated_at
-                ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                ) VALUES (?, ?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
               `)
               .run(
-                postId,
+                deliveryId, postId,
                 projectId,
                 targetTitle,
                 postizMedia?.path || item.mediaUrl || "",
@@ -617,15 +618,15 @@ export async function POST(request: Request, context: Context) {
           database
             .prepare(`
               INSERT INTO content_posts (
-                id, project_id, title, content_type, media_url,
+                delivery_id, id, project_id, title, content_type, media_url,
                 caption, hashtags, status, schedule_type, scheduled_at,
                 integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
                 is_ai_generated, related_post_id, related_video_url,
                 error_message, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
             `)
             .run(
-              postId,
+              deliveryId, postId,
               projectId,
               finalTargetTitle,
               isVideo ? "video" : "image",

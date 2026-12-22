@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from 'next/server';
+import path from 'node:path';
+import {readFile} from 'node:fs/promises';
+import sharp from 'sharp';
+import {resolvePostPreviewSource,type PostMediaRow} from '@/lib/server/post-media';
+import {createHash} from 'node:crypto';
+import {getDatabase} from '@/lib/server/database';
+import {isAssistant,sameOrigin} from '@/lib/asistan-host';
+import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink} from '@/lib/server/asistan-access';
+import {overview} from '@/lib/server/asistan-data';
+
+const production=process.env.NODE_ENV!=='development';
+const cookie=production?'__Host-marka-asistani':'mm-asistan-local';
+const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+function reply(body:object,status=200){return NextResponse.json(body,{status,headers})}
+function session(value:string){const res=reply({ok:true});res.cookies.set(cookie,value,{maxAge:value?assistantSessionSeconds:0,path:'/',httpOnly:true,secure:production,sameSite:'lax'});return res}
+const forbidden=()=>reply({error:'Erişim yok.'},403);
+export async function GET(req:NextRequest){
+ if(!isAssistant(req.headers.get('host')))return forbidden();
+ const db=getDatabase(),uid=assistantSessionUser(db,req.cookies.get(cookie)?.value||'');
+ if(!uid)return reply({error:'Giriş gerekli.'},401);
+ const q=req.nextUrl.searchParams,id=q.get('project');
+ const brands=listAssistantBrands(db,uid);
+ if(!id)return reply({brands});
+ try{requireAssistantBrand(db,uid,id)}catch{return forbidden()}
+ const view=overview(db,id,q.get('days')==='7'?7:30);
+ const cover=q.get('cover');
+ if(cover){
+ const missing=()=>new Response(null,{status:404,headers});
+ if(!view.channels.some(c=>c.posts.some(p=>p.id===cover)))return missing();
+ const post=db.prepare('SELECT id,project_id,content_type,source_media_url,media_url,media_package_id FROM content_posts WHERE project_id=? AND id=?').get(id,cover) as PostMediaRow|undefined;
+ if(!post)return missing();
+ const source=resolvePostPreviewSource(db,post);
+ if(source?.kind!=='app')return missing();
+ const match=source.url.match(/^\/api\/(assets|videos)\/([a-z0-9_-]{1,64})(?:\?|$)/i);if(!match)return missing();
+ const [,type,key]=match;
+ const root=path.join(process.cwd(),'.data');
+ try{
+ let bytes:Buffer;
+ if(type==='videos'){
+ if(!db.prepare("SELECT 1 FROM generation_jobs WHERE id=? AND project_id=? AND status='complete'").get(key,id))return missing();
+ bytes=await readFile(path.join(root,'video-renders',key+'_thumb.webp'));
+ }else{
+ if(!/^[a-f0-9-]{36}$/i.test(key))return missing();
+ const owns=db.prepare(`SELECT 1 FROM media_packages m JOIN media_package_items i ON i.package_id=m.id WHERE m.project_id=? AND i.asset_id=? UNION ALL SELECT 1 FROM generation_jobs WHERE project_id=? AND type='image' AND response_json LIKE ? LIMIT 1`).get(id,key,id,`%"id":"${key}"%`);
+ if(!owns)return missing();
+ const base=path.join(root,'assets',key);
+ const {extension}=JSON.parse(await readFile(base+'.json','utf8'));
+ if(!/^(png|jpeg|jpg|webp)$/i.test(extension))return missing();
+ bytes=await readFile(base+'.'+extension);
+ }
+ const buffer=await sharp(bytes).resize(180,180,{fit:'cover'}).webp().toBuffer();
+ return new Response(new Uint8Array(buffer),{headers:{...headers,'Content-Type':'image/webp'}});
+ }catch{return missing()}
+ }
+ return reply({brands,view});
+}
+function limited(bucket:string,limit:number){
+ const db=getDatabase(),now=Date.now();
+ db.prepare('DELETE FROM assistant_attempts WHERE expires<=?').run(now);
+ const row=db.prepare('INSERT INTO assistant_attempts VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1 RETURNING n').get(createHash('sha256').update(bucket).digest('hex'),now+600000);
+ return Number(row?.n)>limit;
+}
+export async function POST(req:NextRequest){
+ if(!isAssistant(req.headers.get('host'))||!sameOrigin(req.headers))return forbidden();
+ if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>4096)return reply({error:'Geçersiz istek.'},400);
+ const body=await req.json().catch(()=>null);const db=getDatabase();
+ if(body?.action==='logout'){logoutAssistant(db,req.cookies.get(cookie)?.value||'');return session('')}
+ if(typeof body?.password!=='string'||body.password.length>256)return forbidden();
+ const email=String(body.email||'').trim().toLowerCase();
+ if(limited('all',80)||limited(body.action==='redeem'?'redeem:'+String(body.token):'email:'+email,8))return reply({error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'},429);
+ if(body.action==='redeem'){
+ try{await redeemAssistantLink(db,String(body.token),body.password);return session('')}
+ catch{return reply({error:'Bağlantı geçersiz veya süresi dolmuş. Şifre 12–256 karakter olmalı.'},400)}
+ }
+ if(body.action!=='login'||!email||email.length>254)return forbidden();
+ const token=await loginAssistant(db,email,body.password);
+ return token?session(token):reply({error:'E-posta veya şifre hatalı.'},401);
+}

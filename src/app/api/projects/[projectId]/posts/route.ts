@@ -117,6 +117,7 @@ export async function GET(request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
+  const deliveryId = crypto.randomUUID();
   const { projectId } = await context.params;
   const body = (await request.json().catch(() => ({}))) as {
     title?: string;
@@ -301,13 +302,13 @@ export async function POST(request: Request, context: Context) {
         database
           .prepare(`
             INSERT INTO content_posts (
-              id, project_id, title, content_type, media_url, caption, hashtags,
+              delivery_id, id, project_id, title, content_type, media_url, caption, hashtags,
               status, schedule_type, scheduled_at, integration_id, post_type,
               postiz_post_id, postiz_media_id, media_package_id, media_json, created_at, updated_at
-            ) VALUES (?, ?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `)
           .run(
-            postId,
+            deliveryId, postId,
             projectId,
             finalTargetTitle,
             postizMediaList[0]?.path || "",
@@ -338,13 +339,13 @@ export async function POST(request: Request, context: Context) {
         database
           .prepare(`
             INSERT INTO content_posts (
-              id, project_id, title, content_type, media_url, caption, hashtags,
+              delivery_id, id, project_id, title, content_type, media_url, caption, hashtags,
               status, schedule_type, scheduled_at, integration_id, post_type,
               postiz_media_id, media_package_id, media_json, error_message, created_at, updated_at
-            ) VALUES (?, ?, ?, 'image', ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, 'image', ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `)
           .run(
-            postId,
+            deliveryId, postId,
             projectId,
             targetTitle,
             postizMediaList[0]?.path || "",
@@ -623,15 +624,15 @@ export async function POST(request: Request, context: Context) {
           database
             .prepare(`
               INSERT INTO content_posts (
-                id, project_id, title, content_type, media_url,
+                delivery_id, id, project_id, title, content_type, media_url,
                 caption, hashtags, status, schedule_type, scheduled_at,
                 integration_id, post_type, postiz_post_id, postiz_media_id,
                 local_path, source_media_url, is_ai_generated, related_post_id, related_video_url,
                 error_message, created_at, updated_at
-              ) VALUES (?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
+              ) VALUES (?, ?, ?, ?, 'video', ?, ?, ?, 'scheduled', 'schedule', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)
             `)
             .run(
-              postId,
+              deliveryId, postId,
               projectId,
               targetTitle,
               body.mediaUrl || "",
@@ -687,15 +688,15 @@ export async function POST(request: Request, context: Context) {
         database
           .prepare(`
             INSERT INTO content_posts (
-              id, project_id, title, content_type, media_url,
+              delivery_id, id, project_id, title, content_type, media_url,
               caption, hashtags, status, schedule_type, scheduled_at,
               integration_id, post_type, postiz_post_id, postiz_media_id, source_media_url,
               is_ai_generated, related_post_id, related_video_url,
               error_message, created_at, updated_at
-            ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+            ) VALUES (?, ?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
           `)
           .run(
-            postId,
+            deliveryId, postId,
             projectId,
             targetTitle,
             postizMedia?.path || body.mediaUrl || "",
@@ -769,15 +770,15 @@ export async function POST(request: Request, context: Context) {
       database
         .prepare(`
           INSERT INTO content_posts (
-            id, project_id, title, content_type, media_url, caption, hashtags,
+            delivery_id, id, project_id, title, content_type, media_url, caption, hashtags,
             status, schedule_type, scheduled_at, integration_id, post_type,
             postiz_post_id, postiz_media_id, media_json, local_path, source_media_url,
             is_ai_generated, related_post_id, related_video_url,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
-          postId,
+          deliveryId, postId,
           projectId,
           finalTargetTitle,
           resolvedContentType,
@@ -813,13 +814,13 @@ export async function POST(request: Request, context: Context) {
       database
         .prepare(`
           INSERT INTO content_posts (
-            id, project_id, title, content_type, media_url, caption, hashtags,
+            delivery_id, id, project_id, title, content_type, media_url, caption, hashtags,
             status, schedule_type, scheduled_at, integration_id, post_type,
             postiz_media_id, local_path, source_media_url, error_message, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
-          postId,
+          deliveryId, postId,
           projectId,
           targetTitle,
           resolvedContentType,
