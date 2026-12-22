@@ -30,7 +30,7 @@ async function collect(db:DatabaseSync,project:string,a:Source){
 export async function refreshAssistant(project:string,channel?:string,automatic=false){
  const db=getDatabase();const now=new Date().toISOString();
  const selected=sources(db,project).filter(a=>a.selected&&(!channel||channel===a.platform));
- for(const a of selected){if(!automatic||!a.checked||dayTR(a.checked)!==dayTR()||((a.state==='failed'||a.state==='pending'||a.state==='feature_disabled')&&Date.now()-Date.parse(a.checked)>3600000))await collect(db,project,a)}
+ for(const a of selected){if(!automatic||!a.checked||dayTR(a.checked)!==dayTR()||(a.state!=='ok'&&Date.now()-Date.parse(a.checked)>3600000))await collect(db,project,a)}
  if(!getOpenPostStoredConfig().enabled)return false;
  try{
  const published=await listOpenPostPublications('published');
