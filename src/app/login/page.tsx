@@ -50,7 +50,7 @@ function LoginForm() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "radial-gradient(ellipse at top, #1e1b4b 0%, #0f172a 60%, #020617 100%)",
+        background: "#0b0a26 url(/login-bg.webp) center / cover no-repeat",
         padding: "20px",
         fontFamily: "system-ui, -apple-system, sans-serif",
       }}

@@ -6,7 +6,7 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (isAssistant(request.headers.get("host"))) {
-    if (pathname === "/api/asistan" || pathname === "/api/health" || pathname === "/favicon.ico" || pathname.startsWith("/_next/static/")) return NextResponse.next();
+    if (pathname === "/api/asistan" || pathname === "/api/health" || pathname === "/favicon.ico" || pathname === "/login-bg.webp" || pathname.startsWith("/_next/static/")) return NextResponse.next();
     if (!/^\/(?:giris|markalar(?:\/[a-zA-Z0-9_-]+(?:\/(?:kanallar|paketim|marka))?)?)?\/?$/.test(pathname)) {
       return new NextResponse(null, {status:404});
     }
@@ -25,6 +25,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/assets") ||
     pathname.startsWith("/api/assets/") ||
     pathname === "/favicon.ico" ||
+    pathname === "/login-bg.webp" ||
     pathname === "/robots.txt" ||
     pathname === "/gizlilik" ||
     pathname === "/veri-silme" ||
