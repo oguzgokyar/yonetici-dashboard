@@ -44,9 +44,23 @@ function Chips({list}:{list:string[]}){return list.length?<span className="ma-ch
 function Quota({i,full,open,toggle}:{i:Item;full:boolean;open:boolean;toggle:()=>void}){
  if(i.mode==='target')return <div className="ma-quota"><div className="ma-line"><strong>{i.title}</strong><span>{signedN(i.limit)} hedef</span></div>{full&&<Chips list={i.platforms}/>}<progress value={Math.max(0,Math.min(i.limit,i.measured??0))} max={i.limit||1}/><small>Ölçülen net artış · {i.measured==null?'—':signedN(i.measured)} {i.unit}</small>{full&&i.note&&<small>{i.note}</small>}</div>;
  const used=i.used??0,done=i.limit>0&&used>=i.limit;
- return <div className="ma-quota"><div className="ma-line"><strong>{i.title}</strong><span>{done&&i.mode==='manual'?<b className="ma-up">✓ </b>:null}{used} / {i.limit}</span></div>{full&&<Chips list={i.platforms}/>}<progress value={Math.min(i.limit,used)} max={i.limit||1}/><div className="ma-line"><small>{used>i.limit?`${used-i.limit} ek kullanım`:done?'Tamamlandı':`${i.limit-used} kalan`}{i.mode==='auto'&&` · ${i.planned} planlanan`}</small>{full&&used>0&&<button className="ma-link" onClick={toggle}>{open?'Kapat':'Kullanımı gör'}</button>}</div>
+ return <div className="ma-quota"><div className="ma-line"><strong>{i.title}</strong><span>{done&&i.mode!=='auto'?<b className="ma-up">✓ </b>:null}{used} / {i.limit}</span></div>{full&&<Chips list={i.platforms}/>}<progress value={Math.min(i.limit,used)} max={i.limit||1}/><div className="ma-line"><small>{used>i.limit?`${used-i.limit} ek kullanım`:done?'Tamamlandı':`${i.limit-used} kalan`}{i.mode==='auto'&&` · ${i.planned} planlanan`}</small>{full&&used>0&&<button className="ma-link" onClick={toggle}>{open?'Kapat':'Kullanımı gör'}</button>}</div>
  {full&&i.note&&<small>{i.note}</small>}
  {open&&<div>{i.opening>0&&<p>Açılış kullanımı · {i.opening}</p>}{i.entries.map((e,j)=><p key={j}>{date(e.at)} · {e.title} ({e.amount>0?'+':''}{e.amount})</p>)}</div>}</div>;
+}
+function PackCard({i,open,toggle}:{i:Item;open:boolean;toggle:()=>void}){
+ const target=i.mode==='target',used=target?i.measured:i.used??0,value=used??0;
+ const done=!target&&i.limit>0&&value>=i.limit,state=target?(used==null?'Ölçülüyor':value>=i.limit?'Hedefe ulaşıldı':'Devam ediyor'):done?'Tamamlandı':value>0?'Devam ediyor':'Başlamadı';
+ const tone=state==='Tamamlandı'||state==='Hedefe ulaşıldı'?'ok':state==='Başlamadı'||state==='Ölçülüyor'?'idle':'run';
+ const pct=i.limit?Math.max(0,Math.min(100,Math.round(value*100/i.limit))):0;
+ return <article className={'ma-card ma-pk-card '+tone}>
+  <div className="ma-line ma-top"><strong className="ma-grow">{i.title}</strong><span className={'ma-state '+tone}>{state}</span></div>
+  <Chips list={i.platforms}/>
+  <div className="ma-pk-num">{target?<><b>{used==null?'—':signedN(value)}</b><small>/ {signedN(i.limit)} {i.unit}</small></>:<><b>{value}</b><small>/ {i.limit}</small>{value>i.limit&&<em>+{value-i.limit} ek</em>}</>}</div>
+  <span className="ma-pk-bar"><i style={{width:pct+'%'}}/></span>
+  <div className="ma-line"><small className="ma-grow">{target?'Ölçülen net artış':done?'Bu dönemin hakkı kullanıldı':`${Math.max(0,i.limit-value)} kalan`}{i.mode==='auto'&&i.planned?` · ${i.planned} planlanan`:''}</small>{(i.note||(!target&&(i.entries.length>0||i.opening>0)))&&<button className="ma-link" onClick={toggle}>{open?'Kapat':'Ayrıntı'}</button>}</div>
+  {open&&<div className="ma-pk-more">{i.note&&<p>{i.note}</p>}{i.opening>0&&<p>Açılış kullanımı · {i.opening}</p>}{i.entries.map((e,j)=><p key={j}><span>{date(e.at)}</span> {e.title} <b>{e.amount>0?'+':''}{e.amount}</b></p>)}</div>}
+ </article>;
 }
 function Plan({view,full,go}:{view:Overview;full:boolean;go?:()=>void}){
  const p=view.plan;const [detail,choose]=useState('');
@@ -54,6 +68,17 @@ function Plan({view,full,go}:{view:Overview;full:boolean;go?:()=>void}){
  const counted=p.items.filter(i=>i.mode!=='target'),used=counted.reduce((n,i)=>n+Math.min(i.used??0,i.limit),0),limit=counted.reduce((n,i)=>n+i.limit,0);
  const shown=full?p.items:p.items.filter(i=>i.group==='content');
  const row=(i:Item)=><Quota key={i.id} i={i} full={full} open={detail===i.id} toggle={()=>choose(detail===i.id?'':i.id)}/>;
+ if(full){
+  const left=p.active?Math.max(0,span(view.today,p.to)):null,done=counted.filter(i=>i.limit>0&&(i.used??0)>=i.limit).length,planned=counted.reduce((n,i)=>n+(i.planned||0),0);
+  const pct=limit?Math.round(used*100/limit):0;
+  return <div className="ma-stack">
+   <section className="ma-card ma-pk-head"><div className="ma-ring" style={{['--p' as string]:pct}} role="img" aria-label={`Paketin yüzde ${pct} kadarı tamamlandı`}><b>%{pct}</b><small>tamamlandı</small></div>
+    <div className="ma-grow"><h3>Bu dönemin hakları</h3><small>{date(p.from)} – {date(p.to)}{left!=null?` · ${left} gün kaldı`:view.today<p.from?' · Yaklaşan dönem':' · Dönem sona erdi'}</small>
+     <div className="ma-pk-stats"><span><b>{used}</b><small>Tamamlanan</small></span><span><b>{Math.max(0,limit-used)}</b><small>Kalan</small></span><span><b>{planned}</b><small>Planlanan</small></span><span><b>{done}/{counted.length}</b><small>Biten kalem</small></span></div></div></section>
+   {Object.keys(groupNames).map(g=>{const list=shown.filter(i=>i.group===g);return list.length?<section key={g}><h4 className="ma-pk-group">{groupNames[g]}</h4><div className="ma-pk-grid">{list.map(i=><PackCard key={i.id} i={i} open={detail===i.id} toggle={()=>choose(detail===i.id?'':i.id)}/>)}</div></section>:null})}
+   {!shown.length&&<small>Bu pakette kalem yok.</small>}
+   <small className="ma-muted">Paylaşımlar yayınlandıkça otomatik sayılır. Aynı içeriğin farklı kanallarda yayınlanması tek haktır. Planlanan yayınlar kalan haklardan düşülmez.</small></div>;
+ }
  return <section className={'ma-card'+(full?'':' ma-compact')}><div className="ma-line ma-top"><div className="ma-grow"><h3>{full?p.name:'Aylık paket teslimatları'}</h3><small>{full?`Hak dönemi · ${date(p.from)} – ${date(p.to)}`:'1 aylık paket kapsamındaki içerik ilerlemesi'}</small></div><span className="ma-pill">{limit?`%${Math.round(used*100/limit)} tamamlandı`:p.active?'Aktif':view.today<p.from?'Yaklaşan dönem':'Dönem sona erdi'}</span></div>
  {full?Object.keys(groupNames).map(g=>{const list=shown.filter(i=>i.group===g);return list.length?<div key={g}><h4>{groupNames[g]}</h4>{list.map(row)}</div>:null}):shown.map(row)}
  {!shown.length&&<small>Bu pakette içerik kalemi yok.</small>}

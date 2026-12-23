@@ -2,7 +2,7 @@ import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {getDatabase} from './database';
 import {fetchProjectAnalytics,listOpenPostPublications,getOpenPostStoredConfig} from './openpost-client';
-import {dayTR,packageView,reconcile,contentKind,periodItems,matchItem,defaultTemplate,type ItemInput} from './asistan-store';
+import {dayTR,packageView,reconcile,contentKind,contentKey,periodItems,matchItem,defaultTemplate,type ItemInput} from './asistan-store';
 import {brandLogin} from './asistan-access';
 import {readBrief} from './strategy-brand-store';
 import {DOCUMENT_FIELDS} from '@/lib/strategy-brand-brief';
@@ -59,7 +59,7 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  const today=dayTR(),plan=packageView(db,project,today);
  const start=plan?.start||'0001-01-01',end=plan?.end||'9999-12-31';
  const accounts=sources(db,project);
- const rows=db.prepare(`SELECT p.id,p.title,p.post_type kind,p.content_type format,p.integration_id account,p.postiz_post_id remote,p.delivery_id delivery,v.at,v.state,v.url FROM assistant_publications v JOIN content_posts p ON p.project_id=v.project_id AND p.id=v.post_id AND p.postiz_post_id=v.remote_id AND p.integration_id=v.account_id WHERE p.project_id=? AND p.status!='draft' AND (v.state='published' OR (p.status='scheduled' AND v.at>?)) ORDER BY v.at DESC`).all(project,new Date().toISOString()) as {id:string;title:string;kind:string;format:string;account:string;remote:string;delivery:string|null;at:string;state:string;url:string|null}[];
+ const rows=db.prepare(`SELECT p.id,p.title,p.post_type kind,p.content_type format,p.integration_id account,p.postiz_post_id remote,p.delivery_id delivery,p.source_media_url src,p.media_url media,v.at,v.state,v.url FROM assistant_publications v JOIN content_posts p ON p.project_id=v.project_id AND p.id=v.post_id AND p.postiz_post_id=v.remote_id AND p.integration_id=v.account_id WHERE p.project_id=? AND p.status!='draft' AND (v.state='published' OR (p.status='scheduled' AND v.at>?)) ORDER BY v.at DESC`).all(project,new Date().toISOString()) as {id:string;title:string;kind:string;format:string;account:string;remote:string;delivery:string|null;src:string|null;media:string|null;at:string;state:string;url:string|null}[];
  const visible=rows.filter(r=>accounts.some(a=>a.id===r.account)&&dayTR(r.at)>=start&&dayTR(r.at)<=end);
  const channels=accounts.map(a=>{
  const stats=a.selected&&today>=start&&today<=end?snapshot(db,project,a.id,days,start,end):null;
@@ -68,10 +68,11 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  });
  const checked=db.prepare('SELECT checked_at FROM assistant_runs WHERE project_id=?').get(project)?.checked_at;
  const spent=new Set(db.prepare('SELECT delivery_id FROM assistant_usage WHERE project_id=? AND delivery_id IS NOT NULL').all(project).map(row=>row.delivery_id));
- const upcoming=visible.filter(r=>r.state==='scheduled'&&r.delivery&&!spent.has(r.delivery)&&plan&&dayTR(r.at)>=plan.from&&dayTR(r.at)<=plan.to);
+ const keyOf=(r:typeof rows[number])=>contentKey({id:r.id,delivery_id:r.delivery,source_media_url:r.src,media_url:r.media},contentKind(r.kind,r.format));
+ const upcoming=visible.filter(r=>r.state==='scheduled'&&!spent.has(keyOf(r))&&plan&&dayTR(r.at)>=plan.from&&dayTR(r.at)<=plan.to);
  const platformOf=new Map(accounts.map(a=>[a.id,a.platform]));
  const planned=new Map<string,Set<string>>();
- for(const r of upcoming){const item=plan&&matchItem(plan.items,contentKind(r.kind,r.format),platformOf.get(r.account));if(item){if(!planned.has(item.id))planned.set(item.id,new Set());planned.get(item.id)!.add(r.delivery!)}}
+ for(const r of upcoming){const item=plan&&matchItem(plan.items,contentKind(r.kind,r.format),platformOf.get(r.account));if(item){if(!planned.has(item.id))planned.set(item.id,new Set());planned.get(item.id)!.add(keyOf(r))}}
  const au=audience(db,project,today);
  const growth=plan?periodGrowth(db,project,plan.from,plan.to<today?plan.to:today):null;
  const pkg=plan?{...plan,items:plan.items.map(i=>({...i,planned:planned.get(i.id)?.size??0,measured:i.mode==='target'?growth:null}))}:null;
@@ -111,9 +112,11 @@ export function adminData(db:DatabaseSync,project:string){
  const strip=(i:ItemInput):ItemInput=>({title:i.title,note:i.note,platforms:i.platforms,mode:i.mode,kind:i.kind,unit:i.unit,group:i.group,limit:i.limit});
  const previous=db.prepare('SELECT id,name FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC LIMIT 3').all(project) as {id:string;name:string}[];
  const templates=[{name:defaultTemplate.name+' · teklif',items:defaultTemplate.items.map(strip)},...previous.map(p=>({name:p.name+' · önceki dönem',items:periodItems(db,p.id).map(i=>strip({...i,kind:i.kind}))}))];
- const review=db.prepare(`SELECT count(*) n FROM assistant_publications v JOIN content_posts p ON p.id=v.post_id JOIN assistant_periods b ON b.project_id=v.project_id WHERE v.project_id=? AND v.state='published' AND v.at>=b.cutoff AND date(v.at,'+3 hours') BETWEEN b.period_start AND b.period_end AND p.delivery_id IS NULL`).get(project);
+ const view=overview(db,project,30),plan=view.plan;
+ // Shown under the package: how many verified channel publications became how many counted contents.
+ const counted=plan?{posts:Number(db.prepare(`SELECT count(*) n FROM assistant_publications WHERE project_id=? AND state='published' AND date(at,'+3 hours') BETWEEN ? AND ?`).get(project,plan.from,plan.to)?.n||0),contents:Number(db.prepare(`SELECT count(*) n FROM assistant_usage WHERE project_id=? AND period_id=? AND delivery_id IS NOT NULL AND item_id IS NOT NULL`).get(project,plan.id)?.n||0),checked:view.checked}:null;
  const periods=db.prepare(`SELECT name,period_start AS 'from',period_end AS 'to' FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC`).all(project) as {name:string;from:string;to:string}[];
- return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,review:Number(review?.n||0),periods,view:overview(db,project,30)};
+ return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,counted,periods,view};
 }
 export type AdminData=ReturnType<typeof adminData>;
 
