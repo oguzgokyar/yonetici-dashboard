@@ -1,5 +1,7 @@
 import type { LogoPolicy } from "@/lib/brand-logo-policy";
 import { normalizeLogoPolicy } from "@/lib/brand-logo-policy";
+import type { LogoSurface, LogoSurfaceSample } from "@/lib/brand-logo-surface";
+import { normalizeLogoSurface, normalizeLogoSurfaceSample } from "@/lib/brand-logo-surface";
 
 export type BrandConcept = {
   summary: string;
@@ -15,6 +17,10 @@ export type BrandConcept = {
   secondaryColor: string;
   accentColor: string;
   logoPolicy?: LogoPolicy;
+  /** Logo zemini: auto (resmî logodan ölçülür) / dark / light. */
+  logoSurface?: LogoSurface;
+  /** Resmî logodan ölçülen zemin/ön plan (önbellek). */
+  logoSurfaceSample?: LogoSurfaceSample;
   updatedAt: string;
 };
 
@@ -32,6 +38,7 @@ export const emptyBrandConcept: BrandConcept = {
   secondaryColor: "#171826",
   accentColor: "#ffffff",
   logoPolicy: "keep",
+  logoSurface: "auto",
   updatedAt: "",
 };
 
@@ -62,9 +69,14 @@ export function normalizeBrandConcept(value?: Partial<BrandConcept> | null): Bra
   const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const merged = { ...emptyBrandConcept, ...source } as Record<string, unknown>;
   for (const key of Object.keys(emptyBrandConcept) as Array<keyof BrandConcept>) {
-    merged[key] = toConceptText(source[key], emptyBrandConcept[key]);
+    if (key === "logoSurface") continue;
+    merged[key] = toConceptText(source[key], emptyBrandConcept[key] as string | undefined);
   }
   merged.logoPolicy = normalizeLogoPolicy(source.logoPolicy);
+  merged.logoSurface = normalizeLogoSurface(source.logoSurface);
+  const sample = normalizeLogoSurfaceSample(source.logoSurfaceSample);
+  if (sample) merged.logoSurfaceSample = sample;
+  else delete merged.logoSurfaceSample;
   return merged as BrandConcept;
 }
 

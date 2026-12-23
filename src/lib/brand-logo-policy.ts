@@ -1,4 +1,5 @@
 import type { VisualCategory } from "@/lib/brand-visuals";
+import { isDarkHex } from "@/lib/brand-logo-surface";
 
 export type LogoPolicy = "keep" | "interpret" | "regenerate";
 export type LogoPolicyReferenceMode = "keep" | "evolve" | "none";
@@ -67,7 +68,7 @@ export function logoPromptLines(policy: LogoPolicy, category: VisualCategory, lo
     return [
       `[OFFICIAL LOGO LOCK — LOGO VARIANT]`,
       `The FIRST attached reference image is the brand's official logo. Reproduce the SAME logo: identical symbol, letterforms, spelling and proportions.`,
-      `Only change what this format requires: arrangement of symbol and wordmark, background, padding and color treatment (e.g. monochrome).`,
+      `Only change what this format requires: arrangement of symbol and wordmark and padding. Keep the logo's original colors and polarity (a light-on-dark logo stays light-on-dark, a dark-on-light logo stays dark-on-light) unless the surface contract below explicitly asks for the opposite surface.`,
       `If this layout needs a wordmark that the logo does not contain, set the brand name in typography that matches the logo's own lettering.`,
       `Do NOT create a new symbol, do NOT reinterpret the shapes, do NOT add decorative elements to the mark.`,
     ];
@@ -96,11 +97,13 @@ function hexOrUndefined(value: unknown): string | undefined {
 /**
  * keep/interpret modlarında mevcut paleti kilitler.
  * Konsept hiç oluşturulmadıysa (updatedAt boş) varsayılan konsept renkleri yerine marka renkleri kilitlenir.
+ * Logo zemini (koyu/açık) verilirse, zemin rengi bu tonla çelişiyorsa zemin kilitlenmez.
  */
 export function lockedPaletteOverrides(
   policy: LogoPolicy,
   current: Partial<Record<PaletteKey | "updatedAt", unknown>> | null | undefined,
   brand: Partial<Record<string, unknown>> | null | undefined,
+  surface?: "dark" | "light",
 ): Partial<Record<PaletteKey, string>> {
   if (policy === "regenerate") return {};
   const conceptSet = Boolean(current?.updatedAt);
@@ -108,6 +111,9 @@ export function lockedPaletteOverrides(
   for (const key of PALETTE_KEYS) {
     const value = (conceptSet ? hexOrUndefined(current?.[key]) : undefined) ?? hexOrUndefined(brand?.[key]);
     if (value) out[key] = value;
+  }
+  if (surface && out.groundColor && isDarkHex(out.groundColor) !== (surface === "dark")) {
+    delete out.groundColor;
   }
   return out;
 }
