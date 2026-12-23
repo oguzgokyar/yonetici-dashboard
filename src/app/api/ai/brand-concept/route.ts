@@ -1,4 +1,6 @@
 import { BrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
+import { lockedPaletteInstruction, lockedPaletteOverrides } from "@/lib/brand-logo-policy";
+import type { MediaInput } from "@/lib/server/cliproxy-creative";
 import { completeText, parseJsonResponse } from "@/lib/server/cliproxy-text";
 import { getDatabase } from "@/lib/server/database";
 
@@ -27,6 +29,11 @@ export async function POST(request: Request) {
   const row = project(input.projectId);
   if (!row) return Response.json({ ok: false, message: "Proje bulunamadı." }, { status: 404 });
   const brand = JSON.parse(row.brand_json) as Record<string, string>;
+  const existingConcept = normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}"));
+  const logoPolicy = existingConcept.logoPolicy || "keep";
+  const lockedColors = lockedPaletteOverrides(logoPolicy, existingConcept, brand);
+  const lockText = lockedPaletteInstruction(lockedColors);
+  const warnings: string[] = [];
 
   try {
     const systemPrompt = `Sen Agency Agents Swarm içerisindeki kıdemli Brand Guardian (Marka Koruyucusu ve Tasarım Direktörü) uzmanısın.
@@ -45,6 +52,7 @@ Marka: ${brand.brandName || "Belirtilmedi"}
 Sektör: ${brand.industry || "Belirtilmedi"}
 Açıklama: ${brand.description || "Belirtilmedi"}
 ${directionContext}
+${lockText}
 
 JSON Şeması:
 {
@@ -82,6 +90,7 @@ Hedef kitle: ${brand.audience || "Belirtilmedi"}
 Ton: ${brand.tone || "Belirtilmedi"}
 Mevcut renkler: ${brand.primaryColor || ""} ${brand.secondaryColor || ""}
 ${directionContext}
+${lockText}
 
 JSON Şeması:
 {
@@ -104,19 +113,22 @@ JSON Şeması:
       const parsedAlt = parseJsonResponse<{ alternatives?: Partial<BrandConcept>[] }>(content);
       const alternatives = (parsedAlt.alternatives || []).slice(0, 2).map((item) => normalizeBrandConcept({
         ...item,
+        ...lockedColors,
+        logoPolicy,
         updatedAt: new Date().toISOString(),
       }));
       return Response.json({ ok: true, alternatives, model });
     }
 
     const parsed = parseJsonResponse<Partial<BrandConcept>>(content);
+    Object.assign(parsed, lockedColors);
 
     let sampleVisualUrl = parsed.sampleVisualUrl || "";
     if (parsed.sampleVisualPrompt) {
       try {
         const { getDatabase } = await import("@/lib/server/database");
         const { decryptSecret } = await import("@/lib/server/secrets");
-        const { renderCreative } = await import("@/lib/server/cliproxy-creative");
+        const { renderCreative, loadMedia } = await import("@/lib/server/cliproxy-creative");
         const path = await import("node:path");
         const fs = await import("node:fs");
         const crypto = await import("node:crypto");
@@ -129,12 +141,20 @@ JSON Şeması:
           const baseUrl = provider.base_url.replace(/\/+$/, "");
           const imgModel = provider.image_model || "gemini-3.1-flash-image";
 
+          const boardReferences: MediaInput[] = [];
+          if (logoPolicy !== "regenerate" && brand.logo) {
+            const logoMedia = await loadMedia(brand.logo);
+            if (logoMedia) boardReferences.push(logoMedia);
+            else warnings.push("Resmî logo stil panosuna eklenemedi (logo dosyası okunamadı).");
+          }
+
           const current = await renderCreative({
             baseUrl,
             apiKey,
             model: imgModel,
-            prompt: `Brand design system and visual style guideline sheet for '${brand.brandName || "Atölye"}'. A clean graphic design poster layout showing: color swatches (${parsed.groundColor || "#FAFAFA"}, ${parsed.primaryColor}, ${parsed.secondaryColor}, ${parsed.accentColor}), modern bold typography hierarchy sample, UI design components, minimal icons, and visual texture inspiration. Graphic design presentation, brand identity board, clean editorial layout, crisp vector aesthetics.`,
+            prompt: `Brand design system and visual style guideline sheet for '${brand.brandName || "Atölye"}'. A clean graphic design poster layout showing: color swatches (${parsed.groundColor || "#FAFAFA"}, ${parsed.primaryColor}, ${parsed.secondaryColor}, ${parsed.accentColor}), modern bold typography hierarchy sample, UI design components, minimal icons, and visual texture inspiration. Graphic design presentation, brand identity board, clean editorial layout, crisp vector aesthetics.${boardReferences.length ? " The attached image is the official brand logo: show it once, unchanged, in the top-left header of the board. Do NOT redraw, recolor or re-letter it; derive the board's mood from it." : ""}`,
             ratio: "1:1",
+            references: boardReferences.length ? boardReferences : undefined,
           });
 
           if (current?.bytes) {
@@ -149,17 +169,20 @@ JSON Şeması:
         }
       } catch (renderErr) {
         console.warn("[Brand Concept] Sample visual render skipped:", renderErr);
+        warnings.push("Stil panosu görseli üretilemedi; metin konsepti kaydedildi.");
       }
     }
 
     const concept = normalizeBrandConcept({
       ...parsed,
+      ...lockedColors,
+      logoPolicy,
       sampleVisualUrl: sampleVisualUrl || undefined,
       updatedAt: new Date().toISOString(),
     });
 
     getDatabase().prepare("UPDATE projects SET brand_concept_json = ? WHERE id = ?").run(JSON.stringify(concept), input.projectId);
-    return Response.json({ ok: true, concept, model });
+    return Response.json({ ok: true, concept, model, warnings });
   } catch (error) {
     return Response.json({ ok: false, message: error instanceof Error ? error.message : "Marka konsepti oluşturulamadı." }, { status: 502 });
   }

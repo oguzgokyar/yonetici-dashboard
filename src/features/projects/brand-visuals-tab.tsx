@@ -57,6 +57,7 @@ import {
   VISUAL_CATEGORIES,
   VisualCategory,
 } from "@/lib/brand-visuals";
+import { referenceModeFromLogoPolicy } from "@/lib/brand-logo-policy";
 import { useProjects } from "./projects-context";
 
 // ─────────────────────────────────────────────────────────────
@@ -187,6 +188,19 @@ function LayoutSchematic({ layout, active }: { layout: LogoLayout; active: boole
   }
 }
 
+const LOGO_REFERENCE_CHOICES: {
+  mode: LogoReferenceMode;
+  label: string;
+  hint: string;
+  color: string;
+  bg: string;
+  Icon: typeof Sparkles;
+}[] = [
+  { mode: "keep", label: "Eski Logoyu Kullan", hint: "Resmî logo birebir korunur, yalnızca yerleşim değişir.", color: "#047857", bg: "#ecfdf5", Icon: ShieldCheck },
+  { mode: "evolve", label: "Logoyu Yorumla", hint: "Temel biçim korunur, modernleştirilir.", color: "#0369a1", bg: "#f0f9ff", Icon: RefreshCw },
+  { mode: "none", label: "Yeniden Üret", hint: "Eski logo verilmez, sıfırdan konsept.", color: "#6d28d9", bg: "#faf5ff", Icon: Sparkles },
+];
+
 export function BrandVisualsTab({ projectId }: { projectId: string }) {
   const { getProject, updateProject } = useProjects();
   const project = getProject(projectId);
@@ -249,13 +263,22 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
           if (data.visuals.preferences) {
             const p = data.visuals.preferences;
             if (p.style) setLogoStyle(p.style);
-            if (p.engine) setLogoEngine(p.engine);
+            if (p.engine) setLogoEngine(p.referenceMode === "keep" || p.referenceMode === "evolve" ? "gemini_image" : p.engine);
             if (p.layout) setLogoLayout(p.layout);
             if (p.referenceMode) setLogoRefMode(p.referenceMode);
             if (p.fontStyle) setLogoFontStyle(p.fontStyle);
             if (p.brandName) setLogoBrandName(p.brandName);
             if (typeof p.includeTagline === "boolean") setIncludeTagline(p.includeTagline);
             if (p.tagline !== undefined) setLogoTagline(p.tagline);
+          }
+          if (!data.visuals.preferences?.referenceMode) {
+            const conceptRes = await fetch(`/api/ai/brand-concept?projectId=${encodeURIComponent(projectId)}`);
+            const conceptData = await conceptRes.json();
+            if (mounted && conceptData.ok && conceptData.concept) {
+              const mode = referenceModeFromLogoPolicy(conceptData.concept.logoPolicy);
+              setLogoRefMode(mode);
+              if (mode !== "none") setLogoEngine("gemini_image");
+            }
           }
         }
       } catch (err) {
@@ -869,50 +892,36 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                   <ShieldCheck size={13} color="#059669" />
                   <span>Referans Mantığı</span>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setLogoRefMode("none")}
-                    style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border: logoRefMode === "none" ? "1.5px solid #059669" : "1px solid #e2e8f0",
-                      background: logoRefMode === "none" ? "#ecfdf5" : "#f8fafc",
-                      color: logoRefMode === "none" ? "#047857" : "#475569",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "11.5px", fontWeight: 700, marginBottom: "2px" }}>
-                      <Sparkles size={12} color="#059669" />
-                      <span>Sıfırdan Keşif</span>
-                    </div>
-                    <div style={{ fontSize: "9.5px", color: "#64748b", lineHeight: "1.2" }}>
-                      Eski logoyu unutur, %100 taze konsept türetir.
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLogoRefMode("evolve")}
-                    style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border: logoRefMode === "evolve" ? "1.5px solid #0284c7" : "1px solid #e2e8f0",
-                      background: logoRefMode === "evolve" ? "#f0f9ff" : "#f8fafc",
-                      color: logoRefMode === "evolve" ? "#0369a1" : "#475569",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "11.5px", fontWeight: 700, marginBottom: "2px" }}>
-                      <RefreshCw size={12} color="#0284c7" />
-                      <span>Evrimleştir</span>
-                    </div>
-                    <div style={{ fontSize: "9.5px", color: "#64748b", lineHeight: "1.2" }}>
-                      Mevcut hatları korur, modernize eder.
-                    </div>
-                  </button>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
+                  {LOGO_REFERENCE_CHOICES.map(({ mode, label, hint, color, bg, Icon }) => {
+                    const active = logoRefMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setLogoRefMode(mode);
+                          if (mode !== "none") setLogoEngine("gemini_image");
+                        }}
+                        style={{
+                          padding: "8px",
+                          borderRadius: "8px",
+                          border: active ? `1.5px solid ${color}` : "1px solid #e2e8f0",
+                          background: active ? bg : "#f8fafc",
+                          color: active ? color : "#475569",
+                          textAlign: "left",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "11.5px", fontWeight: 700, marginBottom: "2px" }}>
+                          <Icon size={12} color={color} />
+                          <span>{label}</span>
+                        </div>
+                        <div style={{ fontSize: "9.5px", color: "#64748b", lineHeight: "1.2" }}>{hint}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -926,6 +935,8 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                   <button
                     type="button"
                     onClick={() => setLogoEngine("svg_vector")}
+                    disabled={logoRefMode !== "none"}
+                    title={logoRefMode !== "none" ? "SVG motoru referans logoyu göremez; bu kuralda Gemini kullanılır." : undefined}
                     style={{
                       padding: "8px",
                       borderRadius: "8px",
@@ -933,7 +944,8 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                       background: logoEngine === "svg_vector" ? "#f0f9ff" : "#f8fafc",
                       color: logoEngine === "svg_vector" ? "#0369a1" : "#475569",
                       textAlign: "left",
-                      cursor: "pointer",
+                      opacity: logoRefMode !== "none" ? 0.5 : 1,
+                      cursor: logoRefMode !== "none" ? "not-allowed" : "pointer",
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "11.5px", fontWeight: 700, marginBottom: "2px" }}>

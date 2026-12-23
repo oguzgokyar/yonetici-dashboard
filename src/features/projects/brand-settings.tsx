@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { BrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
 import { mergeImportedBrand } from "@/lib/brand-merge";
+import { LOGO_POLICY_OPTIONS, normalizeLogoPolicy } from "@/lib/brand-logo-policy";
 import { BrandProfile, useProjects } from "./projects-context";
 import { BrandVisualsTab } from "./brand-visuals-tab";
 
@@ -206,6 +207,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
     const nextConcept: BrandConcept = normalizeBrandConcept({
       ...alt,
       sampleVisualUrl: concept.sampleVisualUrl || alt.sampleVisualUrl,
+      logoPolicy: concept.logoPolicy,
     });
     setConcept(nextConcept);
     const nextBrand: BrandProfile = {
@@ -231,11 +233,11 @@ export function BrandSettings({ projectId }: { projectId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, mode: "single" }),
       });
-      const body = (await response.json()) as { ok: boolean; concept?: BrandConcept; message?: string };
+      const body = (await response.json()) as { ok: boolean; concept?: BrandConcept; message?: string; warnings?: string[] };
       if (!response.ok || !body.ok || !body.concept) throw new Error(body.message || "Stil görseli oluşturulamadı.");
       setConcept(body.concept);
       updateProject(projectId, { brandConcept: body.concept });
-      setResult({ ok: true, message: "Marka stili ve stil panosu güncellendi." });
+      setResult({ ok: true, message: ["Marka stili ve stil panosu güncellendi.", ...(body.warnings || [])].join(" ") });
     } catch (error) {
       setResult({ ok: false, message: error instanceof Error ? error.message : "Stil panosu oluşturulamadı." });
     } finally {
@@ -262,7 +264,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       if (!response.ok || !body.ok || !body.brand) throw new Error(body.message || "Marka bilgileri alınamadı.");
       const { brandConcept, ...foundBrand } = body.brand;
       const { nextBrand, filledCount, updatedCount } = mergeImportedBrand(form, foundBrand, overwriteOnImport);
-      const nextConcept = brandConcept ? normalizeBrandConcept(brandConcept) : concept;
+      const nextConcept = brandConcept ? normalizeBrandConcept({ ...brandConcept, logoPolicy: concept.logoPolicy }) : concept;
       setForm(nextBrand);
       setConcept(nextConcept);
       await updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
@@ -294,6 +296,7 @@ export function BrandSettings({ projectId }: { projectId: string }) {
   const completed = fields.filter(Boolean).length;
   const completeness = Math.round((completed / fields.length) * 100);
 
+  const logoPolicy = normalizeLogoPolicy(concept.logoPolicy);
   const groundColor = concept.groundColor || "#FDFBF7";
   const primaryColor = concept.primaryColor || form.primaryColor || "#FF6B35";
   const secondaryColor = concept.secondaryColor || form.secondaryColor || "#0F4C81";
@@ -848,6 +851,57 @@ export function BrandSettings({ projectId }: { projectId: string }) {
           >
             {/* SOL SÜTUN: PALET & KURAL DÜZENLEYİCİ */}
             <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+              {/* LOGO KURALI */}
+              <div
+                style={{
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "14px",
+                  padding: "16px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                  <strong style={{ fontSize: "13px", color: "#0f172a" }}>Logo Kuralı</strong>
+                  <span style={{ fontSize: "11px", fontWeight: 600, color: form.logo ? "#047857" : "#b45309" }}>
+                    {form.logo ? "Resmî logo tanımlı" : "Resmî logo tanımlı değil"}
+                  </span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px" }}>
+                  {LOGO_POLICY_OPTIONS.map((option) => {
+                    const active = logoPolicy === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void saveConcept({ ...concept, logoPolicy: option.id })}
+                        style={{
+                          padding: "10px",
+                          borderRadius: "10px",
+                          border: active ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                          background: active ? "#eef2ff" : "#f8fafc",
+                          color: active ? "#3730a3" : "#334155",
+                          textAlign: "left",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontSize: "12px", fontWeight: 700 }}>{option.label}</div>
+                        <div style={{ fontSize: "10.5px", color: "#64748b", lineHeight: 1.3, marginTop: "2px" }}>
+                          {option.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {logoPolicy !== "regenerate" && (
+                  <p style={{ margin: 0, fontSize: "11px", color: "#475569" }}>
+                    🔒 Renk paleti kilitli: Stil panosu ve Stil Sihirbazı bu renkleri değiştirmez; elle düzenleyebilirsiniz.
+                  </p>
+                )}
+              </div>
               {/* 4-COLOR DESIGN SYSTEM CARD */}
               <div
                 style={{
