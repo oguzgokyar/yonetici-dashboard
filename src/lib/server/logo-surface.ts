@@ -4,6 +4,7 @@ import sharp from "sharp";
 import {
   luminance,
   surfaceFromLuminance,
+  surfaceMatches,
   type EffectiveSurface,
   type LogoSurfaceSample,
 } from "@/lib/brand-logo-surface";
@@ -123,4 +124,41 @@ export async function analyzeLogoSurface(bytes: Buffer, logoKey?: string): Promi
 export function logoKeyOf(logo: string): string {
   if (!logo.startsWith("data:")) return logo.slice(0, 200);
   return "sha1:" + crypto.createHash("sha1").update(logo).digest("hex").slice(0, 16);
+}
+
+export type SurfaceCheckedRender = { bytes: Buffer; mimeType: string; warning?: string; edgeLuminance?: number };
+
+/**
+ * Üretim sonrası zemin kontrolü: çıktının kenar parlaklığı istenen zeminle uyuşmazsa
+ * güçlendirilmiş talimatla 1 kez yeniden üretir. Yine uyuşmazsa son görseli uyarıyla döndürür (sessiz yedek yok).
+ */
+export async function renderWithSurfaceCheck(
+  surface: EffectiveSurface,
+  render: (retryInstruction?: string) => Promise<{ bytes: Buffer; mimeType: string } | null>,
+  measure: (bytes: Buffer) => Promise<number> = edgeLuminance,
+): Promise<SurfaceCheckedRender | null> {
+  const first = await render();
+  if (!first?.bytes) return null;
+  const firstLum = await measure(first.bytes).catch(() => NaN);
+  if (!Number.isFinite(firstLum) || surfaceMatches(surface, firstLum)) {
+    return { ...first, edgeLuminance: Number.isFinite(firstLum) ? Math.round(firstLum) : undefined };
+  }
+  const retryInstruction = surface === "dark"
+    ? "CORRECTION: The previous attempt used a LIGHT background. This time the background MUST be DARK and the logo/typography MUST be light-toned. Do not use white, cream or pale backgrounds."
+    : "CORRECTION: The previous attempt used a DARK background. This time the background MUST be LIGHT and the logo/typography MUST be dark-toned.";
+  const second = await render(retryInstruction).catch(() => null);
+  if (second?.bytes) {
+    const secondLum = await measure(second.bytes).catch(() => NaN);
+    if (!Number.isFinite(secondLum) || surfaceMatches(surface, secondLum)) {
+      return { ...second, edgeLuminance: Number.isFinite(secondLum) ? Math.round(secondLum) : undefined };
+    }
+    return { ...second, edgeLuminance: Math.round(secondLum), warning: surfaceWarning(surface) };
+  }
+  return { ...first, edgeLuminance: Math.round(firstLum), warning: surfaceWarning(surface) };
+}
+
+function surfaceWarning(surface: EffectiveSurface): string {
+  return surface === "dark"
+    ? "Zemin tonu istenenle uyuşmadı: koyu zemin istendi, model açık zeminli üretti (1 tekrar denendi)."
+    : "Zemin tonu istenenle uyuşmadı: açık zemin istendi, model koyu zeminli üretti (1 tekrar denendi).";
 }

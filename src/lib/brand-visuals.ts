@@ -57,6 +57,10 @@ export type GeneratedLogoConcept = {
   createdAt: string;
   promptUsed?: string;
   isPrimary?: boolean;
+  /** Üretildiği zemin tonu (koyu/açık). */
+  surface?: "dark" | "light";
+  /** Üretim sonrası kontrol uyarısı (ör. zemin tonu istenenle uyuşmadı). */
+  warning?: string;
 };
 
 export type BrandVisualSpec = {
@@ -86,6 +90,8 @@ export type SavedVisualItem = {
   updatedAt: string;
   promptUsed?: string;
   dimensions: string;
+  surface?: "dark" | "light";
+  warning?: string;
 };
 
 export type LogoStudioPreferences = {
@@ -97,6 +103,8 @@ export type LogoStudioPreferences = {
   brandName?: string;
   tagline?: string;
   includeTagline?: boolean;
+  /** Logo Stüdyosu zemin seçimi: brand / dark / light / both. */
+  surface?: "brand" | "dark" | "light" | "both";
 };
 
 export type BrandVisualsState = {

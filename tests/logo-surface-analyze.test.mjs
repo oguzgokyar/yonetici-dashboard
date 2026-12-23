@@ -50,3 +50,35 @@ test('logoKeyOf hashes data URIs and keeps URLs', () => {
   assert.equal(m.logoKeyOf('/api/assets/abc'), '/api/assets/abc');
   assert.match(m.logoKeyOf('data:image/png;base64,AAAA'), /^sha1:[0-9a-f]{16}$/);
 });
+
+test('renderWithSurfaceCheck: match on first try → no retry', async () => {
+  const m = mod();
+  const calls = [];
+  const out = await m.renderWithSurfaceCheck('dark', async (r) => { calls.push(r); return { bytes: Buffer.from('a'), mimeType: 'image/png' }; }, async () => 40);
+  assert.equal(calls.length, 1);
+  assert.equal(out.warning, undefined);
+});
+
+test('renderWithSurfaceCheck: mismatch → one retry with correction, fixed', async () => {
+  const m = mod();
+  const calls = [];
+  const lums = [220, 40];
+  const out = await m.renderWithSurfaceCheck('dark', async (r) => { calls.push(r); return { bytes: Buffer.from(String(calls.length)), mimeType: 'image/png' }; }, async () => lums.shift());
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /MUST be DARK/);
+  assert.equal(out.bytes.toString(), '2');
+  assert.equal(out.warning, undefined);
+});
+
+test('renderWithSurfaceCheck: still mismatched → warning, no third try', async () => {
+  const m = mod();
+  let n = 0;
+  const out = await m.renderWithSurfaceCheck('dark', async () => { n++; return { bytes: Buffer.from('x'), mimeType: 'image/png' }; }, async () => 230);
+  assert.equal(n, 2);
+  assert.match(out.warning, /Zemin tonu/);
+});
+
+test('renderWithSurfaceCheck: null render → null', async () => {
+  const out = await mod().renderWithSurfaceCheck('light', async () => null, async () => 0);
+  assert.equal(out, null);
+});
