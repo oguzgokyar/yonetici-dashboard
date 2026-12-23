@@ -7,7 +7,7 @@ import './asistan.css';
 export const platforms=['instagram','youtube','facebook'];
 export const titles=['Instagram','YouTube','Facebook'];
 export const services=['Gönderi','Reels / Shorts','Hikâye','Özel içerik'];
-export const pages=['Genel Bakış','Kanallar','Paketim'];
+export const pages=['Genel Bakış','Kanallar','Paketim','Marka Kimliği'];
 const icons=[Instagram,Youtube,Facebook];
 type Channel=Overview['channels'][number];
 type Post=Channel['posts'][number];

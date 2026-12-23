@@ -4,6 +4,9 @@ import {getDatabase} from './database';
 import {fetchProjectAnalytics,listOpenPostPublications,getOpenPostStoredConfig} from './openpost-client';
 import {dayTR,packageView,reconcile} from './asistan-store';
 import {brandLogin} from './asistan-access';
+import {readBrief} from './strategy-brand-store';
+import {DOCUMENT_FIELDS} from '@/lib/strategy-brand-brief';
+import {BRAND_VISUAL_SPECS,VISUAL_CATEGORIES,type BrandVisualType} from '@/lib/brand-visuals';
 
 type Stats=Awaited<ReturnType<typeof fetchProjectAnalytics>>;
 export type Source={platform:string;id:string;name:string;profile:string;picture:string;selected:number;state:string|null;checked:string|null};
@@ -79,3 +82,29 @@ export function adminData(db:DatabaseSync,project:string){
  return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,review:Number(review?.n||0),periods,view:overview(db,project,30)};
 }
 export type AdminData=ReturnType<typeof adminData>;
+
+type Row={name:string;brand_json:string|null;brand_concept_json:string|null;brand_visuals_json:string|null};
+const obj=(raw:string|null|undefined):Record<string,unknown>=>{try{const v=JSON.parse(raw||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
+const text=(v:unknown):string=>typeof v==='string'?v.trim():Array.isArray(v)?v.map(text).filter(Boolean).join(', '):'';
+const brandFields:[string,string][]=[['brandName','Marka adı'],['industry','Sektör'],['description','Marka açıklaması'],['audience','Hedef kitle'],['tone','İletişim tonu'],['defaultCta','Varsayılan çağrı metni'],['website','Web sitesi'],['phone','Telefon'],['email','E-posta'],['address','Adres']];
+const conceptFields:[string,string][]=[['summary','Marka konsepti'],['personality','Marka kişiliği'],['visualStyle','Görsel stil'],['photographyStyle','Fotoğraf dili'],['typographyStyle','Tipografi'],['layoutGuidelines','Yerleşim kuralları']];
+const colorFields:[string,string,string][]=[['brand','primaryColor','Ana renk'],['brand','secondaryColor','İkincil renk'],['concept','groundColor','Zemin rengi'],['concept','accentColor','Vurgu rengi']];
+function brandRow(db:DatabaseSync,project:string){return db.prepare('SELECT name,brand_json,brand_concept_json,brand_visuals_json FROM projects WHERE id=?').get(project) as Row|undefined}
+export function brandKit(db:DatabaseSync,project:string){
+ const row=brandRow(db,project);if(!row)return null;
+ const brand=obj(row.brand_json),concept=obj(row.brand_concept_json),visuals=obj(row.brand_visuals_json),items=obj(JSON.stringify(visuals.items??{}));
+ const info=[...brandFields.map(([k,label])=>({label,value:text(brand[k])})),...conceptFields.map(([k,label])=>({label,value:text(concept[k])}))].filter(x=>x.value);
+ const colors=colorFields.map(([from,k,label])=>({label,value:text((from==='brand'?brand:concept)[k])})).filter((c,i,a)=>/^#[0-9a-f]{3,8}$/i.test(c.value)&&a.findIndex(x=>x.value.toLowerCase()===c.value.toLowerCase())===i);
+ const gallery=Object.entries(items).filter(([type,item])=>Object.hasOwn(BRAND_VISUAL_SPECS,type)&&text((item as Record<string,unknown>)?.url)).map(([type])=>{const spec=BRAND_VISUAL_SPECS[type as BrandVisualType];return {type,title:spec.title,category:VISUAL_CATEGORIES.find(c=>c.id===spec.category)?.label||'',ratio:spec.aspectRatio,size:spec.dimensions}});
+ const brief=readBrief(db,project)?.state.approvedDocument;
+ const value=brief?DOCUMENT_FIELDS.map(([k,label])=>({label:label.replace(/^\d+\.\s*/,''),value:text(brief[k])})).filter(x=>x.value):[];
+ return {name:text(brand.brandName)||row.name,logo:!!text(brand.logo),industry:text(brand.industry),description:text(brand.description)||text(concept.summary),info,colors,gallery,value};
+}
+export type BrandKit=NonNullable<ReturnType<typeof brandKit>>;
+export function brandVisualUrl(db:DatabaseSync,project:string,key:string){
+ const row=brandRow(db,project);if(!row)return null;
+ if(key==='logo')return text(obj(row.brand_json).logo)||null;
+ if(!Object.hasOwn(BRAND_VISUAL_SPECS,key))return null;
+ const item=obj(JSON.stringify(obj(row.brand_visuals_json).items??{}))[key] as Record<string,unknown>|undefined;
+ return text(item?.url)||null;
+}

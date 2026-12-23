@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {getDatabase} from '@/lib/server/database';
 import {isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink,normalizeBrandName} from '@/lib/server/asistan-access';
-import {overview,avatarUrl} from '@/lib/server/asistan-data';
+import {overview,avatarUrl,brandKit,brandVisualUrl} from '@/lib/server/asistan-data';
 
 const production=process.env.NODE_ENV!=='development';
 const cookie=production?'__Host-marka-asistani':'mm-asistan-local';
@@ -23,6 +23,31 @@ export async function GET(req:NextRequest){
  const brands=listAssistantBrands(db,uid);
  if(!id)return reply({brands});
  try{requireAssistantBrand(db,uid,id)}catch{return forbidden()}
+ const visual=q.get('visual');
+ if(visual!=null){
+ const missing=()=>new Response(null,{status:404,headers});
+ const url=/^[a-z_]{2,40}$/.test(visual)?brandVisualUrl(db,id,visual):null;
+ if(!url)return missing();
+ try{
+ let bytes:Buffer;
+ const asset=url.match(/^\/api\/assets\/([a-f0-9-]{36})(?:[?#]|$)/i);
+ if(asset){
+ const base=path.join(process.cwd(),'.data','assets',asset[1]);
+ const {extension}=JSON.parse(await readFile(base+'.json','utf8'));
+ if(!/^(png|jpe?g|webp|svg|gif)$/i.test(extension))return missing();
+ bytes=await readFile(base+'.'+extension);
+ }else if(/^data:image\/(png|jpe?g|webp|svg\+xml|gif);base64,/i.test(url))bytes=Buffer.from(url.slice(url.indexOf(',')+1),'base64');
+ else if(/^https:\/\//i.test(url)){
+ const res=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'follow'});
+ if(!res.ok||!/^image\//i.test(res.headers.get('content-type')||''))return missing();
+ bytes=Buffer.from(await res.arrayBuffer());
+ }else return missing();
+ if(bytes.length>15e6)return missing();
+ const size=q.get('size')==='s'?160:1200;
+ const buffer=await sharp(bytes,{density:200}).resize(size,size,{fit:'inside',withoutEnlargement:true}).webp({quality:88}).toBuffer();
+ return new Response(new Uint8Array(buffer),{headers:{...headers,'Content-Type':'image/webp'}});
+ }catch{return missing()}
+ }
  const view=overview(db,id,q.get('days')==='7'?7:30);
  const avatar=q.get('avatar');
  if(avatar!=null){
@@ -65,7 +90,7 @@ export async function GET(req:NextRequest){
  return new Response(new Uint8Array(buffer),{headers:{...headers,'Content-Type':'image/webp'}});
  }catch{return missing()}
  }
- return reply({brands,view});
+ return reply({brands,view,kit:brandKit(db,id)});
 }
 function limited(bucket:string,limit:number){
  const db=getDatabase(),now=Date.now();
