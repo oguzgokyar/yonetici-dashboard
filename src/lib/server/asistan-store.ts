@@ -25,41 +25,142 @@ export function migrateAssistantStore(db:DatabaseSync){
  remote_id TEXT NOT NULL,account_id TEXT NOT NULL,state TEXT NOT NULL, at TEXT NOT NULL,url TEXT,PRIMARY KEY(project_id,post_id));
  CREATE TABLE IF NOT EXISTS assistant_runs(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,checked_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS assistant_attempts(bucket TEXT PRIMARY KEY,n INTEGER NOT NULL,expires INTEGER NOT NULL);
- `)
+ CREATE TABLE IF NOT EXISTS assistant_period_items(
+ id TEXT PRIMARY KEY,period_id TEXT NOT NULL REFERENCES assistant_periods(id) ON DELETE CASCADE,position INTEGER NOT NULL,
+ title TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',platforms_json TEXT NOT NULL DEFAULT '[]',mode TEXT NOT NULL,auto_kind TEXT,
+ unit TEXT NOT NULL DEFAULT 'adet',grp TEXT NOT NULL DEFAULT 'content',limit_value INTEGER NOT NULL,opening INTEGER NOT NULL DEFAULT 0,
+ archived INTEGER NOT NULL DEFAULT 0,legacy_index INTEGER,UNIQUE(period_id,legacy_index));
+ CREATE INDEX IF NOT EXISTS assistant_period_items_period ON assistant_period_items(period_id,position);
+ `);
+ if (!db.prepare('PRAGMA table_info(assistant_usage)').all().some(col=>col.name==='item_id')) db.exec('ALTER TABLE assistant_usage ADD COLUMN item_id TEXT REFERENCES assistant_period_items(id) ON DELETE SET NULL');
+ // Idempotent: periods created with the fixed 4-slot model get 4 editable lines; existing usage is linked by its old slot index.
+ const periods=db.prepare('SELECT id,limits_json,opening_json FROM assistant_periods p WHERE NOT EXISTS (SELECT 1 FROM assistant_period_items i WHERE i.period_id=p.id)').all() as {id:string;limits_json:string;opening_json:string}[];
+ for(const p of periods){
+  let limits:number[]=[],opening:number[]=[];try{limits=JSON.parse(p.limits_json);opening=JSON.parse(p.opening_json)}catch{}
+  legacy.forEach(([title,kind],i)=>db.prepare('INSERT OR IGNORE INTO assistant_period_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(randomUUID(),p.id,i,title,'','["instagram","facebook","youtube"]',kind?'auto':'manual',kind,'adet','content',Number(limits[i])||0,Number(opening[i])||0,i));
+ }
+ db.exec(`UPDATE assistant_usage SET item_id=(SELECT i.id FROM assistant_period_items i WHERE i.period_id=assistant_usage.period_id AND i.legacy_index=assistant_usage.kind) WHERE item_id IS NULL AND period_id IS NOT NULL AND kind BETWEEN 0 AND 3`);
 }
 const tr=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
 export function dayTR(when=new Date().toISOString()){return tr.format(new Date(when))}
 export function daysLeft(today:string,end:string){return Math.max(0,(Date.parse(end)-Date.parse(today))/86400000)}
 export const kinds=['post','reel','story','custom'];
-export type Plan={name:string;start:string;end:string;from:string;to:string;limits:number[];opening:number[]};
+/** Content types that OpenPost deliveries can consume automatically. 'pin' waits for Pinterest publishing. */
+export const autoKinds=['post','reel','story','pin'] as const;
+export const itemPlatforms=['instagram','facebook','youtube','pinterest','tiktok','linkedin'] as const;
+export const itemModes=['auto','manual','target'] as const;
+export const itemGroups=['setup','content','growth'] as const;
+export type ItemInput={title:string;note?:string;platforms?:string[];mode:string;kind?:string|null;unit?:string;group?:string;limit:number;opening?:number};
+export type Item={id:string;title:string;note:string;platforms:string[];mode:typeof itemModes[number];kind:string|null;unit:string;group:typeof itemGroups[number];limit:number;opening:number;position:number;archived:boolean};
+export type Plan={name:string;start:string;end:string;from:string;to:string;items?:ItemInput[];limits?:number[];opening?:number[]};
+const legacy=[['Gönderi','post'],['Reels / Shorts','reel'],['Hikâye','story'],['Özel içerik',null]] as const;
+/** Agency offer "Sosyal Medya Temel Paket" (4 weeks). Price is deliberately not part of the customer-facing model. */
+export const defaultTemplate:{name:string;items:ItemInput[]}={name:'Sosyal Medya Temel Paket',items:[
+ {title:'Sosyal Medya Hesap Kurulumu',note:'Instagram, Facebook, YouTube ve Pinterest hesaplarının kurulumu ve profil düzenlemesi.',platforms:['instagram','facebook','youtube','pinterest'],mode:'manual',group:'setup',limit:4},
+ {title:'Hedef Kitle ve Rakip Analizi',note:'Sosyal medyada hedef kitle ve rakip markaların incelenmesi.',platforms:[],mode:'manual',group:'setup',limit:1},
+ {title:'Marka Stratejisi Planlama',note:'Marka dili, içerik başlıkları ve yayın stratejisinin belirlenmesi.',platforms:[],mode:'manual',group:'setup',limit:1},
+ {title:'Reels / Shorts Dikey Video',note:'Haftada 5 dikey video. Instagram Reels, YouTube Shorts ve Facebook Reels’te yayınlanır; aynı video tüm kanallarda tek hak sayılır.',platforms:['instagram','youtube','facebook'],mode:'auto',kind:'reel',group:'content',limit:20},
+ {title:'Story',note:'Haftada 5 hikâye. Instagram ve Facebook’ta yayınlanır.',platforms:['instagram','facebook'],mode:'auto',kind:'story',group:'content',limit:20},
+ {title:'Instagram Gönderi',note:'Haftada 2 gönderi. Karusel tek gönderi sayılır.',platforms:['instagram'],mode:'auto',kind:'post',group:'content',limit:8},
+ {title:'Pinterest Pin',note:'Haftada 5 pin.',platforms:['pinterest'],mode:'manual',kind:'pin',group:'content',limit:20},
+ {title:'Organik Takipçi Artışı',note:'Hedef kitlenize uygun organik takipçi hedefi. Ölçülen artış yanında gösterilir.',platforms:['instagram'],mode:'target',unit:'takipçi',group:'growth',limit:250},
+ {title:'Sosyal Medya Raporu',note:'Dönem sonu performans raporu.',platforms:[],mode:'manual',group:'growth',limit:1},
+]};
 function validDay(s:string){return typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s}
-function validCounts(a:number[]){return Array.isArray(a)&&a.length===4&&a.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000)}
+const count=(n:unknown)=>Number.isSafeInteger(n)&&(n as number)>=0&&(n as number)<=100000;
+const bad=()=>Error('Kalem bilgileri geçersiz. Ad 1–80, açıklama en fazla 300 karakter; limit 0–100000 olmalı.');
+/** Validates and normalizes one package line. Throws a user-facing Turkish message. */
+export function cleanItem(x:ItemInput){
+ if(!x||typeof x!=='object')throw bad();
+ const title=typeof x.title==='string'?x.title.trim():'',note=typeof x.note==='string'?x.note.trim():'';
+ const mode=itemModes.find(m=>m===x.mode),group=itemGroups.find(g=>g===(x.group??'content'));
+ const platforms=Array.isArray(x.platforms)?[...new Set(x.platforms)]:[];
+ const kind=x.kind==null||x.kind===''?null:autoKinds.find(k=>k===x.kind)??undefined;
+ const unit=typeof x.unit==='string'&&x.unit.trim()?x.unit.trim():'adet';
+ if(!title||title.length>80||note.length>300||!mode||!group||kind===undefined||(mode==='auto'&&!kind)||unit.length>20||!platforms.every(p=>(itemPlatforms as readonly string[]).includes(p))||!count(x.limit)||!count(x.opening??0))throw bad();
+ return {title,note,platforms,mode,kind:mode==='target'?null:kind,unit,group,limit:x.limit,opening:mode==='target'?0:x.opening??0};
+}
+const insertItem=(db:DatabaseSync,period:string,position:number,i:ReturnType<typeof cleanItem>,legacyIndex:number|null=null)=>{const id=randomUUID();db.prepare('INSERT INTO assistant_period_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(id,period,position,i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.opening,legacyIndex);return id};
 export function savePeriod(db:DatabaseSync,project:string,p:Plan,now=new Date().toISOString()){
- if(!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||![p.start,p.end,p.from,p.to].every(validDay)||p.start>p.from||p.from>p.to||p.to>p.end||!validCounts(p.limits)||!validCounts(p.opening))throw Error('Paket tarihleri ve hakları geçersiz.');
+ if(!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||![p.start,p.end,p.from,p.to].every(validDay)||p.start>p.from||p.from>p.to||p.to>p.end)throw Error('Paket tarihleri ve hakları geçersiz.');
+ const old=Array.isArray(p.limits)&&p.limits.length===4&&p.limits.every(count)&&Array.isArray(p.opening)&&p.opening.length===4&&p.opening.every(count);
+ const items=Array.isArray(p.items)?p.items.map(cleanItem):old?null:undefined;
+ if(items===undefined||(items&&(!items.length||items.length>30)))throw Error('Pakette 1–30 kalem olmalı.');
+ const id=randomUUID();
+ db.exec('BEGIN IMMEDIATE');
+ try{
  const result=db.prepare(`INSERT INTO assistant_periods SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS
- (SELECT 1 FROM assistant_periods WHERE project_id=? AND period_start<=? AND period_end>=?)`).run(randomUUID(),project,p.name.trim(),p.start,p.end,p.from,p.to,JSON.stringify(p.limits),JSON.stringify(p.opening),new Date(now).toISOString(),project,p.to,p.from);
+ (SELECT 1 FROM assistant_periods WHERE project_id=? AND period_start<=? AND period_end>=?)`).run(id,project,p.name.trim(),p.start,p.end,p.from,p.to,JSON.stringify(old?p.limits:[0,0,0,0]),JSON.stringify(old?p.opening:[0,0,0,0]),new Date(now).toISOString(),project,p.to,p.from);
  if(!result.changes)throw Error('Bu tarihlerde zaten bir paket dönemi var.');
+ if(items)items.forEach((item,i)=>insertItem(db,id,i,item));
+ else legacy.forEach(([title,kind],i)=>insertItem(db,id,i,cleanItem({title,mode:kind?'auto':'manual',kind,limit:p.limits![i],opening:p.opening![i],platforms:['instagram','facebook','youtube']}),i));
+ db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e}
+ return id;
+}
+type ItemRow={id:string;title:string;note:string;platforms_json:string;mode:Item['mode'];auto_kind:string|null;unit:string;grp:Item['group'];limit_value:number;opening:number;position:number;archived:number};
+export function periodItems(db:DatabaseSync,period:string,all=false):Item[]{
+ return (db.prepare(`SELECT * FROM assistant_period_items WHERE period_id=? ${all?'':'AND archived=0'} ORDER BY position,rowid`).all(period) as unknown as ItemRow[]).map(r=>({id:r.id,title:r.title,note:r.note,platforms:JSON.parse(r.platforms_json),mode:r.mode,kind:r.auto_kind,unit:r.unit,group:r.grp,limit:r.limit_value,opening:r.opening,position:r.position,archived:!!r.archived}));
+}
+/** First active automatic line for this content type; a matching channel wins, an empty channel list accepts all. */
+export function matchItem(items:Item[],kind:string,platform?:string|null){
+ const pool=items.filter(i=>!i.archived&&i.mode==='auto'&&i.kind===kind);
+ return (platform?pool.find(i=>i.platforms.includes(platform))??pool.find(i=>!i.platforms.length):pool[0])??null;
 }
 export function packageView(db:DatabaseSync,project:string,today=dayTR()){
- const p=db.prepare(`SELECT id,name,start,end,period_start AS 'from',period_end AS 'to',limits_json,opening_json FROM assistant_periods WHERE project_id=? ORDER BY CASE WHEN period_start<=? AND period_end>=? THEN 0 WHEN period_end<? THEN 1 ELSE 2 END, abs(julianday(period_start)-julianday(?)) LIMIT 1`).get(project,today,today,today,today) as {id:string;name:string;start:string;end:string;from:string;to:string;limits_json:string;opening_json:string}|undefined;
+ const p=db.prepare(`SELECT id,name,start,end,period_start AS 'from',period_end AS 'to' FROM assistant_periods WHERE project_id=? ORDER BY CASE WHEN period_start<=? AND period_end>=? THEN 0 WHEN period_end<? THEN 1 ELSE 2 END, abs(julianday(period_start)-julianday(?)) LIMIT 1`).get(project,today,today,today,today) as {id:string;name:string;start:string;end:string;from:string;to:string}|undefined;
  if(!p)return null;
- const {limits_json,opening_json,...period}=p;
- const used:number[]=JSON.parse(opening_json);
- const entries=db.prepare(`SELECT kind,amount,CASE WHEN delivery_id IS NULL THEN 'Yönetici düzeltmesi' ELSE note END AS title,at FROM assistant_usage WHERE project_id=? AND period_id=? ORDER BY at DESC`).all(project,p.id) as {kind:number;amount:number;title:string;at:string}[];
- for(const row of entries)used[row.kind]+=row.amount;
- return {...period,active:p.from<=today&&today<=p.to,remaining:daysLeft(today,p.end),limits:JSON.parse(limits_json) as number[],opening:JSON.parse(opening_json) as number[],used,entries};
+ const entries=db.prepare(`SELECT item_id item,amount,note AS title,delivery_id IS NULL AS manual,at FROM assistant_usage WHERE project_id=? AND period_id=? AND item_id IS NOT NULL ORDER BY at DESC`).all(project,p.id) as {item:string;amount:number;title:string;manual:number;at:string}[];
+ const items=periodItems(db,p.id).map(i=>({...i,used:i.mode==='target'?null as number|null:i.opening+entries.filter(e=>e.item===i.id).reduce((n,e)=>n+e.amount,0),entries:entries.filter(e=>e.item===i.id).map(e=>({amount:e.amount,title:e.manual?'Yönetici düzeltmesi'+(e.title?` · ${e.title}`:''):e.title,at:e.at}))}));
+ return {...p,active:p.from<=today&&today<=p.to,remaining:daysLeft(today,p.end),items};
 }
-export function adjustUsage(db:DatabaseSync,project:string,kind:number,amount:number,note:string){
- const period=packageView(db,project);
- if(!period?.active||!Number.isInteger(kind)||kind<0||kind>3||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>100000||period.used[kind]+amount<0||!note.trim()||note.length>220)throw Error('Geçerli bir kullanım miktarı ve açıklama gerekli.');
- db.prepare('INSERT INTO assistant_usage VALUES (?,?,?,?,?,?,?,?)').run(randomUUID(),project,period.id,null,kind,amount,note.trim(),new Date().toISOString());
+function ownedItem(db:DatabaseSync,project:string,item:string){
+ const row=db.prepare('SELECT i.id,i.period_id period,i.mode,i.opening FROM assistant_period_items i JOIN assistant_periods p ON p.id=i.period_id WHERE i.id=? AND p.project_id=?').get(String(item),project) as {id:string;period:string;mode:string;opening:number}|undefined;
+ if(!row)throw Error('Kalem bulunamadı.');return row;
+}
+function usedOf(db:DatabaseSync,project:string,item:{id:string;opening:number}){return item.opening+Number(db.prepare('SELECT coalesce(sum(amount),0) n FROM assistant_usage WHERE project_id=? AND item_id=?').get(project,item.id)?.n||0)}
+export function adjustUsage(db:DatabaseSync,project:string,item:string,amount:number,note:string){
+ const row=ownedItem(db,project,item);
+ if(row.mode==='target'||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>100000||usedOf(db,project,row)+amount<0||typeof note!=='string'||!note.trim()||note.length>220)throw Error('Geçerli bir kullanım miktarı ve açıklama gerekli.');
+ db.prepare('INSERT INTO assistant_usage(id,project_id,period_id,delivery_id,kind,amount,note,at,item_id) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(),project,row.period,null,-1,amount,note.trim(),new Date().toISOString(),row.id);
+}
+/** Sets "gerçekleşen" to an exact value by writing the difference as an auditable correction. */
+export function setActual(db:DatabaseSync,project:string,item:string,value:number,note:string){
+ const row=ownedItem(db,project,item);
+ if(!count(value))throw Error('Gerçekleşen 0 veya daha büyük bir sayı olmalı.');
+ const diff=value-usedOf(db,project,row);if(diff)adjustUsage(db,project,item,diff,note);
+}
+export function addItem(db:DatabaseSync,project:string,period:string,input:ItemInput){
+ if(!db.prepare('SELECT 1 FROM assistant_periods WHERE id=? AND project_id=?').get(String(period),project))throw Error('Paket dönemi bulunamadı.');
+ const n=Number(db.prepare('SELECT count(*) n FROM assistant_period_items WHERE period_id=? AND archived=0').get(period)?.n||0);if(n>=30)throw Error('Bir pakette en fazla 30 kalem olabilir.');
+ const pos=Number(db.prepare('SELECT coalesce(max(position),-1)+1 n FROM assistant_period_items WHERE period_id=?').get(period)?.n||0);
+ return insertItem(db,period,pos,cleanItem({...input,opening:0}));
+}
+/** Opening usage is fixed at creation; corrections go through setActual so history stays auditable. */
+export function updateItem(db:DatabaseSync,project:string,item:string,input:ItemInput){
+ const row=ownedItem(db,project,item),i=cleanItem({...input,opening:0});
+ db.prepare('UPDATE assistant_period_items SET title=?,note=?,platforms_json=?,mode=?,auto_kind=?,unit=?,grp=?,limit_value=?,opening=CASE WHEN ?=\'target\' THEN 0 ELSE opening END WHERE id=?').run(i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.mode,row.id);
+}
+export function archiveItem(db:DatabaseSync,project:string,item:string){const row=ownedItem(db,project,item);db.prepare('UPDATE assistant_period_items SET archived=1 WHERE id=?').run(row.id)}
+export function moveItem(db:DatabaseSync,project:string,item:string,dir:number){
+ const row=ownedItem(db,project,item),list=periodItems(db,row.period),i=list.findIndex(x=>x.id===row.id),j=i+(dir<0?-1:1);
+ if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];
+ const set=db.prepare('UPDATE assistant_period_items SET position=? WHERE id=?');list.forEach((x,k)=>set.run(k,x.id));
+}
+export function renamePeriod(db:DatabaseSync,project:string,period:string,name:string){
+ if(typeof name!=='string'||!name.trim()||name.length>80)throw Error('Paket adı 1–80 karakter olmalı.');
+ if(!db.prepare('UPDATE assistant_periods SET name=? WHERE id=? AND project_id=?').run(name.trim(),String(period),project).changes)throw Error('Paket dönemi bulunamadı.');
 }
 // Even out-of-period deliveries have an idempotency record, so a later destination cannot spend another month's quota.
-export function deliver(db:DatabaseSync,project:string,id:string|null,kind:string,title:string,when:string){
- if(!id||!kinds.includes(kind)||!Number.isFinite(Date.parse(when)))return;
+// A delivery first seen on a channel outside every line may still be claimed by a later matching channel.
+export function deliver(db:DatabaseSync,project:string,id:string|null,kind:string,title:string,when:string,platform?:string|null){
+ if(!id||!kinds.includes(kind)&&kind!=='pin'||!Number.isFinite(Date.parse(when)))return;
  const iso=new Date(when).toISOString(),day=dayTR(iso);
- db.prepare(`INSERT INTO assistant_usage VALUES(?,?,(SELECT id FROM assistant_periods WHERE project_id=? AND ? BETWEEN period_start AND period_end AND cutoff<=?),?,?,?,?,?) ON CONFLICT(project_id,delivery_id) DO NOTHING`).run(randomUUID(),project,project,day,iso,id,kinds.indexOf(kind),1,title.slice(0,160),iso);
+ const period=db.prepare('SELECT id FROM assistant_periods WHERE project_id=? AND ? BETWEEN period_start AND period_end AND cutoff<=?').get(project,day,iso)?.id as string|undefined;
+ const item=period?matchItem(periodItems(db,period),kind,platform)?.id??null:null;
+ db.prepare(`INSERT INTO assistant_usage(id,project_id,period_id,delivery_id,kind,amount,note,at,item_id) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(project_id,delivery_id) DO UPDATE SET item_id=excluded.item_id WHERE assistant_usage.item_id IS NULL AND excluded.item_id IS NOT NULL AND assistant_usage.period_id=excluded.period_id`).run(randomUUID(),project,period??null,id,Math.max(-1,kinds.indexOf(kind)),1,title.slice(0,160),iso,item);
 }
+export const contentKind=(postType:string|null,contentType:string|null)=>postType==='story'?'story':contentType==='video'||postType==='reel'?'reel':'post';
 export type Remote={id:string;status:string;actual_run_at?:string|null;scheduled_at?:string|null;renditions?:Array<{social_account_id?:string;platform?:string;status?:string;external_url?:string}>};
 export function reconcile(db:DatabaseSync,project:string,pubs:Remote[],now=new Date().toISOString()){
  const local=db.prepare(`SELECT p.id,p.delivery_id,p.post_type,p.content_type,p.title FROM content_posts p JOIN project_social_accounts a ON p.project_id=a.project_id AND p.integration_id=a.integration_id WHERE p.project_id=? AND p.postiz_post_id=? AND p.integration_id=? AND a.identifier=? AND a.disabled=0 AND a.service='openpost' AND p.status IN ('published','scheduled','failed')`);
@@ -76,7 +177,7 @@ export function reconcile(db:DatabaseSync,project:string,pubs:Remote[],now=new D
  if(!row)continue;
  const url=r.external_url&&/^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|facebook\.com|youtube\.com|youtu\.be)\//i.test(r.external_url)?r.external_url:null;
  write.run(project,row.id,pub.id,r.social_account_id,pub.status,new Date(when).toISOString(),url);
- if(published)deliver(db,project,row.delivery_id,row.post_type==='story'?'story':row.content_type==='video'||row.post_type==='reel'?'reel':'post',row.title,when);
+ if(published)deliver(db,project,row.delivery_id,contentKind(row.post_type,row.content_type),row.title,when,r.platform);
  }}
  db.prepare('INSERT OR REPLACE INTO assistant_runs VALUES (?,?)').run(project,now);
  db.exec('COMMIT');

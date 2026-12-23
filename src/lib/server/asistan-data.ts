@@ -2,7 +2,7 @@ import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {getDatabase} from './database';
 import {fetchProjectAnalytics,listOpenPostPublications,getOpenPostStoredConfig} from './openpost-client';
-import {dayTR,packageView,reconcile} from './asistan-store';
+import {dayTR,packageView,reconcile,contentKind,periodItems,matchItem,defaultTemplate,type ItemInput} from './asistan-store';
 import {brandLogin} from './asistan-access';
 import {readBrief} from './strategy-brand-store';
 import {DOCUMENT_FIELDS} from '@/lib/strategy-brand-brief';
@@ -69,10 +69,23 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  const checked=db.prepare('SELECT checked_at FROM assistant_runs WHERE project_id=?').get(project)?.checked_at;
  const spent=new Set(db.prepare('SELECT delivery_id FROM assistant_usage WHERE project_id=? AND delivery_id IS NOT NULL').all(project).map(row=>row.delivery_id));
  const upcoming=visible.filter(r=>r.state==='scheduled'&&r.delivery&&!spent.has(r.delivery)&&plan&&dayTR(r.at)>=plan.from&&dayTR(r.at)<=plan.to);
- const planned=['post','reel','story','custom'].map(k=>new Set(upcoming.filter(r=>(r.kind==='story'?'story':r.format==='video'||r.kind==='reel'?'reel':'post')===k).map(r=>r.delivery)).size);
- return {channels,plan,today,planned,checked:checked?String(checked):null,audience:audience(db,project,today)};
+ const platformOf=new Map(accounts.map(a=>[a.id,a.platform]));
+ const planned=new Map<string,Set<string>>();
+ for(const r of upcoming){const item=plan&&matchItem(plan.items,contentKind(r.kind,r.format),platformOf.get(r.account));if(item){if(!planned.has(item.id))planned.set(item.id,new Set());planned.get(item.id)!.add(r.delivery!)}}
+ const au=audience(db,project,today);
+ const growth=plan?periodGrowth(db,project,plan.from,plan.to<today?plan.to:today):null;
+ const pkg=plan?{...plan,items:plan.items.map(i=>({...i,planned:planned.get(i.id)?.size??0,measured:i.mode==='target'?growth:null}))}:null;
+ return {channels,plan:pkg,today,checked:checked?String(checked):null,audience:au};
 }
 export type Overview=ReturnType<typeof overview>;
+/** Net follower change of all selected sources inside the package window; null when a side has no measurement. */
+export function periodGrowth(db:DatabaseSync,project:string,from:string,to:string){
+ const ids=sources(db,project).filter(a=>a.selected).map(a=>a.id);if(!ids.length)return null;
+ const rows=db.prepare('SELECT account_id id,day,payload FROM assistant_daily_metrics WHERE project_id=? AND days=30 AND day>=? AND day<=? ORDER BY day').all(project,from,to) as {id:string;day:string;payload:string}[];
+ let total=0;
+ for(const id of ids){const v=rows.filter(r=>r.id===id).map(r=>{try{return JSON.parse(r.payload).followers}catch{return null}}).filter((n):n is number=>typeof n==='number'&&Number.isSafeInteger(n));if(v.length<2)return null;total+=v[v.length-1]-v[0]}
+ return total;
+}
 const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 /** Daily follower+subscriber totals from stored snapshots. A day counts only when every selected channel was measured that day; gaps stay null. */
 export function audience(db:DatabaseSync,project:string,today:string){
@@ -95,7 +108,9 @@ export function avatarUrl(db:DatabaseSync,project:string,index:number){const a=s
 export function adminData(db:DatabaseSync,project:string){
  const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
  const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number}[];
- const templates=db.prepare('SELECT DISTINCT name,limits_json FROM assistant_periods ORDER BY name').all().map(row=>({name:String(row.name),limits:JSON.parse(String(row.limits_json)) as number[]}));
+ const strip=(i:ItemInput):ItemInput=>({title:i.title,note:i.note,platforms:i.platforms,mode:i.mode,kind:i.kind,unit:i.unit,group:i.group,limit:i.limit});
+ const previous=db.prepare('SELECT id,name FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC LIMIT 3').all(project) as {id:string;name:string}[];
+ const templates=[{name:defaultTemplate.name+' · teklif',items:defaultTemplate.items.map(strip)},...previous.map(p=>({name:p.name+' · önceki dönem',items:periodItems(db,p.id).map(i=>strip({...i,kind:i.kind}))}))];
  const review=db.prepare(`SELECT count(*) n FROM assistant_publications v JOIN content_posts p ON p.id=v.post_id JOIN assistant_periods b ON b.project_id=v.project_id WHERE v.project_id=? AND v.state='published' AND v.at>=b.cutoff AND date(v.at,'+3 hours') BETWEEN b.period_start AND b.period_end AND p.delivery_id IS NULL`).get(project);
  const periods=db.prepare(`SELECT name,period_start AS 'from',period_end AS 'to' FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC`).all(project) as {name:string;from:string;to:string}[];
  return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,review:Number(review?.n||0),periods,view:overview(db,project,30)};

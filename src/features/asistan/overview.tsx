@@ -6,7 +6,6 @@ import type {Overview} from '@/lib/server/asistan-data';
 import './asistan.css';
 export const platforms=['instagram','youtube','facebook'];
 export const titles=['Instagram','YouTube','Facebook'];
-export const services=['Gönderi','Reels / Shorts','Hikâye','Özel içerik'];
 export const pages=['Genel Bakış','Kanallar','Paketim','Marka Kimliği'];
 const icons=[Instagram,Youtube,Facebook];
 type Channel=Overview['channels'][number];
@@ -37,12 +36,27 @@ function ChannelCard({a,index,project}:{a:Channel;index:number;project?:string})
 }
 const DAY=864e5;
 const span=(a:string,b:string)=>Math.round((Date.parse(b)-Date.parse(a))/DAY);
+type Item=NonNullable<Overview['plan']>['items'][number];
+export const platformNames:Record<string,string>={instagram:'Instagram',facebook:'Facebook',youtube:'YouTube',pinterest:'Pinterest',tiktok:'TikTok',linkedin:'LinkedIn'};
+export const groupNames:Record<string,string>={setup:'Kurulum ve strateji',content:'Aylık içerik',growth:'Büyüme ve rapor'};
+const signedN=(n:number)=>`${n>0?'+':n<0?'−':''}${Math.abs(n).toLocaleString('tr-TR')}`;
+function Chips({list}:{list:string[]}){return list.length?<span className="ma-chips">{list.map(p=><i key={p} className={p}>{platformNames[p]||p}</i>)}</span>:null}
+function Quota({i,full,open,toggle}:{i:Item;full:boolean;open:boolean;toggle:()=>void}){
+ if(i.mode==='target')return <div className="ma-quota"><div className="ma-line"><strong>{i.title}</strong><span>{signedN(i.limit)} hedef</span></div>{full&&<Chips list={i.platforms}/>}<progress value={Math.max(0,Math.min(i.limit,i.measured??0))} max={i.limit||1}/><small>Ölçülen net artış · {i.measured==null?'—':signedN(i.measured)} {i.unit}</small>{full&&i.note&&<small>{i.note}</small>}</div>;
+ const used=i.used??0,done=i.limit>0&&used>=i.limit;
+ return <div className="ma-quota"><div className="ma-line"><strong>{i.title}</strong><span>{done&&i.mode==='manual'?<b className="ma-up">✓ </b>:null}{used} / {i.limit}</span></div>{full&&<Chips list={i.platforms}/>}<progress value={Math.min(i.limit,used)} max={i.limit||1}/><div className="ma-line"><small>{used>i.limit?`${used-i.limit} ek kullanım`:done?'Tamamlandı':`${i.limit-used} kalan`}{i.mode==='auto'&&` · ${i.planned} planlanan`}</small>{full&&used>0&&<button className="ma-link" onClick={toggle}>{open?'Kapat':'Kullanımı gör'}</button>}</div>
+ {full&&i.note&&<small>{i.note}</small>}
+ {open&&<div>{i.opening>0&&<p>Açılış kullanımı · {i.opening}</p>}{i.entries.map((e,j)=><p key={j}>{date(e.at)} · {e.title} ({e.amount>0?'+':''}{e.amount})</p>)}</div>}</div>;
+}
 function Plan({view,full,go}:{view:Overview;full:boolean;go?:()=>void}){
- const p=view.plan;const [detail,choose]=useState(-1);
+ const p=view.plan;const [detail,choose]=useState('');
  if(!p)return <article className="ma-card"><h3>Aylık paket teslimatları</h3><small>Henüz paket tanımlanmadı.</small></article>;
- const used=p.used.reduce((n,x,i)=>n+Math.min(x,p.limits[i]),0),limit=p.limits.reduce((n,x)=>n+x,0);
+ const counted=p.items.filter(i=>i.mode!=='target'),used=counted.reduce((n,i)=>n+Math.min(i.used??0,i.limit),0),limit=counted.reduce((n,i)=>n+i.limit,0);
+ const shown=full?p.items:p.items.filter(i=>i.group==='content');
+ const row=(i:Item)=><Quota key={i.id} i={i} full={full} open={detail===i.id} toggle={()=>choose(detail===i.id?'':i.id)}/>;
  return <section className={'ma-card'+(full?'':' ma-compact')}><div className="ma-line ma-top"><div className="ma-grow"><h3>{full?p.name:'Aylık paket teslimatları'}</h3><small>{full?`Hak dönemi · ${date(p.from)} – ${date(p.to)}`:'1 aylık paket kapsamındaki içerik ilerlemesi'}</small></div><span className="ma-pill">{limit?`%${Math.round(used*100/limit)} tamamlandı`:p.active?'Aktif':view.today<p.from?'Yaklaşan dönem':'Dönem sona erdi'}</span></div>
- {services.map((label,i)=><div key={label} className="ma-quota"><div className="ma-line"><strong>{label}</strong><span>{p.used[i]} / {p.limits[i]}</span></div><progress value={Math.min(p.limits[i],p.used[i])} max={p.limits[i]||1}/><div className="ma-line"><small>{p.used[i]>p.limits[i]?`${p.used[i]-p.limits[i]} ek kullanım`:`${p.limits[i]-p.used[i]} kalan`} · {view.planned[i]} planlanan</small>{full&&p.used[i]>0&&<button className="ma-link" onClick={()=>choose(i===detail?-1:i)}>{i===detail?'Kapat':'Kullanımı gör'}</button>}</div>{i===detail&&<div>{p.opening[i]>0&&<p>Açılış kullanımı · {p.opening[i]}</p>}{p.entries.filter(e=>e.kind===i).map((e,j)=><p key={j}>{date(e.at)} · {e.title} ({e.amount})</p>)}</div>}</div>)}
+ {full?Object.keys(groupNames).map(g=>{const list=shown.filter(i=>i.group===g);return list.length?<div key={g}><h4>{groupNames[g]}</h4>{list.map(row)}</div>:null}):shown.map(row)}
+ {!shown.length&&<small>Bu pakette içerik kalemi yok.</small>}
  <small>Planlanan yayınlar kalan haklardan düşülmez. Aynı içeriğin farklı kanallarda yayınlanması tek haktır.</small>{go&&<button className="button ghost" onClick={go}>Paket ayrıntıları</button>}</section>;
 }
 function Countdown({view}:{view:Overview}){

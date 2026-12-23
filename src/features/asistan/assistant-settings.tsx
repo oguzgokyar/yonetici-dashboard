@@ -2,14 +2,15 @@
 import {useEffect,useState} from 'react';
 import {Users,ChartNoAxesCombined,Package,Eye} from 'lucide-react';
 import type {AdminData,Overview} from '@/lib/server/asistan-data';
-import {OverviewPage,pages,services,platforms,titles,date,statusText} from './overview';
+import {OverviewPage,pages,platforms,titles,date,statusText} from './overview';
+import {PackageEditor,ItemFields,blank,type Draft} from './package-editor';
 const tabs=[['Erişim','Marka girişi'],['Veri','Instagram ve YouTube'],['Paket ve Süre','Hizmet ve kullanım hakları']];
 const icons=[Users,ChartNoAxesCombined,Package];
 export function AssistantSettings({projectId}:{projectId:string}){
  const url=`/api/projects/${encodeURIComponent(projectId)}/asistan`;
  const [tab,setTab]=useState(0),[data,setData]=useState<AdminData>(),[message,notify]=useState(''),[busy,setBusy]=useState(false);
  const [preview,setPreview]=useState<Overview>(),[page,go]=useState(0),[days,setDays]=useState(30);
- const [limits,setLimits]=useState([0,0,0,0]),[name,setName]=useState('');
+ const [items,setItems]=useState<Draft[]>([]),[name,setName]=useState('');
  useEffect(()=>{const abort=new AbortController();fetch(url,{signal:abort.signal,cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();setData(await r.json())}).catch(()=>{if(!abort.signal.aborted)notify('Ayarlar alınamadı.')});return()=>abort.abort()},[url]);
  async function save(action:string,body:object={}){
  if(busy)return;setBusy(true);notify('');
@@ -35,14 +36,14 @@ export function AssistantSettings({projectId}:{projectId:string}){
  {!current&&accounts.length===1&&<button className="ma-link" onClick={()=>save('source',{platform,accountId:accounts[0].id})}>{accounts[0].name} hesabını kullan</button>}
  {current&&<><strong>{statusText(current.state)}</strong><small>Son kontrol: {date(current.checked)} · Son ölçüm: {date(data.view.channels.find(a=>a.platform===platform)?.stats?.syncedAt)}</small><button className="button ghost" onClick={()=>save('refresh',{platform})}>Bağlantıyı test et ve güncelle</button></>}</>:<a className="ma-link" href={`/projects/${projectId}/accounts`}>Hesap bağla →</a>}</section>})}</div><small>Veri bağlantısını kaldırmak yayın hesabını silmez. Facebook performansı bu sürümde toplanmaz.</small></>}
  {tab===2&&<>{data.review>0&&<p className="ma-hint">{data.review} eski paylaşımın teslim kimliği yok. Otomatik düşülmedi, kullanımını inceleyin.</p>}
- {p&&<section className="ma-card ma-stack"><h3>{p.name} · {date(p.from)} – {date(p.to)}</h3><p>Yönetim süresi: {date(p.start)} – {date(p.end)}</p>{services.map((label,i)=><div className="ma-line" key={label}><span>{label}</span><b>{p.used[i]} / {p.limits[i]}</b></div>)}
- <form className="ma-line ma-wrap" onSubmit={e=>{e.preventDefault();save('extend',{period:p.id,end:new FormData(e.currentTarget).get('end')})}}><input name="end" type="date" min={p.end} required aria-label="Yeni bitiş"/><button className="button ghost">Yönetim süresini uzat</button></form>
- {p.active&&<form className="ma-line ma-wrap" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,v=new FormData(f);if(await save('adjust',{kind:Number(v.get('kind')),amount:Number(v.get('amount')),note:v.get('note')}))f.reset()}}><select aria-label="Hizmet" name="kind">{services.map((s,i)=><option value={i} key={s}>{s}</option>)}</select><input name="amount" type="number" placeholder="+1 / -1" aria-label="Kullanım değişimi" required/><input name="note" required placeholder="Düzeltme nedeni"/><button className="button ghost">Kullanımı düzelt</button></form>}</section>}
- <form className="ma-card ma-stack" onSubmit={e=>{e.preventDefault();const v=new FormData(e.currentTarget);if(confirm('Dönem kaydedilsin mi? Başlangıç kullanımı geçmiş yayınları içermelidir.'))save('period',{plan:{name,limits,start:v.get('start'),end:v.get('end'),from:v.get('from'),to:v.get('to'),opening:services.map((_,i)=>Number(v.get('opening'+i)))}})}}>
- <h3>{p?'Yeni dönem başlat':'Paket tanımla'}</h3><div className="ma-two"><label>Şablon seç<select defaultValue="" onChange={e=>{const template=data.templates[Number(e.target.value)];if(template){setName(template.name);setLimits(template.limits)}}}><option value="" disabled>Önceki paketlerden kopyala</option>{data.templates.map((t,i)=><option key={i} value={i}>{t.name} · {t.limits.join(' / ')}</option>)}</select></label><label>Paket adı<input value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></label>
+ {p&&<><PackageEditor key={p.id} plan={p} save={save}/>
+ <form className="ma-card ma-line ma-wrap" onSubmit={e=>{e.preventDefault();save('extend',{period:p.id,end:new FormData(e.currentTarget).get('end')})}}><input name="end" type="date" min={p.end} required aria-label="Yeni bitiş"/><button className="button ghost">Yönetim süresini uzat</button></form></>}
+ <form className="ma-card ma-stack" onSubmit={e=>{e.preventDefault();const v=new FormData(e.currentTarget);if(confirm('Dönem kaydedilsin mi? Önceki kullanım geçmiş yayınları içermelidir.'))save('period',{plan:{name,items,start:v.get('start'),end:v.get('end'),from:v.get('from'),to:v.get('to')}})}}>
+ <h3>{p?'Yeni dönem başlat':'Paket tanımla'}</h3><div className="ma-two"><label>Şablon seç<select defaultValue="" onChange={e=>{const template=data.templates[Number(e.target.value)];if(template){setName(template.name.replace(/ · (teklif|önceki dönem)$/,''));setItems(template.items.map(i=>({...i,opening:0})))}}}><option value="" disabled>Teklif veya önceki dönemden kopyala</option>{data.templates.map((t,i)=><option key={i} value={i}>{t.name} · {t.items.length} kalem</option>)}</select></label><label>Paket adı<input value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></label>
  {['start','end','from','to'].map((key,i)=><label key={key}>{['Yönetim başlangıcı','Yönetim bitişi','Hak dönemi başlangıcı','Hak dönemi bitişi'][i]}<input type="date" name={key} required defaultValue={[p?.start||data.view.today,p?.end,p?undefined:data.view.today,undefined][i]}/></label>)}</div>
- <div className="ma-limit"><b>Hizmet</b><b>Limit</b><b>Önceki kullanım</b></div>{services.map((s,i)=><div className="ma-limit" key={s}><span>{s}</span><input aria-label={s+' limit'} type="number" min="0" required value={limits[i]} onChange={e=>setLimits(limits.map((n,j)=>i===j?Number(e.target.value):n))}/><input aria-label={s+' önceki kullanım'} type="number" name={'opening'+i} defaultValue={0} required min="0"/></div>)}
- <small>Kayıt sonrası doğrulanan yeni teslimler otomatik sayılır. Önceki haklar devretmez.</small><button className="button primary">Dönemi kaydet</button></form>
+ <div className="ma-items">{items.map((item,i)=><div className="ma-item" key={i}><ItemFields opening value={item} set={d=>setItems(items.map((x,j)=>j===i?d:x))}/><div className="ma-item-actions" style={{gridColumn:'1/-1'}}><button type="button" className="button ghost" onClick={()=>setItems(items.filter((_,j)=>j!==i))}>Kalemi çıkar</button></div></div>)}</div>
+ <button type="button" className="button ghost" onClick={()=>setItems([...items,{...blank}])}>+ Kalem ekle</button>
+ <small>Kayıt sonrası doğrulanan yeni teslimler otomatik sayılır. Önceki haklar devretmez.</small><button className="button primary" disabled={!items.length}>Dönemi kaydet</button></form>
  {data.periods.length>0&&<section className="ma-card"><h3>Paket dönemleri</h3>{data.periods.map(p=><p key={p.from}>{p.name} · {date(p.from)} – {date(p.to)}</p>)}</section>}</>}
  </fieldset></div>
 }
