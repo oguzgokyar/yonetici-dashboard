@@ -19,6 +19,14 @@ import {
   SavedVisualItem,
 } from "@/lib/brand-visuals";
 import { normalizeBrandConcept } from "@/lib/brand-concept";
+import {
+  LOGO_POLICY_OPTIONS,
+  logoPolicyFromReferenceMode,
+  logoPromptLines,
+  normalizeLogoPolicy,
+  shouldAttachOfficialLogo,
+  variationLine,
+} from "@/lib/brand-logo-policy";
 import { getDatabase } from "@/lib/server/database";
 import { decryptSecret } from "@/lib/server/secrets";
 import { loadMedia, MediaInput, renderCreative } from "@/lib/server/cliproxy-creative";
@@ -143,6 +151,30 @@ export async function POST(request: Request) {
       const engine = input.engine || "gemini_image";
       const layout = input.layout || "stacked";
       const referenceMode = input.referenceMode || "none";
+      const studioLogoPolicy = logoPolicyFromReferenceMode(referenceMode);
+      const usesOfficialLogo = referenceMode === "keep" || referenceMode === "evolve";
+      let officialLogo: MediaInput | null = null;
+      if (usesOfficialLogo) {
+        if (engine === "svg_vector") {
+          return Response.json(
+            { ok: false, message: "SVG Vektör motoru referans logoyu göremez. 'Eski logoyu kullan' ve 'Logoyu yorumla' için Gemini 3D Taktil motorunu seçin." },
+            { status: 422 }
+          );
+        }
+        if (!brand.logo) {
+          return Response.json(
+            { ok: false, message: "Resmî logo tanımlı değil. Önce Marka Bilgileri'nden logo ekleyin veya 'Yeniden Üret' modunu seçin." },
+            { status: 422 }
+          );
+        }
+        officialLogo = await loadMedia(brand.logo);
+        if (!officialLogo) {
+          return Response.json(
+            { ok: false, message: "Resmî marka logosu görsel modeline hazırlanamadı. Logoyu dosya olarak yeniden yükleyin." },
+            { status: 422 }
+          );
+        }
+      }
       const brandName = (input.typography?.brandName !== undefined && input.typography.brandName !== null)
         ? input.typography.brandName.trim()
         : (brand.brandName || project.name || "Marka");
@@ -260,9 +292,8 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
         } else {
           // ── GEMINI 3.1 FLASH IMAGE DIFÜZYON MOTORU ──
           const references: MediaInput[] = [];
-          if (referenceMode === "evolve" && brand.logo) {
-            const logoMedia = await loadMedia(brand.logo);
-            if (logoMedia) references.push(logoMedia);
+          if (officialLogo) {
+            references.push(officialLogo);
           } else if (referenceMode === "custom" && input.customReferenceUrl) {
             const customMedia = await loadMedia(input.customReferenceUrl);
             if (customMedia) references.push(customMedia);
@@ -287,12 +318,14 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
             `Industry: ${industry}`,
             `Color Palette: 60% Ground ${groundColor}, 30% Structure ${secondaryColor}, 10% Primary Action ${primaryColor}, Accent Highlight ${accentColor}.`,
             ``,
+            ...logoPromptLines(studioLogoPolicy, "logos", Boolean(officialLogo)),
+            ``,
             `[DESIGN ARCHETYPE & STYLE DIRECTIVE]`,
-            `Style Archetype: ${styleMeta.name}`,
-            `Archetype Specification: ${styleMeta.promptDirectives}`,
+            referenceMode !== "keep" && `Style Archetype: ${styleMeta.name}`,
+            referenceMode !== "keep" && `Archetype Specification: ${styleMeta.promptDirectives}`,
             `Typography Character: ${typographyMeta.name} - ${typographyMeta.fontCategory}`,
             `Composition Layout: ${layoutInstruction}`,
-            `Creative Variation Angle #${randomSeed}: Unique perspective, fresh iconic contours, pristine balance.`,
+            referenceMode !== "keep" && `Creative Variation Angle #${randomSeed}: Unique perspective, fresh iconic contours, pristine balance.`,
             input.customDirection?.trim() && `User Creative Direction: ${input.customDirection.trim()}`,
             ``,
             `[TECHNICAL EXECUTION STANDARDS]`,
@@ -319,6 +352,10 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
           } catch (imgError) {
             console.warn("Gemini 3D difüzyon motoru geçici olarak kullanılamadı, SVG Vektör kurtarmasına geçiliyor:", imgError);
             usedFallback = true;
+          }
+
+          if ((usedFallback || !renderedImage?.bytes) && officialLogo) {
+            throw new Error("Görsel motoru yanıt vermedi. Logo koruma/yorumlama kuralında SVG yedeğine geçilmez (yeni logo üretirdi). Biraz sonra tekrar deneyin.");
           }
 
           if (usedFallback || !renderedImage?.bytes) {
@@ -431,7 +468,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
 
             generatedConcepts.push({
               id: conceptId,
-              title: `${styleMeta.name} 3D Logo ${count > 1 ? `#${i + 1}` : ""}`.trim(),
+              title: `${referenceMode === "keep" ? "Resmî Logo Varyasyonu" : `${styleMeta.name} 3D Logo`} ${count > 1 ? `#${i + 1}` : ""}`.trim(),
               style: styleId,
               engine: "gemini_image",
               layout,
@@ -531,13 +568,34 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
     const baseUrl = provider.base_url.replace(/\/+$/, "");
     const renderModel = provider.image_model || "gemini-3.1-flash-image";
 
-    // ÖNEMLİ KURAL: Eğer üretilen şey bir LOGO ise, eski logoyu referans olarak besleme!
-    // Sadece bannerlar, avatarlar ve öne çıkanlar gibi logoyu KULLANAN alanlarda referans ver.
+    // Logo Kuralı: avatar/banner/öne çıkanlarda ana logo her zaman değiştirilmeden verilir.
+    // Logo kategorisinde yalnızca "Yeniden logo üret" modu eski logoyu dışarıda bırakır (Decoupling Rule).
+    const logoPolicy = normalizeLogoPolicy(concept.logoPolicy);
+    const attachLogo = shouldAttachOfficialLogo(logoPolicy, spec.category);
     const references: MediaInput[] = [];
-    if (spec.category !== "logos" && brand.logo) {
-      const logoMedia = await loadMedia(brand.logo);
-      if (logoMedia) references.push(logoMedia);
+    let logoAttached = false;
+    if (spec.category === "logos" && attachLogo && !brand.logo) {
+      const label = LOGO_POLICY_OPTIONS.find((option) => option.id === logoPolicy)?.label || logoPolicy;
+      return Response.json(
+        {
+          ok: false,
+          message: `Logo kuralı "${label}" seçili ama resmî logo tanımlı değil. Marka Bilgileri'nden logo ekleyin veya Marka Stili'nde kuralı "Yeniden logo üret" yapın.`,
+        },
+        { status: 422 }
+      );
     }
+    if (attachLogo && brand.logo) {
+      const logoMedia = await loadMedia(brand.logo);
+      if (!logoMedia) {
+        return Response.json(
+          { ok: false, message: "Resmî marka logosu görsel modeline hazırlanamadı. Marka Bilgileri'nde logoyu dosya olarak yeniden yükleyin." },
+          { status: 422 }
+        );
+      }
+      references.push(logoMedia);
+      logoAttached = true;
+    }
+    const logoLocked = logoAttached && !(spec.category === "logos" && logoPolicy === "interpret");
     if (concept.sampleVisualUrl && spec.category === "banners") {
       const styleMedia = await loadMedia(concept.sampleVisualUrl);
       if (styleMedia) references.push(styleMedia);
@@ -570,7 +628,8 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
       ``,
       `[IMAGE PROMPT ENGINEER MULTI-LAYER COMPOSITION]`,
       `Subject Layer: ${spec.agentDirectives.subjectPrompt} tailored specifically for ${brandName} in ${industry}.`,
-      `Creative Concept Variation #${randomVariationSeed}: Fresh original composition with dynamic visual interest.`,
+      ...logoPromptLines(logoPolicy, spec.category, logoAttached),
+      variationLine(randomVariationSeed, logoLocked),
       input.customDirection?.trim() && `User Creative Direction: ${input.customDirection.trim()}`,
       `Environment & Ground Layer: Clean, sophisticated solid background in hex ${groundColor}, studio backdrop with soft organic shadow gradation. Zero busy background clutter.`,
       `Lighting Specification: Softbox diffused studio lighting, gentle rim light defining edges, matte tactile texture, professional lighting.`,

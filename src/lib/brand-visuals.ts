@@ -37,7 +37,7 @@ export type LogoTypographyStyle =
 
 export type LogoLayout = "stacked" | "horizontal" | "icon_only" | "badge";
 
-export type LogoReferenceMode = "none" | "evolve" | "custom";
+export type LogoReferenceMode = "none" | "keep" | "evolve" | "custom";
 
 export type LogoEngine = "gemini_image" | "svg_vector";
 
