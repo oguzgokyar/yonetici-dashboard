@@ -4,7 +4,7 @@ import {assistantHost,isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {AUTH_COOKIE_NAME,verifySessionToken} from '@/lib/auth-token';
 import {getDatabase} from '@/lib/server/database';
 import {issueAssistantLink,setBrandLoginEnabled,setBrandPassword} from '@/lib/server/asistan-access';
-import {adjustUsage,savePeriod,dayTR,setActual,addItem,updateItem,archiveItem,moveItem,renamePeriod} from '@/lib/server/asistan-store';
+import {adjustUsage,savePeriod,dayTR,setActual,setBaseline,setPeriodDates,addItem,updateItem,archiveItem,moveItem,renamePeriod} from '@/lib/server/asistan-store';
 import {adminData,refreshAssistant,selectSource,overview} from '@/lib/server/asistan-data';
 
 type Context={params:Promise<{projectId:string}>};
@@ -67,10 +67,12 @@ export async function POST(req:NextRequest,ctx:Context){
  }
  case 'adjust':adjustUsage(db,id,String(body.item),body.amount,String(body.note||''));break;
  case 'actual':setActual(db,id,String(body.item),body.value,String(body.note||''));message='Gerçekleşen güncellendi.';break;
+ case 'baseline':setBaseline(db,id,String(body.item),body.value);message='Başlangıç güncellendi.';break;
  case 'itemAdd':addItem(db,id,String(body.period),body.item);message='Kalem eklendi.';break;
  case 'itemUpdate':updateItem(db,id,String(body.id),body.item);message='Kalem güncellendi.';break;
  case 'itemArchive':archiveItem(db,id,String(body.id));message='Kalem kaldırıldı. Geçmiş kayıtlar korunur.';break;
  case 'itemMove':moveItem(db,id,String(body.id),Number(body.dir));message='Sıra güncellendi.';break;
+ case 'periodDates':setPeriodDates(db,id,String(body.period),body.dates);message='Tarihler güncellendi.';break;
  case 'periodName':renamePeriod(db,id,String(body.period),body.name);break;
  default:throw Error('Geçersiz işlem.');
  }

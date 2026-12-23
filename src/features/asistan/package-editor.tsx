@@ -56,21 +56,28 @@ export function ItemFields({value,set}:{value:Draft;set:(d:Draft)=>void}){
 function ItemPanel({item,plan,save,onClose,index}:{item?:Item;plan:Plan;save:Save;onClose:()=>void;index:number}){
  const [d,setD]=useState<Draft>(item?{...item}:{...blank});
  const [actual,setActual]=useState(item?.used??0),[note,setNote]=useState('');
+ const g=item?.growth,[base,setBase]=useState(g?.start??0);
+ const baseDirty=!!item&&item.mode==='target'&&!!g&&base!==(g.start??0);
  const dirty=item?fields(d)!==fields({...item}):!!d.title.trim();
  const actualDirty=!!item&&item.mode!=='target'&&actual!==item.used;
  const submit=async()=>{
   if(!d.title.trim())return;
-  if(item){if(dirty&&!await save('itemUpdate',{id:item.id,item:d}))return;if(actualDirty&&!await save('actual',{item:item.id,value:actual,note}))return}
+  if(item){if(dirty&&!await save('itemUpdate',{id:item.id,item:d}))return;if(actualDirty&&!await save('actual',{item:item.id,value:actual,note}))return;if(baseDirty&&!await save('baseline',{item:item.id,value:base}))return}
   else if(!await save('itemAdd',{period:plan.id,item:d}))return;
   onClose();
  };
- return <Drawer title={item?'Kalemi düzenle':'Yeni kalem'} dirty={dirty||actualDirty} onClose={onClose} foot={<>
+ return <Drawer title={item?'Kalemi düzenle':'Yeni kalem'} dirty={dirty||actualDirty||baseDirty} onClose={onClose} foot={<>
   {item&&<div className="ma-line"><button type="button" className="ma-icon-btn" aria-label="Yukarı taşı" disabled={index===0} onClick={()=>save('itemMove',{id:item.id,dir:-1})}><ArrowUp size={16}/></button><button type="button" className="ma-icon-btn" aria-label="Aşağı taşı" disabled={index===plan.items.length-1} onClick={()=>save('itemMove',{id:item.id,dir:1})}><ArrowDown size={16}/></button><button type="button" className="ma-icon-btn danger" aria-label="Kalemi kaldır" onClick={async()=>{if(confirm(`"${item.title}" kaldırılsın mı? Geçmiş kayıtlar korunur.`)&&await save('itemArchive',{id:item.id}))onClose()}}><Trash2 size={16}/></button></div>}
-  <span className="ma-grow"/><button type="button" className="button ghost" onClick={onClose}>Vazgeç</button><button type="button" className="button primary" disabled={!(dirty||actualDirty)||!d.title.trim()} onClick={submit}>{item?'Kaydet':'Kalemi ekle'}</button></>}>
+  <span className="ma-grow"/><button type="button" className="button ghost" onClick={onClose}>Vazgeç</button><button type="button" className="button primary" disabled={!(dirty||actualDirty||baseDirty)||!d.title.trim()} onClick={submit}>{item?'Kaydet':'Kalemi ekle'}</button></>}>
   {item&&item.mode!=='target'&&<section className="ma-actual">
    <div className="ma-line"><div className="ma-grow"><b>Gerçekleşen</b><small>{item.mode==='auto'?'Paylaşımlardan sayıldı. Gerekirse düzeltin.':item.mode==='accounts'?'Bağlı hesaplardan sayıldı. Gerekirse düzeltin.':'Tamamlananları işaretleyin.'}</small></div><Stepper label="Gerçekleşen" value={actual} set={setActual}/></div>
    {actualDirty&&<input placeholder="Açıklama (isteğe bağlı)" maxLength={220} value={note} onChange={e=>setNote(e.target.value)}/>}
    {item.entries.length>0&&<ul className="ma-history">{item.entries.slice(0,5).map((e,j)=><li key={j}><span>{short(e.at)}</span><span className="ma-grow">{e.title}</span><b className={e.amount<0?'neg':''}>{e.amount>0?'+':''}{e.amount}</b></li>)}{item.entries.length>5&&<li><small>+{item.entries.length-5} kayıt daha</small></li>}</ul>}
+  </section>}
+  {item&&item.mode==='target'&&g&&<section className="ma-actual">
+   <div className="ma-line"><div className="ma-grow"><b>Başlangıç</b><small>Takipçi & abone toplamı</small></div><Stepper label="Başlangıç" value={base} set={setBase}/></div>
+   <div className="ma-line"><div className="ma-grow"><b>Güncel</b><small>{g.day?short(g.day):'Ölçüm bekleniyor'}</small></div><b>{g.current==null?'—':g.current.toLocaleString('tr-TR')}</b></div>
+   <div className="ma-line"><div className="ma-grow"><b>Artış</b></div><b>{g.current==null?'—':`${g.current-base>0?'+':''}${(g.current-base).toLocaleString('tr-TR')}`}</b></div>
   </section>}
   <ItemFields value={d} set={setD}/>
  </Drawer>;
@@ -93,7 +100,9 @@ function Row({item,save,open,undo}:{item:Item;save:Save;open:()=>void;undo:(item
 }
 
 function Summary({plan,save,counted,newPeriod}:{plan:Plan;save:Save;counted:AdminData['counted'];newPeriod:()=>void}){
- const [name,setName]=useState(plan.name),[edit,setEdit]=useState(false),[extend,setExtend]=useState(false),[end,setEnd]=useState(addDays(plan.end,28));
+ const [name,setName]=useState(plan.name),[edit,setEdit]=useState(false),[dates,setDates]=useState(false);
+ const [dd,setDd]=useState({from:plan.from,to:plan.to,start:plan.start,end:plan.end}),set=(k:keyof typeof dd,v:string)=>setDd({...dd,[k]:v});
+ const okDates=dd.start<=dd.from&&dd.from<=dd.to&&dd.to<=dd.end,changed=dd.from!==plan.from||dd.to!==plan.to||dd.start!==plan.start||dd.end!==plan.end;
  const list=plan.items.filter(i=>i.mode!=='target'),used=list.reduce((n,i)=>n+Math.min(i.used??0,i.limit),0),limit=list.reduce((n,i)=>n+i.limit,0),pct=limit?Math.round(used*100/limit):0;
  const left=Math.max(0,Math.round((Date.parse(plan.to)-Date.parse(new Date().toISOString().slice(0,10)))/864e5));
  return <section className="ma-card ma-sum">
@@ -101,10 +110,15 @@ function Summary({plan,save,counted,newPeriod}:{plan:Plan;save:Save;counted:Admi
    <div className="ma-grow ma-sum-title">{edit?<form className="ma-line" onSubmit={async e=>{e.preventDefault();if(await save('periodName',{period:plan.id,name}))setEdit(false)}}><input autoFocus aria-label="Paket adı" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/><button className="ma-icon-btn" aria-label="Adı kaydet"><Check size={16}/></button><button type="button" className="ma-icon-btn" aria-label="Vazgeç" onClick={()=>{setName(plan.name);setEdit(false)}}><X size={16}/></button></form>
     :<h3 className="ma-line">{plan.name}<button type="button" className="ma-icon-btn" aria-label="Paket adını düzenle" onClick={()=>setEdit(true)}><Pencil size={14}/></button></h3>}
     <small>{short(plan.from)} – {date(plan.to)} · {plan.active?`${left} gün kaldı`:'Dönem aktif değil'} · Yönetim {short(plan.start)} – {date(plan.end)}</small></div>
-   <span className="ma-line ma-sum-actions"><button type="button" className="button ghost" onClick={()=>setExtend(!extend)}><CalendarPlus size={15}/> Süreyi uzat</button>
+   <span className="ma-line ma-sum-actions"><button type="button" className="button ghost" onClick={()=>{setDd({from:plan.from,to:plan.to,start:plan.start,end:plan.end});setDates(!dates)}}><CalendarPlus size={15}/> Tarihleri düzenle</button>
    <button type="button" className="button ghost" onClick={newPeriod}><FilePlus2 size={15}/> Yeni dönem</button></span>
   </div>
-  {extend&&<form className="ma-line ma-wrap ma-inline" onSubmit={async e=>{e.preventDefault();if(await save('extend',{period:plan.id,end}))setExtend(false)}}><label className="ma-line">Yeni yönetim bitişi<input type="date" min={plan.end} value={end} required onChange={e=>setEnd(e.target.value)}/></label><button className="button primary">Uzat</button></form>}
+  {dates&&<form className="ma-form ma-inline" onSubmit={async e=>{e.preventDefault();if(okDates&&changed&&await save('periodDates',{period:plan.id,dates:dd}))setDates(false)}}>
+   <div className="ma-two"><label>Paket başlangıcı<input type="date" value={dd.from} required onChange={e=>set('from',e.target.value)}/></label><label>Paket bitişi<input type="date" min={dd.from} value={dd.to} required onChange={e=>set('to',e.target.value)}/></label></div>
+   <div className="ma-two"><label>Yönetim başlangıcı<input type="date" max={dd.from} value={dd.start} required onChange={e=>set('start',e.target.value)}/></label><label>Yönetim bitişi<input type="date" min={dd.to} value={dd.end} required onChange={e=>set('end',e.target.value)}/></label></div>
+   {!okDates&&<small className="ma-warn">Tarih sırası: yönetim başlangıcı ≤ paket başlangıcı ≤ paket bitişi ≤ yönetim bitişi.</small>}
+   <div className="ma-line"><span className="ma-grow"/><button type="button" className="button ghost" onClick={()=>setDates(false)}>Vazgeç</button><button className="button primary" disabled={!okDates||!changed}>Kaydet</button></div>
+  </form>}
   <div className="ma-sum-bar"><span><i style={{width:pct+'%'}}/></span><b>%{pct}</b></div>
   {counted&&<small className="ma-muted"><RefreshCw size={12}/> Paylaşımlardan otomatik · bu dönem {counted.posts} kanal yayını → {counted.contents} içerik{counted.checked?` · son kontrol ${new Date(counted.checked).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`:''}</small>}
  </section>;
@@ -154,14 +168,14 @@ export function PackageEditor({data,save}:{data:AdminData;save:Save}){
  if(!plan)return <section className="ma-card ma-empty"><FileStack size={26}/><h3>Henüz paket yok</h3><small>Teklif şablonuyla birkaç adımda tanımlayın.</small><button type="button" className="button primary" onClick={()=>setWizard(true)}>Paket tanımla</button>{wizard&&<NewPeriod data={data} plan={null} save={save} onClose={()=>setWizard(false)}/>}</section>;
  const index=plan.items.findIndex(i=>i.id===panel),item=index>=0?plan.items[index]:undefined;
  return <>
-  <Summary key={plan.id+plan.name+plan.end} plan={plan} save={save} counted={data.counted} newPeriod={()=>setWizard(true)}/>
+  <Summary key={plan.id+plan.name+plan.from+plan.to+plan.start+plan.end} plan={plan} save={save} counted={data.counted} newPeriod={()=>setWizard(true)}/>
   <section className="ma-card ma-pkg">
    {Object.keys(groupNames).map(g=>{const list=plan.items.filter(i=>(i.group||'content')===g);return list.length?<div key={g}><h4>{groupNames[g]}</h4><ul className="ma-rows">{list.map(i=><Row key={i.id} item={i} save={save} open={()=>setPanel(i.id)} undo={(it,before,n)=>setToast({text:`${it.title}: ${before} → ${before+n}`,item:it.id,before})}/>)}</ul></div>:null})}
    {!plan.items.length&&<small className="ma-muted">Bu dönemde kalem yok.</small>}
    <button type="button" className="button ghost ma-add" onClick={()=>setPanel('new')}><Plus size={15}/> Kalem ekle</button>
   </section>
   {toast&&<div className="ma-toast" role="status"><span>{toast.text}</span>{toast.item&&<button type="button" onClick={async()=>{const t=toast;setToast(null);await save('actual',{item:t.item,value:t.before,note:'Geri alındı'})}}>Geri al</button>}</div>}
-  {(item||panel==='new')&&<ItemPanel key={panel+JSON.stringify(item?[item.used,item.position,item.title]:[])} item={item} index={index} plan={plan} save={save} onClose={()=>setPanel(null)}/>}
+  {(item||panel==='new')&&<ItemPanel key={panel+JSON.stringify(item?[item.used,item.position,item.title,item.growth?.start]:[])} item={item} index={index} plan={plan} save={save} onClose={()=>setPanel(null)}/>}
   {wizard&&<NewPeriod data={data} plan={plan} save={save} onClose={()=>setWizard(false)}/>}
  </>;
 }

@@ -127,3 +127,27 @@ test('Content first published before the period and re-published inside it count
  s.savePeriod(db,'a',{...offer,items:[{title:'Gönderi',mode:'auto',kind:'post',platforms:['instagram'],limit:8}]});
  assert.equal(s.packageView(db,'a','2026-01-10').items[0].used,1);s.recount(db,'a');assert.equal(s.packageView(db,'a','2026-01-10').items[0].used,1);
 });
+
+test('Editing package dates re-counts automatic content for the new window and keeps manual entries',t=>{
+ const db=setup(t);s.savePeriod(db,'a',{...offer,items:s.defaultTemplate.items});
+ const v=()=>s.packageView(db,'a','2026-01-20'),by=title=>v().items.find(i=>i.title===title);
+ db.prepare(`INSERT INTO project_social_accounts VALUES ('a','ig','instagram','ig','',0,'openpost')`).run();
+ const pub=(id,at)=>{db.prepare(`INSERT INTO content_posts VALUES (?,'a','ig','reel','video',?,'Video','published',NULL,?,'',NULL)`).run(id,'r'+id,'m'+id);db.prepare(`INSERT INTO assistant_publications VALUES ('a',?,?,'ig','published',?,'')`).run(id,'r'+id,at)};
+ pub('early','2025-12-30T10:00:00Z');pub('inside','2026-01-05T10:00:00Z');s.recount(db,'a');
+ const reels=s.defaultTemplate.items.find(i=>i.kind==='reel').title,manual=v().items.find(i=>i.mode==='manual');
+ assert.equal(by(reels).used,1);s.setActual(db,'a',manual.id,1,'');
+ const period=v().id;
+ assert.throws(()=>s.setPeriodDates(db,'a',period,{start:'2026-01-01',end:'2026-12-31',from:'2026-01-10',to:'2026-01-05'}));
+ s.setPeriodDates(db,'a',period,{start:'2025-12-01',end:'2026-12-31',from:'2025-12-28',to:'2026-01-24'});
+ assert.equal(v().from,'2025-12-28');assert.equal(by(reels).used,2,'earlier content now inside the package');assert.equal(by(manual.title).used,1,'manual entry kept');
+ s.setPeriodDates(db,'a',period,{start:'2025-12-01',end:'2026-12-31',from:'2026-01-06',to:'2026-01-24'});
+ assert.equal(by(reels).used,0,'content before the new start is released');
+});
+test('Follower target keeps its baseline on edits and accepts a manual baseline',t=>{
+ const db=setup(t);s.savePeriod(db,'a',{...offer,items:s.defaultTemplate.items});
+ const item=()=>s.packageView(db,'a','2026-01-10').items.find(i=>i.mode==='target');
+ s.setBaseline(db,'a',item().id,49);assert.equal(item().opening,49);
+ const {id,...rest}=item();s.updateItem(db,'a',id,{...rest,title:'Takipçi Artışı'});assert.equal(item().opening,49);
+ assert.throws(()=>s.setBaseline(db,'a',id,-1));
+ const other=s.packageView(db,'a','2026-01-10').items.find(i=>i.mode!=='target');assert.throws(()=>s.setBaseline(db,'a',other.id,5));
+});

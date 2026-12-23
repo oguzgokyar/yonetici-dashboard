@@ -141,6 +141,13 @@ export function setActual(db:DatabaseSync,project:string,item:string,value:numbe
  const diff=value-usedOf(db,project,row);
  if(diff)adjustUsage(db,project,item,diff,typeof note==='string'&&note.trim()?note:`Panelden ${diff>0?'+':'−'}${Math.abs(diff)}`);
 }
+/** Follower+subscriber total at package start for a target line; 0 means the first measured package day. */
+export function setBaseline(db:DatabaseSync,project:string,item:string,value:number){
+ const row=ownedItem(db,project,item);
+ if(row.mode!=='target')throw Error('Başlangıç değeri yalnızca hedef kalemlerinde girilir.');
+ if(!count(value))throw Error('Başlangıç 0 veya daha büyük bir sayı olmalı.');
+ db.prepare('UPDATE assistant_period_items SET opening=? WHERE id=?').run(value,row.id);
+}
 export function addItem(db:DatabaseSync,project:string,period:string,input:ItemInput){
  if(!db.prepare('SELECT 1 FROM assistant_periods WHERE id=? AND project_id=?').get(String(period),project))throw Error('Paket dönemi bulunamadı.');
  const n=Number(db.prepare('SELECT count(*) n FROM assistant_period_items WHERE period_id=? AND archived=0').get(period)?.n||0);if(n>=30)throw Error('Bir pakette en fazla 30 kalem olabilir.');
@@ -151,7 +158,7 @@ export function addItem(db:DatabaseSync,project:string,period:string,input:ItemI
 export function updateItem(db:DatabaseSync,project:string,item:string,input:ItemInput){
  const row=ownedItem(db,project,item),i=cleanItem({...input,opening:0});
  const before=db.prepare('SELECT mode,auto_kind,platforms_json FROM assistant_period_items WHERE id=?').get(row.id) as {mode:string;auto_kind:string|null;platforms_json:string};
- db.prepare('UPDATE assistant_period_items SET title=?,note=?,platforms_json=?,mode=?,auto_kind=?,unit=?,grp=?,limit_value=?,opening=CASE WHEN ?=\'target\' THEN 0 ELSE opening END WHERE id=?').run(i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.mode,row.id);
+ db.prepare('UPDATE assistant_period_items SET title=?,note=?,platforms_json=?,mode=?,auto_kind=?,unit=?,grp=?,limit_value=?,opening=CASE WHEN (?=\'target\')<>(mode=\'target\') THEN 0 ELSE opening END WHERE id=?').run(i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.mode,row.id);
  // Matching rules changed: give this line's automatic claims back to the pool and count again.
  if(before.mode!==i.mode||before.auto_kind!==i.kind||before.platforms_json!==JSON.stringify(i.platforms)){
   db.prepare('UPDATE assistant_usage SET item_id=NULL WHERE item_id=? AND delivery_id IS NOT NULL').run(row.id);recount(db,project);
@@ -162,6 +169,19 @@ export function moveItem(db:DatabaseSync,project:string,item:string,dir:number){
  const row=ownedItem(db,project,item),list=periodItems(db,row.period),i=list.findIndex(x=>x.id===row.id),j=i+(dir<0?-1:1);
  if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];
  const set=db.prepare('UPDATE assistant_period_items SET position=? WHERE id=?');list.forEach((x,k)=>set.run(k,x.id));
+}
+/** Change package and service dates. Automatic counts of this period are released and counted again for the new window; manual entries stay. */
+export function setPeriodDates(db:DatabaseSync,project:string,period:string,d:{start:string;end:string;from:string;to:string}){
+ if(!d||![d.start,d.end,d.from,d.to].every(validDay)||d.start>d.from||d.from>d.to||d.to>d.end)throw Error('Tarih sırası: yönetim başlangıcı ≤ paket başlangıcı ≤ paket bitişi ≤ yönetim bitişi.');
+ if(!db.prepare('SELECT 1 FROM assistant_periods WHERE id=? AND project_id=?').get(String(period),project))throw Error('Paket dönemi bulunamadı.');
+ if(db.prepare('SELECT 1 FROM assistant_periods WHERE project_id=? AND id<>? AND period_start<=? AND period_end>=?').get(project,String(period),d.to,d.from))throw Error('Bu tarihler başka bir paket dönemiyle çakışıyor.');
+ db.exec('BEGIN IMMEDIATE');
+ try{
+  db.prepare('UPDATE assistant_periods SET start=?,end=?,period_start=?,period_end=?,cutoff=? WHERE id=?').run(d.start,d.end,d.from,d.to,periodStart(d.from),String(period));
+  db.prepare('UPDATE assistant_usage SET item_id=NULL,period_id=NULL WHERE project_id=? AND period_id=? AND delivery_id IS NOT NULL').run(project,String(period));
+  db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e}
+ recount(db,project);
 }
 export function renamePeriod(db:DatabaseSync,project:string,period:string,name:string){
  if(typeof name!=='string'||!name.trim()||name.length>80)throw Error('Paket adı 1–80 karakter olmalı.');
