@@ -58,6 +58,12 @@ import {
   VisualCategory,
 } from "@/lib/brand-visuals";
 import { referenceModeFromLogoPolicy } from "@/lib/brand-logo-policy";
+import {
+  LOGO_STUDIO_SURFACE_OPTIONS,
+  normalizeLogoStudioSurface,
+  surfaceLabel,
+  type LogoStudioSurface,
+} from "@/lib/brand-logo-surface";
 import { useProjects } from "./projects-context";
 
 // ─────────────────────────────────────────────────────────────
@@ -221,6 +227,7 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
   const [logoTagline, setLogoTagline] = useState("");
   const [logoFontStyle, setLogoFontStyle] = useState<LogoTypographyStyle>("sans");
   const [includeTagline, setIncludeTagline] = useState(false); // Slogan tercihi (Varsayılan: Slogansız)
+  const [logoSurfaceChoice, setLogoSurfaceChoice] = useState<LogoStudioSurface>("brand");
   const [logoCustomPrompt, setLogoCustomPrompt] = useState("");
   const [generatingLogo, setGeneratingLogo] = useState(false);
   const [canvasBgDark, setCanvasBgDark] = useState(false);
@@ -270,6 +277,7 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
             if (p.brandName) setLogoBrandName(p.brandName);
             if (typeof p.includeTagline === "boolean") setIncludeTagline(p.includeTagline);
             if (p.tagline !== undefined) setLogoTagline(p.tagline);
+            if (p.surface) setLogoSurfaceChoice(normalizeLogoStudioSurface(p.surface));
           }
           if (!data.visuals.preferences?.referenceMode) {
             const conceptRes = await fetch(`/api/ai/brand-concept?projectId=${encodeURIComponent(projectId)}`);
@@ -326,6 +334,7 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
           },
           customDirection: logoCustomPrompt.trim() || undefined,
           count,
+          surface: logoSurfaceChoice,
         }),
       });
 
@@ -333,9 +342,15 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
       if (!res.ok || !data.ok) throw new Error(data.message || "Logo üretilemedi.");
 
       setVisuals(data.visuals);
+      const producedCount = Array.isArray(data.concepts) ? data.concepts.length : count;
+      const warned = Array.isArray(data.concepts)
+        ? (data.concepts as GeneratedLogoConcept[]).filter((c) => c.warning).length
+        : 0;
       setStatusMessage({
-        ok: true,
-        text: `✓ ${count > 1 ? `${count} farklı logo alternatifi (A/B/C)` : "Yeni logo konsepti"} başarıyla üretildi!`,
+        ok: warned === 0,
+        text: warned
+          ? `⚠️ ${producedCount} logo üretildi; ${warned} tanesinde zemin tonu istenenle uyuşmadı (kartta uyarı var).`
+          : `✓ ${producedCount > 1 ? `${producedCount} logo alternatifi` : "Yeni logo konsepti"} başarıyla üretildi!`,
       });
     } catch (err) {
       setStatusMessage({
@@ -431,8 +446,8 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
 
       setVisuals(data.visuals);
       setStatusMessage({
-        ok: true,
-        text: `✓ ${spec.title} başarıyla üretildi.`,
+        ok: !data.warning,
+        text: data.warning ? `⚠️ ${spec.title} üretildi. ${data.warning}` : `✓ ${spec.title} başarıyla üretildi.`,
       });
       setDirectionInputsOpen((prev) => ({ ...prev, [type]: false }));
     } catch (err) {
@@ -1053,6 +1068,49 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                 </div>
                 <div style={{ gridColumn: "1 / -1" }}>
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>
+                    Logo Zemini
+                  </label>
+                  <div role="radiogroup" aria-label="Logo zemini" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    {LOGO_STUDIO_SURFACE_OPTIONS.map((option) => {
+                      const active = logoSurfaceChoice === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setLogoSurfaceChoice(option.id)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            fontSize: "11.5px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            border: active ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                            background: active ? "#eef2ff" : option.id === "dark" ? "#1e293b" : "#f8fafc",
+                            color: active ? "#3730a3" : option.id === "dark" ? "#f8fafc" : "#334155",
+                          }}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ fontSize: "10px", color: "#64748b", marginTop: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                    <Info size={11} />
+                    <span>
+                      {logoSurfaceChoice === "both"
+                        ? "Her varyasyon için koyu ve açık zeminli iki sürüm üretilir (en fazla 2 varyasyon)."
+                        : logoSurfaceChoice === "brand"
+                          ? "Marka Stili'ndeki Logo Zemini ayarı kullanılır."
+                          : logoSurfaceChoice === "dark"
+                            ? "Koyu zemin, açık renkli logo (negatif)."
+                            : "Açık zemin, koyu renkli logo (pozitif)."}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>
                     Özel Tasarım Notu (Opsiyonel)
                   </label>
                   <input
@@ -1180,7 +1238,7 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                 <Palette size={32} style={{ margin: "0 auto 10px auto", color: "#94a3b8" }} />
                 <h4 style={{ margin: "0 0 4px 0", fontSize: "14px", color: "#334155" }}>Henüz logo konsepti üretilmedi</h4>
                 <p style={{ margin: 0, fontSize: "12px", maxWidth: "420px", marginInline: "auto" }}>
-                  Yukarıdaki görsel tasarım masasından bir stil ve arketip seçerek "Tekil Konsept Üret" veya "3 Farklı Alternatif Üret" butonuna basın.
+                  Yukarıdaki görsel tasarım masasından bir stil ve arketip seçerek &ldquo;Tekil Konsept Üret&rdquo; veya &ldquo;3 Farklı Alternatif Üret&rdquo; butonuna basın.
                 </p>
               </div>
             ) : (
@@ -1219,7 +1277,11 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                           <div style={{ fontSize: "13px", fontWeight: 700, color: "#1e293b" }}>{concept.title}</div>
                           <div style={{ fontSize: "11px", color: "#64748b" }}>
                             {new Date(concept.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} • {concept.layout}
+                            {concept.surface ? ` • ${surfaceLabel(concept.surface)}` : ""}
                           </div>
+                          {concept.warning && (
+                            <div style={{ fontSize: "10.5px", color: "#b45309", marginTop: "2px" }}>⚠️ {concept.warning}</div>
+                          )}
                         </div>
 
                         <span
@@ -1510,6 +1572,27 @@ export function BrandVisualsTab({ projectId }: { projectId: string }) {
                         />
                         {isSafeZoneActive && (
                           <SafeZoneOverlay type={spec.safeZoneOverlayType} width={spec.width} height={spec.height} />
+                        )}
+                        {item.warning && (
+                          <div
+                            title={item.warning}
+                            style={{
+                              position: "absolute",
+                              left: "8px",
+                              bottom: "8px",
+                              right: "8px",
+                              zIndex: 10,
+                              padding: "4px 8px",
+                              borderRadius: "7px",
+                              background: "rgba(255, 251, 235, 0.95)",
+                              border: "1px solid #fcd34d",
+                              color: "#92400e",
+                              fontSize: "10.5px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            ⚠️ Zemin tonu istenenle uyuşmadı
+                          </div>
                         )}
                         <div style={{ position: "absolute", top: "8px", right: "8px", display: "flex", gap: "6px", zIndex: 10 }}>
                           {spec.safeZoneOverlayType && (
