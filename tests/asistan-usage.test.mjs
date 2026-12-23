@@ -146,8 +146,10 @@ test('Editing package dates re-counts automatic content for the new window and k
 test('Follower target keeps its baseline on edits and accepts a manual baseline',t=>{
  const db=setup(t);s.savePeriod(db,'a',{...offer,items:s.defaultTemplate.items});
  const item=()=>s.packageView(db,'a','2026-01-10').items.find(i=>i.mode==='target');
- s.setBaseline(db,'a',item().id,49);assert.equal(item().opening,49);
- const {id,...rest}=item();s.updateItem(db,'a',id,{...rest,title:'Takipçi Artışı'});assert.equal(item().opening,49);
+ assert.equal(item().baseline,null);s.setBaseline(db,'a',item().id,0);assert.equal(item().baseline,0,'0 is a real baseline (account opened this month)');
+ s.setBaseline(db,'a',item().id,49);assert.equal(item().baseline,49);
+ const {id,...rest}=item();s.updateItem(db,'a',id,{...rest,title:'Takipçi Artışı'});assert.equal(item().baseline,49);
+ s.updateItem(db,'a',id,{...rest,mode:'manual'});assert.equal(s.packageView(db,'a','2026-01-10').items.find(i=>i.id===id).baseline,null,'mode change clears baseline');
  assert.throws(()=>s.setBaseline(db,'a',id,-1));
  const other=s.packageView(db,'a','2026-01-10').items.find(i=>i.mode!=='target');assert.throws(()=>s.setBaseline(db,'a',other.id,5));
 });

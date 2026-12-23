@@ -32,12 +32,14 @@ export function migrateAssistantStore(db:DatabaseSync){
  archived INTEGER NOT NULL DEFAULT 0,legacy_index INTEGER,UNIQUE(period_id,legacy_index));
  CREATE INDEX IF NOT EXISTS assistant_period_items_period ON assistant_period_items(period_id,position);
  `);
+ // Follower+subscriber total at package start for target lines; NULL = first measured package day.
+ if (!db.prepare('PRAGMA table_info(assistant_period_items)').all().some(col=>col.name==='baseline')) db.exec('ALTER TABLE assistant_period_items ADD COLUMN baseline INTEGER');
  if (!db.prepare('PRAGMA table_info(assistant_usage)').all().some(col=>col.name==='item_id')) db.exec('ALTER TABLE assistant_usage ADD COLUMN item_id TEXT REFERENCES assistant_period_items(id) ON DELETE SET NULL');
  // Idempotent: periods created with the fixed 4-slot model get 4 editable lines; existing usage is linked by its old slot index.
  const periods=db.prepare('SELECT id,limits_json,opening_json FROM assistant_periods p WHERE NOT EXISTS (SELECT 1 FROM assistant_period_items i WHERE i.period_id=p.id)').all() as {id:string;limits_json:string;opening_json:string}[];
  for(const p of periods){
   let limits:number[]=[],opening:number[]=[];try{limits=JSON.parse(p.limits_json);opening=JSON.parse(p.opening_json)}catch{}
-  legacy.forEach(([title,kind],i)=>db.prepare('INSERT OR IGNORE INTO assistant_period_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(randomUUID(),p.id,i,title,'','["instagram","facebook","youtube"]',kind?'auto':'manual',kind,'adet','content',Number(limits[i])||0,Number(opening[i])||0,i));
+  legacy.forEach(([title,kind],i)=>db.prepare('INSERT OR IGNORE INTO assistant_period_items(id,period_id,position,title,note,platforms_json,mode,auto_kind,unit,grp,limit_value,opening,archived,legacy_index) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(randomUUID(),p.id,i,title,'','["instagram","facebook","youtube"]',kind?'auto':'manual',kind,'adet','content',Number(limits[i])||0,Number(opening[i])||0,i));
  }
  db.exec(`UPDATE assistant_usage SET item_id=(SELECT i.id FROM assistant_period_items i WHERE i.period_id=assistant_usage.period_id AND i.legacy_index=assistant_usage.kind) WHERE item_id IS NULL AND period_id IS NOT NULL AND kind BETWEEN 0 AND 3`);
 }
@@ -52,7 +54,7 @@ export const itemPlatforms=['instagram','facebook','youtube','pinterest','tiktok
 export const itemModes=['auto','accounts','manual','target'] as const;
 export const itemGroups=['setup','content','growth'] as const;
 export type ItemInput={title:string;note?:string;platforms?:string[];mode:string;kind?:string|null;unit?:string;group?:string;limit:number;opening?:number};
-export type Item={id:string;title:string;note:string;platforms:string[];mode:typeof itemModes[number];kind:string|null;unit:string;group:typeof itemGroups[number];limit:number;opening:number;position:number;archived:boolean};
+export type Item={id:string;title:string;note:string;platforms:string[];mode:typeof itemModes[number];kind:string|null;unit:string;group:typeof itemGroups[number];limit:number;opening:number;baseline:number|null;position:number;archived:boolean};
 export type Plan={name:string;start:string;end:string;from:string;to:string;items?:ItemInput[];limits?:number[];opening?:number[]};
 const legacy=[['Gönderi','post'],['Reels / Shorts','reel'],['Hikâye','story'],['Özel içerik',null]] as const;
 /** Agency offer "Sosyal Medya Temel Paket" (4 weeks). Price is deliberately not part of the customer-facing model. */
@@ -81,7 +83,7 @@ export function cleanItem(x:ItemInput){
  if(!title||title.length>80||note.length>300||!mode||!group||kind===undefined||(mode==='auto'&&!kind)||unit.length>20||!platforms.every(p=>(itemPlatforms as readonly string[]).includes(p))||!count(x.limit)||!count(x.opening??0))throw bad();
  return {title,note,platforms,mode,kind:mode==='target'||mode==='accounts'?null:kind,unit,group,limit:x.limit,opening:mode==='target'?0:x.opening??0};
 }
-const insertItem=(db:DatabaseSync,period:string,position:number,i:ReturnType<typeof cleanItem>,legacyIndex:number|null=null)=>{const id=randomUUID();db.prepare('INSERT INTO assistant_period_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(id,period,position,i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.opening,legacyIndex);return id};
+const insertItem=(db:DatabaseSync,period:string,position:number,i:ReturnType<typeof cleanItem>,legacyIndex:number|null=null)=>{const id=randomUUID();db.prepare('INSERT INTO assistant_period_items(id,period_id,position,title,note,platforms_json,mode,auto_kind,unit,grp,limit_value,opening,archived,legacy_index) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)').run(id,period,position,i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.opening,legacyIndex);return id};
 /** Counting starts at the first package day (see periodStart), so deliveries before saving are included. */
 export function savePeriod(db:DatabaseSync,project:string,p:Plan){
  if(!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||![p.start,p.end,p.from,p.to].every(validDay)||p.start>p.from||p.from>p.to||p.to>p.end)throw Error('Paket tarihleri ve hakları geçersiz.');
@@ -103,9 +105,9 @@ export function savePeriod(db:DatabaseSync,project:string,p:Plan){
 }
 /** Start of a package day in Türkiye time (UTC+3, no DST). */
 export const periodStart=(day:string)=>new Date(`${day}T00:00:00+03:00`).toISOString();
-type ItemRow={id:string;title:string;note:string;platforms_json:string;mode:Item['mode'];auto_kind:string|null;unit:string;grp:Item['group'];limit_value:number;opening:number;position:number;archived:number};
+type ItemRow={id:string;title:string;note:string;platforms_json:string;mode:Item['mode'];auto_kind:string|null;unit:string;grp:Item['group'];limit_value:number;opening:number;baseline:number|null;position:number;archived:number};
 export function periodItems(db:DatabaseSync,period:string,all=false):Item[]{
- return (db.prepare(`SELECT * FROM assistant_period_items WHERE period_id=? ${all?'':'AND archived=0'} ORDER BY position,rowid`).all(period) as unknown as ItemRow[]).map(r=>({id:r.id,title:r.title,note:r.note,platforms:JSON.parse(r.platforms_json),mode:r.mode,kind:r.auto_kind,unit:r.unit,group:r.grp,limit:r.limit_value,opening:r.opening,position:r.position,archived:!!r.archived}));
+ return (db.prepare(`SELECT * FROM assistant_period_items WHERE period_id=? ${all?'':'AND archived=0'} ORDER BY position,rowid`).all(period) as unknown as ItemRow[]).map(r=>({id:r.id,title:r.title,note:r.note,platforms:JSON.parse(r.platforms_json),mode:r.mode,kind:r.auto_kind,unit:r.unit,group:r.grp,limit:r.limit_value,opening:r.opening,baseline:r.baseline??null,position:r.position,archived:!!r.archived}));
 }
 /** First active automatic line for this content type; a matching channel wins, an empty channel list accepts all. */
 export function matchItem(items:Item[],kind:string,platform?:string|null){
@@ -141,12 +143,12 @@ export function setActual(db:DatabaseSync,project:string,item:string,value:numbe
  const diff=value-usedOf(db,project,row);
  if(diff)adjustUsage(db,project,item,diff,typeof note==='string'&&note.trim()?note:`Panelden ${diff>0?'+':'−'}${Math.abs(diff)}`);
 }
-/** Follower+subscriber total at package start for a target line; 0 means the first measured package day. */
-export function setBaseline(db:DatabaseSync,project:string,item:string,value:number){
+/** Follower+subscriber total at package start for a target line (0 allowed); null returns to the first measured package day. */
+export function setBaseline(db:DatabaseSync,project:string,item:string,value:number|null){
  const row=ownedItem(db,project,item);
  if(row.mode!=='target')throw Error('Başlangıç değeri yalnızca hedef kalemlerinde girilir.');
- if(!count(value))throw Error('Başlangıç 0 veya daha büyük bir sayı olmalı.');
- db.prepare('UPDATE assistant_period_items SET opening=? WHERE id=?').run(value,row.id);
+ if(value!==null&&!count(value))throw Error('Başlangıç 0 veya daha büyük bir sayı olmalı.');
+ db.prepare('UPDATE assistant_period_items SET baseline=? WHERE id=?').run(value,row.id);
 }
 export function addItem(db:DatabaseSync,project:string,period:string,input:ItemInput){
  if(!db.prepare('SELECT 1 FROM assistant_periods WHERE id=? AND project_id=?').get(String(period),project))throw Error('Paket dönemi bulunamadı.');
@@ -158,7 +160,7 @@ export function addItem(db:DatabaseSync,project:string,period:string,input:ItemI
 export function updateItem(db:DatabaseSync,project:string,item:string,input:ItemInput){
  const row=ownedItem(db,project,item),i=cleanItem({...input,opening:0});
  const before=db.prepare('SELECT mode,auto_kind,platforms_json FROM assistant_period_items WHERE id=?').get(row.id) as {mode:string;auto_kind:string|null;platforms_json:string};
- db.prepare('UPDATE assistant_period_items SET title=?,note=?,platforms_json=?,mode=?,auto_kind=?,unit=?,grp=?,limit_value=?,opening=CASE WHEN (?=\'target\')<>(mode=\'target\') THEN 0 ELSE opening END WHERE id=?').run(i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.mode,row.id);
+ db.prepare('UPDATE assistant_period_items SET title=?,note=?,platforms_json=?,mode=?,auto_kind=?,unit=?,grp=?,limit_value=?,opening=CASE WHEN ?=\'target\' THEN 0 ELSE opening END,baseline=CASE WHEN (?=\'target\')<>(mode=\'target\') THEN NULL ELSE baseline END WHERE id=?').run(i.title,i.note,JSON.stringify(i.platforms),i.mode,i.kind,i.unit,i.group,i.limit,i.mode,i.mode,row.id);
  // Matching rules changed: give this line's automatic claims back to the pool and count again.
  if(before.mode!==i.mode||before.auto_kind!==i.kind||before.platforms_json!==JSON.stringify(i.platforms)){
   db.prepare('UPDATE assistant_usage SET item_id=NULL WHERE item_id=? AND delivery_id IS NOT NULL').run(row.id);recount(db,project);

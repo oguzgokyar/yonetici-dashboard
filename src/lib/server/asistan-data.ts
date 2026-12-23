@@ -74,7 +74,7 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  const planned=new Map<string,Set<string>>();
  for(const r of upcoming){const item=plan&&matchItem(plan.items,contentKind(r.kind,r.format),platformOf.get(r.account));if(item){if(!planned.has(item.id))planned.set(item.id,new Set());planned.get(item.id)!.add(keyOf(r))}}
  const au=audience(db,project,today);
- const growthOf=(i:{mode:string;opening:number})=>plan&&i.mode==='target'?periodGrowth(db,project,plan.from,plan.to<today?plan.to:today,i.opening):null;
+ const growthOf=(i:{mode:string;baseline:number|null})=>plan&&i.mode==='target'?periodGrowth(db,project,plan.from,plan.to<today?plan.to:today,i.baseline):null;
  const pkg=plan?{...plan,items:plan.items.map(i=>{const g=growthOf(i);return {...i,planned:planned.get(i.id)?.size??0,measured:g?.value??null,growth:g}})}:null;
  return {channels,plan:pkg,today,checked:checked?String(checked):null,audience:au};
 }
@@ -83,16 +83,16 @@ export type Growth={value:number|null;start:number|null;current:number|null;day:
 /**
  * Follower+subscriber growth inside the package window, on the same total as the overview card
  * (all selected channels, a day counts only when every channel was measured).
- * start: admin-set baseline (item opening) or, when 0, the first fully measured package day.
+ * start: admin-set baseline (0 allowed) or, when null, the first fully measured package day.
  * current: latest fully measured day up to the package end, so a finished package stays frozen.
  */
-export function periodGrowth(db:DatabaseSync,project:string,from:string,to:string,baseline=0):Growth|null{
+export function periodGrowth(db:DatabaseSync,project:string,from:string,to:string,baseline:number|null=null):Growth|null{
  const ids=sources(db,project).filter(a=>a.selected).map(a=>a.id);if(!ids.length)return null;
  const rows=db.prepare('SELECT account_id id,day,payload FROM assistant_daily_metrics WHERE project_id=? AND days=30 AND day>=? AND day<=?').all(project,from,to) as {id:string;day:string;payload:string}[];
  const at=new Map<string,Map<string,number>>();
  for(const r of rows){if(!ids.includes(r.id))continue;let v:unknown;try{v=JSON.parse(r.payload).followers}catch{continue}if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0)continue;if(!at.has(r.day))at.set(r.day,new Map());at.get(r.day)!.set(r.id,v)}
  const full=[...at.entries()].filter(([,m])=>ids.every(id=>m.has(id))).map(([day,m])=>({day,total:ids.reduce((n,id)=>n+m.get(id)!,0)})).sort((x,y)=>x.day.localeCompare(y.day));
- const last=full[full.length-1]??null,start=baseline>0?baseline:full[0]?.total??null,current=last?.total??null;
+ const last=full[full.length-1]??null,start=baseline??full[0]?.total??null,current=last?.total??null;
  return {value:start!=null&&current!=null?current-start:null,start,current,day:last?.day??null};
 }
 const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
