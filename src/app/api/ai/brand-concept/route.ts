@@ -1,6 +1,8 @@
 import { BrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
 import { lockedPaletteInstruction, lockedPaletteOverrides } from "@/lib/brand-logo-policy";
-import type { MediaInput } from "@/lib/server/cliproxy-creative";
+import { conceptSurfaceInstruction, preserveSurfaceFields, resolveEffectiveSurface } from "@/lib/brand-logo-surface";
+import { loadMedia, type MediaInput } from "@/lib/server/cliproxy-creative";
+import { ensureLogoSurfaceSample } from "@/lib/server/logo-surface";
 import { completeText, parseJsonResponse } from "@/lib/server/cliproxy-text";
 import { getDatabase } from "@/lib/server/database";
 
@@ -31,8 +33,13 @@ export async function POST(request: Request) {
   const brand = JSON.parse(row.brand_json) as Record<string, string>;
   const existingConcept = normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}"));
   const logoPolicy = existingConcept.logoPolicy || "keep";
-  const lockedColors = lockedPaletteOverrides(logoPolicy, existingConcept, brand);
-  const lockText = lockedPaletteInstruction(lockedColors);
+  const { sample: logoSurfaceSample } = await ensureLogoSurfaceSample(brand.logo, existingConcept.logoSurfaceSample, loadMedia);
+  const effectiveSurface = resolveEffectiveSurface(existingConcept.logoSurface, logoSurfaceSample);
+  const lockedColors = lockedPaletteOverrides(logoPolicy, existingConcept, brand, effectiveSurface);
+  const lockText = [lockedPaletteInstruction(lockedColors), conceptSurfaceInstruction(effectiveSurface, logoSurfaceSample)]
+    .filter(Boolean)
+    .join("\n");
+  const surfaceFields = { logoSurface: existingConcept.logoSurface, logoSurfaceSample };
   const warnings: string[] = [];
 
   try {
@@ -115,6 +122,7 @@ JSON Şeması:
         ...item,
         ...lockedColors,
         logoPolicy,
+        ...surfaceFields,
         updatedAt: new Date().toISOString(),
       }));
       return Response.json({ ok: true, alternatives, model });
@@ -152,7 +160,7 @@ JSON Şeması:
             baseUrl,
             apiKey,
             model: imgModel,
-            prompt: `Brand design system and visual style guideline sheet for '${brand.brandName || "Atölye"}'. A clean graphic design poster layout showing: color swatches (${parsed.groundColor || "#FAFAFA"}, ${parsed.primaryColor}, ${parsed.secondaryColor}, ${parsed.accentColor}), modern bold typography hierarchy sample, UI design components, minimal icons, and visual texture inspiration. Graphic design presentation, brand identity board, clean editorial layout, crisp vector aesthetics.${boardReferences.length ? " The attached image is the official brand logo: show it once, unchanged, in the top-left header of the board. Do NOT redraw, recolor or re-letter it; derive the board's mood from it." : ""}`,
+            prompt: `Brand design system and visual style guideline sheet for '${brand.brandName || "Atölye"}'. A clean graphic design poster layout on a ${effectiveSurface} background showing: color swatches (${parsed.groundColor || "#FAFAFA"}, ${parsed.primaryColor}, ${parsed.secondaryColor}, ${parsed.accentColor}), modern bold typography hierarchy sample, UI design components, minimal icons, and visual texture inspiration. Graphic design presentation, brand identity board, clean editorial layout, crisp vector aesthetics.${effectiveSurface === "dark" ? " The board is a dark-mode identity: dark ground, light typography; keep the logo light-on-dark." : ""}${boardReferences.length ? " The attached image is the official brand logo: show it once, unchanged, in the top-left header of the board. Do NOT redraw, recolor or re-letter it; derive the board's mood from it." : ""}`,
             ratio: "1:1",
             references: boardReferences.length ? boardReferences : undefined,
           });
@@ -177,6 +185,7 @@ JSON Şeması:
       ...parsed,
       ...lockedColors,
       logoPolicy,
+      ...surfaceFields,
       sampleVisualUrl: sampleVisualUrl || undefined,
       updatedAt: new Date().toISOString(),
     });
@@ -191,8 +200,13 @@ JSON Şeması:
 export async function PUT(request: Request) {
   const input = await request.json() as { projectId?: string; concept?: Partial<BrandConcept> };
   if (!input.projectId || !input.concept) return Response.json({ ok: false, message: "Proje ve konsept gerekli." }, { status: 400 });
-  if (!project(input.projectId)) return Response.json({ ok: false, message: "Proje bulunamadı." }, { status: 404 });
-  const concept = normalizeBrandConcept({ ...input.concept, updatedAt: new Date().toISOString() });
+  const row = project(input.projectId);
+  if (!row) return Response.json({ ok: false, message: "Proje bulunamadı." }, { status: 404 });
+  const existing = normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}"));
+  const concept = normalizeBrandConcept({
+    ...(preserveSurfaceFields(input.concept as Record<string, unknown>, existing) as Partial<BrandConcept>),
+    updatedAt: new Date().toISOString(),
+  });
   getDatabase().prepare("UPDATE projects SET brand_concept_json = ? WHERE id = ?").run(JSON.stringify(concept), input.projectId);
   return Response.json({ ok: true, concept });
 }

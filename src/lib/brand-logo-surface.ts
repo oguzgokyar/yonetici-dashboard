@@ -168,6 +168,30 @@ export function surfaceLabel(surface: EffectiveSurface): string {
   return surface === "dark" ? "Koyu zemin" : "Açık zemin";
 }
 
+/** Marka Stili (konsept) üretimine eklenen zemin talimatı (Türkçe). */
+export function conceptSurfaceInstruction(surface: EffectiveSurface, sample: LogoSurfaceSample | undefined | null): string {
+  if (surface === "dark") {
+    const bg = sample?.surface === "dark" && sample.backgroundHex ? sample.backgroundHex : DEFAULT_DARK_GROUND;
+    return `LOGO ZEMİNİ: KOYU ZEMİN. Resmî logo koyu zemin üzerinde açık renkli (negatif). groundColor koyu olmalı (logonun zemini ${bg} veya ona yakın bir koyu ton); yapı ve metinler açık tonlu olmalı. Açık/krem zemin önerme.`;
+  }
+  return `LOGO ZEMİNİ: AÇIK ZEMİN. Resmî logo açık zemin üzerinde koyu renkli (pozitif). groundColor açık ve ferah olmalı; metinler koyu tonlu.`;
+}
+
+/**
+ * Konsept kaydı/üretiminde zemin alanlarını korur: logoSurface yalnız açıkça gönderilirse değişir,
+ * logoSurfaceSample sunucuya aittir ve istemciden gelen değerle ezilmez.
+ */
+export function preserveSurfaceFields<T extends Record<string, unknown>>(
+  next: T,
+  existing: { logoSurface?: unknown; logoSurfaceSample?: unknown } | null | undefined,
+): T & { logoSurface?: unknown; logoSurfaceSample?: unknown } {
+  const out: Record<string, unknown> = { ...next };
+  if (next.logoSurface === undefined && existing?.logoSurface !== undefined) out.logoSurface = existing.logoSurface;
+  if (existing?.logoSurfaceSample !== undefined) out.logoSurfaceSample = existing.logoSurfaceSample;
+  else delete out.logoSurfaceSample;
+  return out as T & { logoSurface?: unknown; logoSurfaceSample?: unknown };
+}
+
 /** 60-30-10 renk sözleşmesi; koyu zeminde yapı/tipografi rengi açık ön plana çekilir. */
 export function colorContractLine(
   colors: SurfaceColors,

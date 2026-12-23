@@ -141,3 +141,21 @@ test('colorContractLine: dark uses light foreground, light keeps 60-30-10', () =
   const light = m.colorContractLine({ surface: 'light', background: '#E5E2DD' }, pal);
   assert.equal(light, 'Color Contract: 60% Ground #E5E2DD, 30% Structure #5A6168, 10% Primary Action #3A3F44, Accent Highlight #C29B38.');
 });
+
+test('conceptSurfaceInstruction: dark asks for dark ground, light keeps airy ground', () => {
+  const m = surface();
+  const dark = m.conceptSurfaceInstruction('dark', { surface: 'dark', backgroundHex: '#1F2428', foregroundHex: '#F2F2F2' });
+  assert.match(dark, /KOYU ZEMİN/);
+  assert.match(dark, /#1F2428/);
+  assert.match(dark, /açık tonlu/);
+  const light = m.conceptSurfaceInstruction('light', undefined);
+  assert.match(light, /AÇIK ZEMİN/);
+});
+
+test('preserveSurfaceFields keeps logoSurface/sample from existing concept', () => {
+  const m = surface();
+  const existing = { logoSurface: 'dark', logoSurfaceSample: { surface: 'dark', backgroundHex: '#1F2428' } };
+  assert.deepEqual(m.preserveSurfaceFields({ summary: 'x' }, existing), { summary: 'x', logoSurface: 'dark', logoSurfaceSample: existing.logoSurfaceSample });
+  assert.equal(m.preserveSurfaceFields({ logoSurface: 'light' }, existing).logoSurface, 'light');
+  assert.equal(m.preserveSurfaceFields({ logoSurfaceSample: { surface: 'light' } }, existing).logoSurfaceSample.surface, 'dark');
+});
