@@ -151,6 +151,19 @@ export function brandKit(db:DatabaseSync,project:string){
  return {name:text(brand.brandName)||row.name,logo:!!text(brand.logo),industry:text(brand.industry),description:text(brand.description)||text(concept.summary),info,colors,gallery,value};
 }
 export type BrandKit=NonNullable<ReturnType<typeof brandKit>>;
+/** Brand colour is used for text/bars on white, so skip very light ones. */
+function readable(hex:string){let h=hex.slice(1);if(h.length<6)h=h.slice(0,3).split('').map(c=>c+c).join('');const [r,g,b]=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return 0.2126*r+0.7152*g+0.0722*b<0.45}
+/** Compact summary for the "Markalarım" cards: only measured values, missing ones stay null. */
+export function brandCard(db:DatabaseSync,brand:{id:string;name:string}){
+ const kit=brandKit(db,brand.id),view=overview(db,brand.id,30),plan=view.plan;
+ const measured=view.channels.filter(c=>c.stats);
+ const views=measured.length&&measured.every(c=>c.stats?.views!=null)?measured.reduce((n,c)=>n+(c.stats?.views??0),0):null;
+ const delivered=plan?plan.items.filter(i=>i.mode!=='target'&&i.mode!=='accounts').reduce((a,i)=>({used:a.used+Math.min(i.used??0,i.limit),limit:a.limit+i.limit}),{used:0,limit:0}):null;
+ return {...brand,name:kit?.name||brand.name,logo:!!kit?.logo,industry:kit?.industry||'',color:kit?.colors.find(c=>readable(c.value))?.value||null,
+  platforms:[...new Set(view.channels.map(c=>c.platform))],followers:view.audience.total,views,
+  plan:plan?{name:plan.name,from:plan.from,to:plan.to,active:plan.active,remaining:plan.remaining,used:delivered?.used??0,limit:delivered?.limit??0}:null};
+}
+export type BrandCard=ReturnType<typeof brandCard>;
 export function brandVisualUrl(db:DatabaseSync,project:string,key:string){
  const row=brandRow(db,project);if(!row)return null;
  if(key==='logo')return text(obj(row.brand_json).logo)||null;

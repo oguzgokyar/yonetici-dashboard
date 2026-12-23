@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {getDatabase} from '@/lib/server/database';
 import {isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink,normalizeBrandName} from '@/lib/server/asistan-access';
-import {overview,avatarUrl,brandKit,brandVisualUrl} from '@/lib/server/asistan-data';
+import {overview,avatarUrl,brandKit,brandVisualUrl,brandCard} from '@/lib/server/asistan-data';
 
 const production=process.env.NODE_ENV!=='development';
 const cookie=production?'__Host-marka-asistani':'mm-asistan-local';
@@ -21,7 +21,7 @@ export async function GET(req:NextRequest){
  if(!uid)return reply({error:'Giriş gerekli.'},401);
  const q=req.nextUrl.searchParams,id=q.get('project');
  const brands=listAssistantBrands(db,uid);
- if(!id)return reply({brands});
+ if(!id)return reply({brands,cards:brands.map(b=>{try{return brandCard(db,b)}catch{return null}}).filter(Boolean)});
  try{requireAssistantBrand(db,uid,id)}catch{return forbidden()}
  const visual=q.get('visual');
  if(visual!=null){

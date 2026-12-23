@@ -1,12 +1,34 @@
 "use client";
 import {useState} from 'react';
 import Image from 'next/image';
-import {BadgeCheck,Palette,ImageIcon,Target,CalendarRange,Download,ChevronRight} from 'lucide-react';
-import type {BrandKit} from '@/lib/server/asistan-data';
+import {BadgeCheck,Palette,ImageIcon,Target,CalendarRange,Download,ChevronRight,Instagram,Youtube,Facebook,ArrowRight} from 'lucide-react';
+import type {BrandKit,BrandCard} from '@/lib/server/asistan-data';
 const src=(project:string,key:string,size?:'s')=>`/api/asistan?project=${encodeURIComponent(project)}&visual=${key}${size?'&size=s':''}`;
 function Logo({kit,project}:{kit:BrandKit;project:string}){
  const [broken,setBroken]=useState(false);
  return <span className="ma-logo">{kit.logo&&!broken?<Image width={64} height={64} unoptimized alt={kit.name+' logosu'} src={src(project,'logo','s')} onError={()=>setBroken(true)}/>:<b>{kit.name.slice(0,1).toLocaleUpperCase('tr-TR')}</b>}</span>;
+}
+const channelIcon:Record<string,typeof Instagram>={instagram:Instagram,youtube:Youtube,facebook:Facebook};
+const channelName:Record<string,string>={instagram:'Instagram',youtube:'YouTube',facebook:'Facebook'};
+const num=(n:number|null)=>n==null?'—':n.toLocaleString('tr-TR');
+const shortDate=(s:string)=>new Date(s+'T12:00:00Z').toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
+function CardLogo({c}:{c:BrandCard}){
+ const [broken,setBroken]=useState(false);
+ return <span className="ma-bc-logo">{c.logo&&!broken?<Image width={56} height={56} unoptimized alt={c.name+' logosu'} src={src(c.id,'logo','s')} onError={()=>setBroken(true)}/>:<b>{c.name.slice(0,1).toLocaleUpperCase('tr-TR')}</b>}</span>;
+}
+export function BrandCards({cards}:{cards:BrandCard[]}){
+ return <div className="ma-bc-grid">{cards.map(c=>{
+  const p=c.plan,pct=p&&p.limit?Math.min(100,Math.round(p.used/p.limit*100)):0;
+  return <a key={c.id} className="ma-bc" href={'/markalar/'+encodeURIComponent(c.id)} style={c.color?{['--bc' as string]:c.color}:undefined}>
+   <span className="ma-bc-band" aria-hidden/>
+   <div className="ma-bc-head"><CardLogo c={c}/><div className="ma-grow"><h3>{c.name}</h3>{c.industry&&<p>{c.industry}</p>}</div>
+    {c.platforms.length>0&&<span className="ma-bc-ch">{c.platforms.map(x=>{const I=channelIcon[x];return I?<I key={x} size={15} aria-label={channelName[x]}/>:null})}</span>}</div>
+   <div className="ma-bc-stats"><div><strong>{num(c.followers)}</strong><span>Takipçi & abone</span></div><div><strong>{num(c.views)}</strong><span>Görüntülenme · 30 gün</span></div></div>
+   {p?<div className="ma-bc-plan"><div><span>{p.name}</span><small>{p.active?`${Math.round(p.remaining)} gün kaldı`:`${shortDate(p.from)} – ${shortDate(p.to)}`}</small></div>
+    {p.limit>0&&<><div className="ma-bc-bar"><i style={{width:pct+'%'}}/></div><small>{p.used} / {p.limit} içerik hazır</small></>}</div>
+    :<div className="ma-bc-plan"><small>Aktif paket yok</small></div>}
+   <span className="ma-bc-open">Markayı aç <ArrowRight size={15}/></span>
+  </a>})}</div>;
 }
 export function Welcome({kit,project,go}:{kit:BrandKit;project:string;go:()=>void}){
  const hour=Number(new Date().toLocaleString('en-US',{hour:'numeric',hour12:false,timeZone:'Europe/Istanbul'}));
