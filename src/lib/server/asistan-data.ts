@@ -6,9 +6,9 @@ import {dayTR,packageView,reconcile} from './asistan-store';
 import {brandLogin} from './asistan-access';
 
 type Stats=Awaited<ReturnType<typeof fetchProjectAnalytics>>;
-export type Source={platform:string;id:string;name:string;profile:string;selected:number;state:string|null;checked:string|null};
+export type Source={platform:string;id:string;name:string;profile:string;picture:string;selected:number;state:string|null;checked:string|null};
 export function sources(db:DatabaseSync,project:string){
- return db.prepare(`SELECT a.integration_id id,a.identifier platform,a.name,a.profile,s.state,s.checked_at checked,s.account_id IS NOT NULL selected FROM project_social_accounts a LEFT JOIN assistant_sources s ON s.project_id=a.project_id AND s.account_id=a.integration_id AND s.platform=a.identifier WHERE a.project_id=? AND a.identifier IN ('instagram','youtube','facebook') AND a.service='openpost' AND a.disabled=0 ORDER BY a.identifier, selected DESC,a.name`).all(project) as Source[];
+ return db.prepare(`SELECT a.integration_id id,a.identifier platform,a.name,a.profile,a.picture,s.state,s.checked_at checked,s.account_id IS NOT NULL selected FROM project_social_accounts a LEFT JOIN assistant_sources s ON s.project_id=a.project_id AND s.account_id=a.integration_id AND s.platform=a.identifier WHERE a.project_id=? AND a.identifier IN ('instagram','youtube','facebook') AND a.service='openpost' AND a.disabled=0 ORDER BY a.identifier, selected DESC,a.name`).all(project) as Source[];
 }
 export function selectSource(db:DatabaseSync,project:string,platform:string,id:string){
  if(!['instagram','youtube'].includes(platform))throw Error('Kanal desteklenmiyor.');
@@ -60,7 +60,7 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  const channels=accounts.map(a=>{
  const stats=a.selected&&today>=start&&today<=end?snapshot(db,project,a.id,days,start,end):null;
  const posts=visible.filter(r=>r.account===a.id).map(r=>{const m=stats?.measures.find(i=>i.publicationId===r.remote);return {id:r.id,title:r.title,format:r.format,platform:a.platform,at:r.at,state:r.state,url:r.url,views:m?.views??null,likes:m?.likes??null,comments:m?.comments??null}});
- return {platform:a.platform,name:a.name,profile:a.profile,posts,state:a.state,checked:a.checked,stats:stats?{...stats,measures:undefined}:null};
+ return {platform:a.platform,name:a.name,profile:a.profile,avatar:/^https?:\/\//i.test(a.picture||''),posts,state:a.state,checked:a.checked,stats:stats?{...stats,measures:undefined}:null};
  });
  const checked=db.prepare('SELECT checked_at FROM assistant_runs WHERE project_id=?').get(project)?.checked_at;
  const spent=new Set(db.prepare('SELECT delivery_id FROM assistant_usage WHERE project_id=? AND delivery_id IS NOT NULL').all(project).map(row=>row.delivery_id));
@@ -69,6 +69,7 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  return {channels,plan,today,planned,checked:checked?String(checked):null};
 }
 export type Overview=ReturnType<typeof overview>;
+export function avatarUrl(db:DatabaseSync,project:string,index:number){const a=sources(db,project)[index];return a&&/^https?:\/\//i.test(a.picture||'')?a.picture:null}
 export function adminData(db:DatabaseSync,project:string){
  const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
  const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number}[];

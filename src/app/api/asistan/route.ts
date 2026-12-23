@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {getDatabase} from '@/lib/server/database';
 import {isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink,normalizeBrandName} from '@/lib/server/asistan-access';
-import {overview} from '@/lib/server/asistan-data';
+import {overview,avatarUrl} from '@/lib/server/asistan-data';
 
 const production=process.env.NODE_ENV!=='development';
 const cookie=production?'__Host-marka-asistani':'mm-asistan-local';
@@ -24,6 +24,18 @@ export async function GET(req:NextRequest){
  if(!id)return reply({brands});
  try{requireAssistantBrand(db,uid,id)}catch{return forbidden()}
  const view=overview(db,id,q.get('days')==='7'?7:30);
+ const avatar=q.get('avatar');
+ if(avatar!=null){
+ const url=/^\d{1,2}$/.test(avatar)?avatarUrl(db,id,Number(avatar)):null;
+ if(!url)return new Response(null,{status:404,headers});
+ try{
+ const res=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'follow'});
+ if(!res.ok||!/^image\//i.test(res.headers.get('content-type')||''))throw Error();
+ const bytes=Buffer.from(await res.arrayBuffer());if(bytes.length>5e6)throw Error();
+ const buffer=await sharp(bytes).resize(96,96,{fit:'cover'}).webp().toBuffer();
+ return new Response(new Uint8Array(buffer),{headers:{...headers,'Content-Type':'image/webp'}});
+ }catch{return new Response(null,{status:404,headers})}
+ }
  const cover=q.get('cover');
  if(cover){
  const missing=()=>new Response(null,{status:404,headers});
