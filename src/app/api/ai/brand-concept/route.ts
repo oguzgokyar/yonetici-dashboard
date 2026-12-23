@@ -18,7 +18,22 @@ export async function GET(request: Request) {
   if (!projectId) return Response.json({ ok: false, message: "Proje gerekli." }, { status: 400 });
   const row = project(projectId);
   if (!row) return Response.json({ ok: false, message: "Proje bulunamadı." }, { status: 404 });
-  return Response.json({ ok: true, concept: normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}")) });
+  const concept = normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}"));
+  const sample = await refreshLogoSurfaceSample(projectId, row, concept);
+  return Response.json({ ok: true, concept: normalizeBrandConcept({ ...concept, logoSurfaceSample: sample }) });
+}
+
+/** Resmî logonun zemin ölçümünü günceller (logo değiştiyse) ve yalnız bu alanı kaydeder. */
+async function refreshLogoSurfaceSample(projectId: string, row: ProjectRow, concept: BrandConcept) {
+  const brand = JSON.parse(row.brand_json || "{}") as Record<string, string>;
+  const { sample, changed } = await ensureLogoSurfaceSample(brand.logo, concept.logoSurfaceSample, loadMedia);
+  if (changed) {
+    const raw = JSON.parse(row.brand_concept_json || "{}") as Record<string, unknown>;
+    if (sample) raw.logoSurfaceSample = sample;
+    else delete raw.logoSurfaceSample;
+    getDatabase().prepare("UPDATE projects SET brand_concept_json = ? WHERE id = ?").run(JSON.stringify(raw), projectId);
+  }
+  return sample;
 }
 
 export async function POST(request: Request) {
@@ -203,8 +218,9 @@ export async function PUT(request: Request) {
   const row = project(input.projectId);
   if (!row) return Response.json({ ok: false, message: "Proje bulunamadı." }, { status: 404 });
   const existing = normalizeBrandConcept(JSON.parse(row.brand_concept_json || "{}"));
+  const freshSample = await refreshLogoSurfaceSample(input.projectId, row, existing);
   const concept = normalizeBrandConcept({
-    ...(preserveSurfaceFields(input.concept as Record<string, unknown>, existing) as Partial<BrandConcept>),
+    ...(preserveSurfaceFields(input.concept as Record<string, unknown>, { ...existing, logoSurfaceSample: freshSample }) as Partial<BrandConcept>),
     updatedAt: new Date().toISOString(),
   });
   getDatabase().prepare("UPDATE projects SET brand_concept_json = ? WHERE id = ?").run(JSON.stringify(concept), input.projectId);

@@ -23,6 +23,13 @@ import {
 import { BrandConcept, normalizeBrandConcept } from "@/lib/brand-concept";
 import { mergeImportedBrand } from "@/lib/brand-merge";
 import { LOGO_POLICY_OPTIONS, normalizeLogoPolicy } from "@/lib/brand-logo-policy";
+import {
+  LOGO_SURFACE_OPTIONS,
+  normalizeLogoSurface,
+  resolveEffectiveSurface,
+  resolveSurfaceColors,
+  surfaceLabel,
+} from "@/lib/brand-logo-surface";
 import { BrandProfile, useProjects } from "./projects-context";
 import { BrandVisualsTab } from "./brand-visuals-tab";
 
@@ -84,6 +91,23 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       setConcept(normalizeBrandConcept(project.brandConcept));
     }
   }, [project]);
+
+  // Resmî logonun zemin ölçümünü (koyu/açık) sunucudan tazele; yalnız örnek alanını günceller.
+  const projectLogo = project?.brand.logo || "";
+  useEffect(() => {
+    if (!projectLogo) return;
+    let cancelled = false;
+    fetch(`/api/ai/brand-concept?projectId=${encodeURIComponent(projectId)}`)
+      .then((response) => response.json())
+      .then((body: { ok?: boolean; concept?: BrandConcept }) => {
+        if (cancelled || !body.ok || !body.concept) return;
+        setConcept((current) => normalizeBrandConcept({ ...current, logoSurfaceSample: body.concept?.logoSurfaceSample }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, projectLogo]);
 
   if (!ready || !project) return <div className="overview-loading" />;
 
@@ -208,6 +232,8 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       ...alt,
       sampleVisualUrl: concept.sampleVisualUrl || alt.sampleVisualUrl,
       logoPolicy: concept.logoPolicy,
+      logoSurface: concept.logoSurface,
+      logoSurfaceSample: concept.logoSurfaceSample,
     });
     setConcept(nextConcept);
     const nextBrand: BrandProfile = {
@@ -264,7 +290,14 @@ export function BrandSettings({ projectId }: { projectId: string }) {
       if (!response.ok || !body.ok || !body.brand) throw new Error(body.message || "Marka bilgileri alınamadı.");
       const { brandConcept, ...foundBrand } = body.brand;
       const { nextBrand, filledCount, updatedCount } = mergeImportedBrand(form, foundBrand, overwriteOnImport);
-      const nextConcept = brandConcept ? normalizeBrandConcept({ ...brandConcept, logoPolicy: concept.logoPolicy }) : concept;
+      const nextConcept = brandConcept
+        ? normalizeBrandConcept({
+            ...brandConcept,
+            logoPolicy: concept.logoPolicy,
+            logoSurface: concept.logoSurface,
+            logoSurfaceSample: concept.logoSurfaceSample,
+          })
+        : concept;
       setForm(nextBrand);
       setConcept(nextConcept);
       await updateProject(projectId, { brand: nextBrand, brandConcept: nextConcept });
@@ -297,6 +330,10 @@ export function BrandSettings({ projectId }: { projectId: string }) {
   const completeness = Math.round((completed / fields.length) * 100);
 
   const logoPolicy = normalizeLogoPolicy(concept.logoPolicy);
+  const logoSurface = normalizeLogoSurface(concept.logoSurface);
+  const logoSurfaceSample = concept.logoSurfaceSample;
+  const effectiveLogoSurface = resolveEffectiveSurface(logoSurface, logoSurfaceSample);
+  const surfaceColors = resolveSurfaceColors(effectiveLogoSurface, concept.groundColor, logoSurfaceSample);
   const groundColor = concept.groundColor || "#FDFBF7";
   const primaryColor = concept.primaryColor || form.primaryColor || "#FF6B35";
   const secondaryColor = concept.secondaryColor || form.secondaryColor || "#0F4C81";
@@ -900,6 +937,117 @@ export function BrandSettings({ projectId }: { projectId: string }) {
                   <p style={{ margin: 0, fontSize: "11px", color: "#475569" }}>
                     🔒 Renk paleti kilitli: Stil panosu ve Stil Sihirbazı bu renkleri değiştirmez; elle düzenleyebilirsiniz.
                   </p>
+                )}
+              </div>
+              {/* LOGO ZEMİNİ (KOYU / AÇIK) */}
+              <div
+                style={{
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "14px",
+                  padding: "16px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                  <strong style={{ fontSize: "13px", color: "#0f172a" }}>Logo Zemini</strong>
+                  <span style={{ fontSize: "11px", fontWeight: 600, color: "#475569" }}>
+                    Görsellerde: {surfaceLabel(effectiveLogoSurface)}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: "12px", alignItems: "stretch", flexWrap: "wrap" }}>
+                  <div style={{ flex: "1 1 320px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "8px" }}>
+                    {LOGO_SURFACE_OPTIONS.map((option) => {
+                      const active = logoSurface === option.id;
+                      const detected =
+                        option.id === "auto"
+                          ? logoSurfaceSample
+                            ? `${surfaceLabel(logoSurfaceSample.surface)} algılandı${logoSurfaceSample.confident === false ? " (belirsiz)" : ""}`
+                            : form.logo
+                              ? "İlk üretimde ölçülür"
+                              : "Logo yok → Açık zemin"
+                          : option.description;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => void saveConcept({ ...concept, logoSurface: option.id })}
+                          style={{
+                            padding: "10px",
+                            borderRadius: "10px",
+                            border: active ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                            background: active ? "#eef2ff" : "#f8fafc",
+                            color: active ? "#3730a3" : "#334155",
+                            textAlign: "left",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <div style={{ fontSize: "12px", fontWeight: 700 }}>{option.label}</div>
+                          <div style={{ fontSize: "10.5px", color: "#64748b", lineHeight: 1.3, marginTop: "2px" }}>{detected}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {form.logo && (
+                    <div
+                      title="Logonun etkin zemin üzerindeki önizlemesi"
+                      style={{
+                        flex: "0 0 150px",
+                        minHeight: "72px",
+                        borderRadius: "10px",
+                        border: "1px solid #e2e8f0",
+                        background: surfaceColors.background,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: "10px",
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={form.logo} alt="Logo önizleme" style={{ maxWidth: "100%", maxHeight: "56px", objectFit: "contain" }} />
+                    </div>
+                  )}
+                </div>
+                {surfaceColors.paletteMismatch && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "10px",
+                      flexWrap: "wrap",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      background: "#fffbeb",
+                      border: "1px solid #fcd34d",
+                      color: "#92400e",
+                      fontSize: "11.5px",
+                    }}
+                  >
+                    <span>
+                      ⚠️ Paletteki zemin ({concept.groundColor}) {effectiveLogoSurface === "dark" ? "açık" : "koyu"} ama logo{" "}
+                      {effectiveLogoSurface === "dark" ? "koyu" : "açık"} zeminli. Görsellerde {surfaceColors.background} kullanılıyor.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void saveConcept({ ...concept, groundColor: surfaceColors.background })}
+                      style={{
+                        padding: "6px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #d97706",
+                        background: "#ffffff",
+                        color: "#92400e",
+                        fontWeight: 700,
+                        fontSize: "11.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Paleti logoya eşitle
+                    </button>
+                  </div>
                 )}
               </div>
               {/* 4-COLOR DESIGN SYSTEM CARD */}
