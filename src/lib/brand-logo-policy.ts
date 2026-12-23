@@ -1,4 +1,4 @@
-import type { VisualCategory } from "./brand-visuals";
+import type { VisualCategory } from "@/lib/brand-visuals";
 
 export type LogoPolicy = "keep" | "interpret" | "regenerate";
 export type LogoPolicyReferenceMode = "keep" | "evolve" | "none";

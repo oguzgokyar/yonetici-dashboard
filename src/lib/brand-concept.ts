@@ -1,4 +1,5 @@
-import { LogoPolicy, normalizeLogoPolicy } from "./brand-logo-policy";
+import type { LogoPolicy } from "@/lib/brand-logo-policy";
+import { normalizeLogoPolicy } from "@/lib/brand-logo-policy";
 
 export type BrandConcept = {
   summary: string;
