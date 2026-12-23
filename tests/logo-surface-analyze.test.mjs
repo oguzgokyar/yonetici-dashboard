@@ -82,3 +82,24 @@ test('renderWithSurfaceCheck: null render → null', async () => {
   const out = await mod().renderWithSurfaceCheck('light', async () => null, async () => 0);
   assert.equal(out, null);
 });
+
+test('ensureLogoSurfaceSample: cache hit, miss, missing logo, load failure', async () => {
+  const m = mod();
+  const png = await logoOn('#1F2428', '#F2F2F2');
+  let loads = 0;
+  const load = async () => { loads++; return { bytes: png, mimeType: 'image/png' }; };
+  const first = await m.ensureLogoSurfaceSample('/api/assets/a', undefined, load);
+  assert.equal(first.changed, true);
+  assert.equal(first.sample.surface, 'dark');
+  assert.equal(first.sample.logoKey, '/api/assets/a');
+  const hit = await m.ensureLogoSurfaceSample('/api/assets/a', first.sample, load);
+  assert.equal(hit.changed, false);
+  assert.equal(loads, 1);
+  const other = await m.ensureLogoSurfaceSample('/api/assets/b', first.sample, load);
+  assert.equal(other.changed, true);
+  assert.equal(loads, 2);
+  const none = await m.ensureLogoSurfaceSample('', first.sample, load);
+  assert.deepEqual(none, { sample: undefined, changed: true });
+  const fail = await m.ensureLogoSurfaceSample('/api/assets/c', first.sample, async () => null);
+  assert.deepEqual(fail, { sample: undefined, changed: false });
+});

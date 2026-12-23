@@ -31,8 +31,49 @@ import { getDatabase } from "@/lib/server/database";
 import { decryptSecret } from "@/lib/server/secrets";
 import { loadMedia, MediaInput, renderCreative } from "@/lib/server/cliproxy-creative";
 import { completeText } from "@/lib/server/cliproxy-text";
+import type { BrandConcept } from "@/lib/brand-concept";
+import {
+  colorContractLine,
+  lightingLine,
+  normalizeLogoStudioSurface,
+  resolveEffectiveSurface,
+  resolveSurfaceColors,
+  studioSurfaces,
+  surfaceLabel,
+  surfacePromptLines,
+  type EffectiveSurface,
+  type LogoSurfaceSample,
+} from "@/lib/brand-logo-surface";
+import { ensureLogoSurfaceSample, renderWithSurfaceCheck } from "@/lib/server/logo-surface";
 
 export const runtime = "nodejs";
+
+/**
+ * Resmî logonun zemin ölçümünü döndürür; logo değiştiyse yeniden ölçüp konsepte kaydeder.
+ * Yalnızca logoSurfaceSample alanı güncellenir (diğer konsept alanları korunur).
+ */
+async function resolveLogoSurfaceSample(
+  database: ReturnType<typeof getDatabase>,
+  projectId: string,
+  logo: string | undefined,
+  concept: BrandConcept,
+): Promise<LogoSurfaceSample | undefined> {
+  const { sample, changed } = await ensureLogoSurfaceSample(logo, concept.logoSurfaceSample, loadMedia);
+  if (changed) {
+    try {
+      const row = database.prepare("SELECT brand_concept_json FROM projects WHERE id = ?").get(projectId) as
+        | { brand_concept_json?: string }
+        | undefined;
+      const raw = JSON.parse(row?.brand_concept_json || "{}") as Record<string, unknown>;
+      if (sample) raw.logoSurfaceSample = sample;
+      else delete raw.logoSurfaceSample;
+      database.prepare("UPDATE projects SET brand_concept_json = ? WHERE id = ?").run(JSON.stringify(raw), projectId);
+    } catch (error) {
+      console.error("Logo zemini ölçümü kaydedilemedi:", error);
+    }
+  }
+  return sample;
+}
 
 type ProviderRow = {
   base_url: string;
@@ -115,6 +156,7 @@ export async function POST(request: Request) {
         };
         customDirection?: string;
         count?: number;
+        surface?: string;
       };
 
       if (!input.projectId) {
@@ -188,19 +230,29 @@ export async function POST(request: Request) {
       const fontStyle = input.typography?.fontStyle || "sans";
       const typographyMeta = LOGO_TYPOGRAPHY_STYLES.find((t) => t.id === fontStyle) || LOGO_TYPOGRAPHY_STYLES[0];
 
-      const groundColor = concept.groundColor || "#FDFBF7";
       const primaryColor = concept.primaryColor || brand.primaryColor || "#FF6B35";
       const secondaryColor = concept.secondaryColor || brand.secondaryColor || "#0F4C81";
       const accentColor = concept.accentColor || "#FFD166";
       const industry = brand.industry || "Teknoloji & Eğitim";
 
+      // Logo Zemini: Marka ayarı / Koyu / Açık / İkisi de
+      const studioSurfaceChoice = normalizeLogoStudioSurface(input.surface);
+      const logoSurfaceSample = await resolveLogoSurfaceSample(database, input.projectId, brand.logo, concept);
+      const brandSurface = resolveEffectiveSurface(concept.logoSurface, logoSurfaceSample);
+      const surfaces = studioSurfaces(studioSurfaceChoice, brandSurface);
+
       const assetsDir = path.join(process.cwd(), ".data", "assets");
       if (!fs.existsSync(assetsDir)) fs.mkdirSync(assetsDir, { recursive: true });
 
       const generatedConcepts: GeneratedLogoConcept[] = [];
-      const count = Math.min(Math.max(input.count || 1, 1), 3);
+      const count = Math.min(Math.max(input.count || 1, 1), surfaces.length > 1 ? 2 : 3);
+      const jobs = Array.from({ length: count }, (_, i) => surfaces.map((surface) => ({ i, surface }))).flat();
 
-      for (let i = 0; i < count; i++) {
+      for (const job of jobs) {
+        const i = job.i;
+        const surfaceColors = resolveSurfaceColors(job.surface, concept.groundColor, logoSurfaceSample);
+        const groundColor = surfaceColors.background;
+        const surfaceSuffix = surfaces.length > 1 ? ` · ${surfaceLabel(job.surface)}` : "";
         const randomSeed = Math.floor(Math.random() * 900000) + 100000;
         const conceptId = crypto.randomUUID();
         const nowIso = new Date().toISOString();
@@ -230,7 +282,7 @@ ${
               : `Stacked composition: Striking emblem on top, brand name "${brandName}" centered below${hasTagline ? ` and tagline "${tagline}" under brand name` : ' with STRICTLY NO tagline or secondary text'}. (viewBox 0 0 800 800)`
           }
 - Color Palette:
-  * Background fill: ${groundColor}
+  * Background fill: ${groundColor} (${surfaceColors.surface} surface${surfaceColors.surface === "dark" ? `; render ALL text and emblem strokes in light tone ${surfaceColors.foreground}` : "; render text and emblem in dark tones"})
   * Primary brand action color: ${primaryColor}
   * Secondary structural/text color: ${secondaryColor}
   * Accent highlight: ${accentColor}
@@ -275,7 +327,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
 
           generatedConcepts.push({
             id: conceptId,
-            title: `${styleMeta.name} Vektör Logo ${count > 1 ? `#${i + 1}` : ""}`.trim(),
+            title: `${styleMeta.name} Vektör Logo ${count > 1 ? `#${i + 1}` : ""}`.trim() + surfaceSuffix,
             style: styleId,
             engine: "svg_vector",
             layout,
@@ -288,6 +340,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
             svgContent,
             createdAt: nowIso,
             promptUsed: input.customDirection || undefined,
+            surface: job.surface,
           });
         } else {
           // ── GEMINI 3.1 FLASH IMAGE DIFÜZYON MOTORU ──
@@ -309,14 +362,16 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
               ? "round circular stamp seal crest, concentric rings, embossed premium insignia. 1:1 square ratio."
               : "stacked corporate logo: striking emblem positioned above the centered brand name typography. 1:1 square ratio.";
 
-          const promptLayers = [
+          const buildLogoPrompt = (retryInstruction?: string) => [
             `[BRAND GUARDIAN LOGO DESIGN CONTRACT]`,
             `Brand Name: "${brandName}"`,
             hasTagline
               ? `Tagline/Subtitle: "${tagline}"`
               : `MANDATORY NEGATIVE TEXT RULE: ABSOLUTELY NO SLOGAN, NO SUBTITLE, NO MOTTO, NO EXTRA TEXT. Render ONLY the emblem icon and the brand name "${brandName}". Zero secondary text lines allowed.`,
             `Industry: ${industry}`,
-            `Color Palette: 60% Ground ${groundColor}, 30% Structure ${secondaryColor}, 10% Primary Action ${primaryColor}, Accent Highlight ${accentColor}.`,
+            colorContractLine(surfaceColors, { primary: primaryColor, secondary: secondaryColor, accent: accentColor }).replace("Color Contract:", "Color Palette:"),
+            ``,
+            ...surfacePromptLines(surfaceColors),
             ``,
             ...logoPromptLines(studioLogoPolicy, "logos", Boolean(officialLogo)),
             ``,
@@ -329,26 +384,34 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
             input.customDirection?.trim() && `User Creative Direction: ${input.customDirection.trim()}`,
             ``,
             `[TECHNICAL EXECUTION STANDARDS]`,
-            `Background: Clean solid ${groundColor} studio backdrop with soft ambient occlusion.`,
-            `Lighting: Diffused softbox studio lighting, gentle rim light, matte non-reflective texture.`,
+            `Background: Clean solid ${job.surface} ${groundColor} studio backdrop with soft ambient occlusion.`,
+            lightingLine(job.surface).replace("Lighting Specification:", "Lighting:"),
             `Quality: Razor-sharp logo graphic design, commercial identity master quality. NO watermarks, NO photo clutter, NO blurry artifacts.`,
+            retryInstruction,
           ]
             .filter(Boolean)
             .join("\n");
 
           let renderedImage: MediaInput | null = null;
+          let surfaceWarning: string | undefined;
           let usedFallback = false;
 
           try {
             const renderModel = provider.image_model || "gemini-3.1-flash-image";
-            renderedImage = await renderCreative({
-              baseUrl,
-              apiKey,
-              model: renderModel,
-              prompt: promptLayers,
-              ratio: layout === "horizontal" ? "16:9" : "1:1",
-              references: references.length > 0 ? references : undefined,
-            });
+            const checked = await renderWithSurfaceCheck(job.surface, (retryInstruction) =>
+              renderCreative({
+                baseUrl,
+                apiKey,
+                model: renderModel,
+                prompt: buildLogoPrompt(retryInstruction),
+                ratio: layout === "horizontal" ? "16:9" : "1:1",
+                references: references.length > 0 ? references : undefined,
+              }),
+            );
+            if (checked) {
+              renderedImage = { bytes: checked.bytes, mimeType: checked.mimeType };
+              surfaceWarning = checked.warning;
+            }
           } catch (imgError) {
             console.warn("Gemini 3D difüzyon motoru geçici olarak kullanılamadı, SVG Vektör kurtarmasına geçiliyor:", imgError);
             usedFallback = true;
@@ -383,7 +446,7 @@ ${
                 : `Stacked composition: Striking emblem on top, brand name "${brandName}" centered below${hasTagline ? ` and tagline "${tagline}" under brand name` : ' with STRICTLY NO tagline'}. (viewBox 0 0 800 800)`
             }
 - Color Palette:
-  * Background fill: ${groundColor}
+  * Background fill: ${groundColor} (${surfaceColors.surface} surface${surfaceColors.surface === "dark" ? `; render ALL text and emblem strokes in light tone ${surfaceColors.foreground}` : "; render text and emblem in dark tones"})
   * Primary brand action color: ${primaryColor}
   * Secondary structural/text color: ${secondaryColor}
   * Accent highlight: ${accentColor}
@@ -421,7 +484,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
 
             generatedConcepts.push({
               id: conceptId,
-              title: `${styleMeta.name} Logo ${count > 1 ? `#${i + 1}` : ""}`.trim(),
+              title: `${styleMeta.name} Logo ${count > 1 ? `#${i + 1}` : ""}`.trim() + surfaceSuffix,
               style: styleId,
               engine: "svg_vector",
               layout,
@@ -434,6 +497,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
               svgContent,
               createdAt: nowIso,
               promptUsed: input.customDirection || undefined,
+              surface: job.surface,
             });
           } else {
             const targetWidth = layout === "horizontal" ? 1600 : 1080;
@@ -468,7 +532,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
 
             generatedConcepts.push({
               id: conceptId,
-              title: `${referenceMode === "keep" ? "Resmî Logo Varyasyonu" : `${styleMeta.name} 3D Logo`} ${count > 1 ? `#${i + 1}` : ""}`.trim(),
+              title: `${referenceMode === "keep" ? "Resmî Logo Varyasyonu" : `${styleMeta.name} 3D Logo`} ${count > 1 ? `#${i + 1}` : ""}`.trim() + surfaceSuffix,
               style: styleId,
               engine: "gemini_image",
               layout,
@@ -480,6 +544,8 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
               url: `/api/assets/${conceptId}`,
               createdAt: nowIso,
               promptUsed: input.customDirection || undefined,
+              surface: job.surface,
+              ...(surfaceWarning ? { warning: surfaceWarning } : {}),
             });
           }
         }
@@ -501,6 +567,7 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
         brandName,
         tagline: input.typography?.tagline || "",
         includeTagline: hasTagline,
+        surface: studioSurfaceChoice,
       };
       currentVisuals.updatedAt = new Date().toISOString();
 
@@ -508,11 +575,14 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
         .prepare("UPDATE projects SET brand_visuals_json = ? WHERE id = ?")
         .run(JSON.stringify(currentVisuals), input.projectId);
 
+      const surfaceWarnings = generatedConcepts.filter((c) => c.warning).length;
       return Response.json({
         ok: true,
         concepts: generatedConcepts,
         visuals: currentVisuals,
-        message: `${generatedConcepts.length} adet yeni logo konsepti üretildi.`,
+        message:
+          `${generatedConcepts.length} adet yeni logo konsepti üretildi.` +
+          (surfaceWarnings ? ` ${surfaceWarnings} tanesinde zemin tonu istenenle uyuşmadı (kartta uyarı var).` : ""),
       });
     }
 
@@ -604,21 +674,29 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
     const brandName = brand.brandName || project.name || "Marka";
     const industry = brand.industry || "Teknoloji & Eğitim";
     const audience = brand.audience || "Kullanıcılar";
-    const groundColor = concept.groundColor || "#FDFBF7";
     const primaryColor = concept.primaryColor || brand.primaryColor || "#FF6B35";
     const secondaryColor = concept.secondaryColor || brand.secondaryColor || "#0F4C81";
     const accentColor = concept.accentColor || "#FFD166";
     const randomVariationSeed = Math.floor(Math.random() * 900000) + 100000;
 
-    const promptLayers = [
+    // Logo Zemini: koyu/açık. Monokrom logo tanımı gereği koyu zemindedir.
+    const logoSurfaceSample = await resolveLogoSurfaceSample(database, input.projectId, brand.logo, concept);
+    const visualSurface: EffectiveSurface =
+      input.type === "logo_monochrome" ? "dark" : resolveEffectiveSurface(concept.logoSurface, logoSurfaceSample);
+    const surfaceColors = resolveSurfaceColors(visualSurface, concept.groundColor, logoSurfaceSample);
+    const groundColor = surfaceColors.background;
+
+    const buildPrompt = (retryInstruction?: string) => [
       `[BRAND GUARDIAN IDENTITY SPECIFICATION]`,
       `Brand Name: "${brandName}"`,
       `Industry & Niche: ${industry}`,
       `Target Audience: ${audience}`,
-      `Color Contract: 60% Ground ${groundColor}, 30% Structure ${secondaryColor}, 10% Primary Action ${primaryColor}, Accent Highlight ${accentColor}.`,
+      colorContractLine(surfaceColors, { primary: primaryColor, secondary: secondaryColor, accent: accentColor }),
       concept.visualStyle && `Visual Style Guidelines: ${concept.visualStyle}`,
       concept.photographyStyle && `Texture & Material Language: ${concept.photographyStyle}`,
       concept.personality && `Brand Character Traits: ${concept.personality}`,
+      ``,
+      ...surfacePromptLines(surfaceColors),
       ``,
       `[PAID SOCIAL STRATEGIST FORMAT & SAFE ZONE DIRECTIVE]`,
       `Target Platform: ${spec.platform}`,
@@ -631,22 +709,25 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
       ...logoPromptLines(logoPolicy, spec.category, logoAttached),
       variationLine(randomVariationSeed, logoLocked),
       input.customDirection?.trim() && `User Creative Direction: ${input.customDirection.trim()}`,
-      `Environment & Ground Layer: Clean, sophisticated solid background in hex ${groundColor}, studio backdrop with soft organic shadow gradation. Zero busy background clutter.`,
-      `Lighting Specification: Softbox diffused studio lighting, gentle rim light defining edges, matte tactile texture, professional lighting.`,
+      `Environment & Ground Layer: Clean, sophisticated solid ${visualSurface === "dark" ? "dark" : "light"} background in hex ${groundColor}, studio backdrop with soft organic shadow gradation. Zero busy background clutter.`,
+      lightingLine(visualSurface),
       `Compositional Layout: ${spec.agentDirectives.compositionPrompt}`,
       `Technical Execution: Razor-sharp vector clarity, hyper-clean aesthetic, high resolution commercial asset. NO watermarks, NO stock photo artifacts, NO arbitrary floating lorem ipsum words.`,
+      retryInstruction,
     ]
       .filter(Boolean)
       .join("\n");
 
-    const renderedImage = await renderCreative({
-      baseUrl,
-      apiKey,
-      model: renderModel,
-      prompt: promptLayers,
-      ratio: spec.generatorRatio,
-      references: references.length > 0 ? references : undefined,
-    });
+    const renderedImage = await renderWithSurfaceCheck(visualSurface, (retryInstruction) =>
+      renderCreative({
+        baseUrl,
+        apiKey,
+        model: renderModel,
+        prompt: buildPrompt(retryInstruction),
+        ratio: spec.generatorRatio,
+        references: references.length > 0 ? references : undefined,
+      }),
+    );
 
     if (!renderedImage?.bytes) {
       throw new Error("Görsel üretim modeli geçerli bir çıktı üretemedi.");
@@ -697,6 +778,8 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
       updatedAt: nowIso,
       dimensions: spec.dimensions,
       promptUsed: input.customDirection || undefined,
+      surface: visualSurface,
+      ...(renderedImage.warning ? { warning: renderedImage.warning } : {}),
     };
 
     const currentVisuals = parseVisuals(project.brand_visuals_json);
@@ -711,7 +794,10 @@ ${input.customDirection?.trim() ? `User Direction: ${input.customDirection.trim(
       ok: true,
       item: newVisualItem,
       visuals: currentVisuals,
-      message: `${spec.title} başarıyla üretildi.`,
+      message: renderedImage.warning
+        ? `${spec.title} üretildi. Uyarı: ${renderedImage.warning}`
+        : `${spec.title} başarıyla üretildi (${surfaceLabel(visualSurface)}).`,
+      warning: renderedImage.warning,
     });
   } catch (error) {
     console.error("Brand visual generation error:", error);
@@ -823,7 +909,10 @@ export async function PUT(request: Request) {
 
     // 4. Tercihleri Hafızaya Kaydet
     if (input.action === "save_preferences") {
-      visuals.preferences = (input as { preferences?: any }).preferences;
+      const nextPreferences = (input as { preferences?: LogoStudioPreferences }).preferences;
+      visuals.preferences = nextPreferences
+        ? { ...nextPreferences, surface: normalizeLogoStudioSurface(nextPreferences.surface) }
+        : undefined;
       visuals.updatedAt = new Date().toISOString();
       database
         .prepare("UPDATE projects SET brand_visuals_json = ? WHERE id = ?")

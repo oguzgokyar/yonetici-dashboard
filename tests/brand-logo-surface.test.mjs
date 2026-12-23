@@ -130,3 +130,14 @@ test('brand concept normalizes logoSurface and sample', () => {
   assert.deepEqual(m.normalizeBrandConcept({ logoSurfaceSample: s }).logoSurfaceSample, s);
   assert.equal(m.normalizeBrandConcept({ logoSurfaceSample: 'junk' }).logoSurfaceSample, undefined);
 });
+
+test('colorContractLine: dark uses light foreground, light keeps 60-30-10', () => {
+  const m = surface();
+  const pal = { primary: '#3A3F44', secondary: '#5A6168', accent: '#C29B38' };
+  const dark = m.colorContractLine({ surface: 'dark', background: '#1F2428', foreground: '#F2F2F2' }, pal);
+  assert.match(dark, /60% Ground #1F2428/);
+  assert.match(dark, /#F2F2F2/);
+  assert.match(dark, /#C29B38/);
+  const light = m.colorContractLine({ surface: 'light', background: '#E5E2DD' }, pal);
+  assert.equal(light, 'Color Contract: 60% Ground #E5E2DD, 30% Structure #5A6168, 10% Primary Action #3A3F44, Accent Highlight #C29B38.');
+});

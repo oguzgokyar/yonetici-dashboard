@@ -167,3 +167,14 @@ export function studioSurfaces(choice: LogoStudioSurface, brandSurface: Effectiv
 export function surfaceLabel(surface: EffectiveSurface): string {
   return surface === "dark" ? "Koyu zemin" : "Açık zemin";
 }
+
+/** 60-30-10 renk sözleşmesi; koyu zeminde yapı/tipografi rengi açık ön plana çekilir. */
+export function colorContractLine(
+  colors: SurfaceColors,
+  palette: { primary: string; secondary: string; accent: string },
+): string {
+  if (colors.surface === "dark") {
+    return `Color Contract: 60% Ground ${colors.background} (dark), 30% Structure & typography in light tone ${colors.foreground || DEFAULT_LIGHT_FOREGROUND}, 10% Primary Action ${palette.primary} (use only where it stays legible on dark), Accent Highlight ${palette.accent}.`;
+  }
+  return `Color Contract: 60% Ground ${colors.background}, 30% Structure ${palette.secondary}, 10% Primary Action ${palette.primary}, Accent Highlight ${palette.accent}.`;
+}

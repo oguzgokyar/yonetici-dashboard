@@ -129,6 +129,27 @@ export function logoKeyOf(logo: string): string {
 export type SurfaceCheckedRender = { bytes: Buffer; mimeType: string; warning?: string; edgeLuminance?: number };
 
 /**
+ * Resmî logonun zemin ölçümünü önbellekten döndürür; logo değiştiyse yeniden ölçer.
+ * `changed` true ise çağıran konsepte kaydetmelidir. Yükleme/ölçüm başarısızsa önbellek bozulmaz.
+ */
+export async function ensureLogoSurfaceSample(
+  logo: string | undefined,
+  cached: LogoSurfaceSample | undefined,
+  load: (logo: string) => Promise<{ bytes: Buffer } | null>,
+): Promise<{ sample: LogoSurfaceSample | undefined; changed: boolean }> {
+  if (!logo) return { sample: undefined, changed: Boolean(cached) };
+  const key = logoKeyOf(logo);
+  if (cached && cached.logoKey === key) return { sample: cached, changed: false };
+  try {
+    const media = await load(logo);
+    if (!media?.bytes) return { sample: undefined, changed: false };
+    return { sample: await analyzeLogoSurface(media.bytes, key), changed: true };
+  } catch {
+    return { sample: undefined, changed: false };
+  }
+}
+
+/**
  * Üretim sonrası zemin kontrolü: çıktının kenar parlaklığı istenen zeminle uyuşmazsa
  * güçlendirilmiş talimatla 1 kez yeniden üretir. Yine uyuşmazsa son görseli uyarıyla döndürür (sessiz yedek yok).
  */
