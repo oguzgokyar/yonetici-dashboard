@@ -1,3 +1,5 @@
+import { LogoPolicy, normalizeLogoPolicy } from "./brand-logo-policy";
+
 export type BrandConcept = {
   summary: string;
   personality: string;
@@ -11,6 +13,7 @@ export type BrandConcept = {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  logoPolicy?: LogoPolicy;
   updatedAt: string;
 };
 
@@ -27,6 +30,7 @@ export const emptyBrandConcept: BrandConcept = {
   primaryColor: "#6d5dfc",
   secondaryColor: "#171826",
   accentColor: "#ffffff",
+  logoPolicy: "keep",
   updatedAt: "",
 };
 
@@ -59,6 +63,7 @@ export function normalizeBrandConcept(value?: Partial<BrandConcept> | null): Bra
   for (const key of Object.keys(emptyBrandConcept) as Array<keyof BrandConcept>) {
     merged[key] = toConceptText(source[key], emptyBrandConcept[key]);
   }
+  merged.logoPolicy = normalizeLogoPolicy(source.logoPolicy);
   return merged as BrandConcept;
 }
 
@@ -72,6 +77,7 @@ export function brandConceptInstruction(concept: Partial<BrandConcept> | null | 
     concept.typographyStyle && `Tipografi kuralı: ${concept.typographyStyle}`,
     concept.layoutGuidelines && `Yerleşim ve renk dengesi: ${concept.layoutGuidelines}`,
     `Renk sistemi: ${concept.groundColor ? `zemin ${concept.groundColor}, ` : ""}${concept.primaryColor || "belirtilmedi"}, ${concept.secondaryColor || "belirtilmedi"}, vurgu ${concept.accentColor || "belirtilmedi"}`,
+    concept.logoPolicy && concept.logoPolicy !== "regenerate" && `Logo kuralı: Resmî marka logosu verildiğinde yeniden çizilmez; harfleri, biçimi ve renkleri değiştirilmez.`,
     concept.sampleVisualUrl && `Referans anahtar stil panosu mevcuttur; renk, aydınlatma ve atmosfer bütünlüğünü bu stile sadık tut.`,
   ].filter(Boolean).join("\n");
 }
