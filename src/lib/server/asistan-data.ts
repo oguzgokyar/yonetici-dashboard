@@ -33,7 +33,8 @@ async function collect(db:DatabaseSync,project:string,a:Source){
 export async function refreshAssistant(project:string,channel?:string,automatic=false){
  const db=getDatabase();const now=new Date().toISOString();
  const selected=sources(db,project).filter(a=>a.selected&&(!channel||channel===a.platform));
- for(const a of selected){if(!automatic||!a.checked||dayTR(a.checked)!==dayTR()||(a.state!=='ok'&&Date.now()-Date.parse(a.checked)>3600000))await collect(db,project,a)}
+ const early=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Europe/Istanbul'}).format(new Date()))<3;
+ for(const a of selected){if(!automatic||(!early&&(!a.checked||dayTR(a.checked)!==dayTR()||(a.state!=='ok'&&Date.now()-Date.parse(a.checked)>3600000))))await collect(db,project,a)}
  if(!getOpenPostStoredConfig().enabled)return false;
  try{
  const published=await listOpenPostPublications('published');
@@ -69,9 +70,27 @@ export function overview(db:DatabaseSync,project:string,days:7|30){
  const spent=new Set(db.prepare('SELECT delivery_id FROM assistant_usage WHERE project_id=? AND delivery_id IS NOT NULL').all(project).map(row=>row.delivery_id));
  const upcoming=visible.filter(r=>r.state==='scheduled'&&r.delivery&&!spent.has(r.delivery)&&plan&&dayTR(r.at)>=plan.from&&dayTR(r.at)<=plan.to);
  const planned=['post','reel','story','custom'].map(k=>new Set(upcoming.filter(r=>(r.kind==='story'?'story':r.format==='video'||r.kind==='reel'?'reel':'post')===k).map(r=>r.delivery)).size);
- return {channels,plan,today,planned,checked:checked?String(checked):null};
+ return {channels,plan,today,planned,checked:checked?String(checked):null,audience:audience(db,project,today)};
 }
 export type Overview=ReturnType<typeof overview>;
+const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+/** Daily follower+subscriber totals from stored snapshots. A day counts only when every selected channel was measured that day; gaps stay null. */
+export function audience(db:DatabaseSync,project:string,today:string){
+ const ids=sources(db,project).filter(a=>a.selected).map(a=>({id:a.id,platform:a.platform}));
+ const from=shift(today,-14);
+ const rows=db.prepare('SELECT account_id id,day,payload FROM assistant_daily_metrics WHERE project_id=? AND days=30 AND day>=? AND day<=?').all(project,from,today) as {id:string;day:string;payload:string}[];
+ const at=new Map<string,number>();
+ for(const r of rows){try{const v=JSON.parse(r.payload).followers;if(typeof v==='number'&&Number.isSafeInteger(v)&&v>=0)at.set(r.id+'|'+r.day,v)}catch{}}
+ const total=(day:string)=>{if(!ids.length)return null;let n=0;for(const a of ids){const v=at.get(a.id+'|'+day);if(v==null)return null;n+=v}return n};
+ const latest=[0,1].map(n=>shift(today,-n)).find(d=>total(d)!=null)??null;
+ const now=latest?total(latest):null;
+ const diff=(a:string,b:string)=>{const x=total(a),y=total(b);return x==null||y==null?null:x-y};
+ const daily=Array.from({length:7},(_,i)=>{const d=shift(today,i-6);return {date:d,value:diff(d,shift(d,-1))}});
+ const first=(db.prepare('SELECT min(day) d FROM assistant_daily_metrics WHERE project_id=? AND days=30').get(project)?.d as string|null)??null;
+ return {total:now,day:latest,parts:ids.map(a=>({platform:a.platform,value:latest?at.get(a.id+'|'+latest)??null:null})),
+  week:latest?diff(latest,shift(latest,-7)):null,yesterday:latest?diff(latest,shift(latest,-1)):null,daily,
+  weekFrom:first?shift(first,7):null};
+}
 export function avatarUrl(db:DatabaseSync,project:string,index:number){const a=sources(db,project)[index];return a&&/^https?:\/\//i.test(a.picture||'')?a.picture:null}
 export function adminData(db:DatabaseSync,project:string){
  const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
@@ -97,7 +116,12 @@ export function brandKit(db:DatabaseSync,project:string){
  const colors=colorFields.map(([from,k,label])=>({label,value:text((from==='brand'?brand:concept)[k])})).filter((c,i,a)=>/^#[0-9a-f]{3,8}$/i.test(c.value)&&a.findIndex(x=>x.value.toLowerCase()===c.value.toLowerCase())===i);
  const gallery=Object.entries(items).filter(([type,item])=>Object.hasOwn(BRAND_VISUAL_SPECS,type)&&text((item as Record<string,unknown>)?.url)).map(([type])=>{const spec=BRAND_VISUAL_SPECS[type as BrandVisualType];return {type,title:spec.title,category:VISUAL_CATEGORIES.find(c=>c.id===spec.category)?.label||'',ratio:spec.aspectRatio,size:spec.dimensions}});
  const brief=readBrief(db,project)?.state.approvedDocument;
- const value=brief?DOCUMENT_FIELDS.map(([k,label])=>({label:label.replace(/^\d+\.\s*/,''),value:text(brief[k])})).filter(x=>x.value):[];
+ let value=brief?DOCUMENT_FIELDS.map(([k,label])=>({label:label.replace(/^\d+\.\s*/,''),value:text(brief[k])})).filter(x=>x.value):[];
+ if(!value.length){
+  let raw:string|null=null;try{raw=(db.prepare('SELECT brand_identity_json j FROM project_brand_strategies WHERE project_id=?').get(project) as {j:string|null}|undefined)?.j??null}catch{}
+  const identity=obj(raw);
+  value=([['valueProposition','Marka Değer Vaadi'],['positioning','Stratejik Niş ve Konumlandırma'],['keyMessaging','Ana Mesajlar'],['brandArchetype','Marka Arketipi']] as const).map(([k,label])=>({label,value:text(identity[k])||(k==='valueProposition'?text(brand.valueProposition):'')})).filter(x=>x.value);
+ }
  return {name:text(brand.brandName)||row.name,logo:!!text(brand.logo),industry:text(brand.industry),description:text(brand.description)||text(concept.summary),info,colors,gallery,value};
 }
 export type BrandKit=NonNullable<ReturnType<typeof brandKit>>;
