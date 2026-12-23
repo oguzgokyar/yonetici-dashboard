@@ -26,11 +26,11 @@ function ChannelCard({a,index,project}:{a:Channel;index:number;project?:string})
  const s=a.stats,values=s?.series.map(t=>t.value)??[],min=Math.min(...values),range=Math.max(...values)-min;
  const recent=a.posts.filter(p=>p.state==='published').slice(0,2);
  const delta=s?.netChange;
- return <article className="ma-card"><Account a={a} index={index} project={project}/>{a.platform==='facebook'?<p className="ma-hint">Facebook için yalnızca yayınlar gösteriliyor.</p>:<><div className="ma-number">{number(s?.followers)} <small>{a.platform==='youtube'?'abone':'takipçi'}</small></div>
- {delta!=null?<small className={delta<0?'ma-down':'ma-up'}>{delta>0?'+':''}{number(delta)} net değişim · {date(s?.series[0].date)} itibarıyla</small>:<small>{s?.followers!=null?'Büyüme için ikinci ölçüm bekleniyor.':statusText(a.state)}</small>}
- {values.length>1&&<svg className="ma-chart" viewBox="0 0 240 50" role="img" aria-label="Takipçi değişimi"><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" points={values.map((v,i)=>`${i*240/(values.length-1)},${range?46-(v-min)*42/range:25}`).join(' ')}/></svg>}
- {(['views','likes','comments'] as const).map((field,i)=><div className="ma-line ma-stat" key={field}><span>{['Görüntülenme','Beğeni','Yorum'][i]}</span><b>{number(s?.[field])}</b></div>)}
- <small>Seçilen dönemde yayınlanan içeriklerin toplamı.{s?.partial?' Bazı ölçümler eksik.':''}</small></>}
+ return <article className="ma-card"><Account a={a} index={index} project={project}/>{a.platform==='facebook'?<p className="ma-hint">Facebook için yalnızca yayınlar gösteriliyor.</p>:<><div className="ma-number">{number(s?.views)} <small>görüntülenme</small></div>
+ <small>Seçilen dönemde yayınlanan içeriklerin toplamı.{s?.partial?' Bazı ölçümler eksik.':''}</small>
+ {([[a.platform==='youtube'?'Abone':'Takipçi',s?.followers],['Beğeni',s?.likes],['Yorum',s?.comments]] as const).map(([label,value])=><div className="ma-line ma-stat" key={label}><span>{label}</span><b>{number(value)}</b></div>)}
+ {delta!=null?<small className={delta<0?'ma-down':'ma-up'}>{delta>0?'+':''}{number(delta)} {a.platform==='youtube'?'abone':'takipçi'} · {date(s?.series[0].date)} itibarıyla</small>:s?.followers==null&&<small>{statusText(a.state)}</small>}
+ {values.length>1&&<svg className="ma-chart" viewBox="0 0 240 50" role="img" aria-label="Takipçi değişimi"><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" points={values.map((v,i)=>`${i*240/(values.length-1)},${range?46-(v-min)*42/range:25}`).join(' ')}/></svg>}</>}
  <h4>Son paylaşımlar</h4>{recent.length?recent.map(p=><Publication key={p.id} p={p} project={project}/>):<small>Doğrulanmış yayın yok.</small>}
  {s?.syncedAt&&<small className="ma-foot">{s.stale||a.state==='failed'?'Son başarılı ölçüm':'Güncellendi'} · {date(s.syncedAt)}</small>}</article>
 }
