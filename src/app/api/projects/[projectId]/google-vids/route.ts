@@ -3,6 +3,7 @@ import { getDatabase } from "@/lib/server/database";
 import { triggerProductionWorker } from "@/lib/server/production-worker";
 import { listGoogleVidsAccounts } from "@/lib/server/google-vids-account-pool";
 import type { StoryboardResponse } from "@/lib/server/cinematic-prompt-director";
+import { validateScenePlan } from "@/features/generation/google-vids/scene-timing";
 
 export const runtime = "nodejs";
 
@@ -177,6 +178,14 @@ export async function POST(request: Request, context: Context) {
 
     const isFlow = body.engine === "flow";
 
+    // Sahne süreleri motor sınırına uymuyorsa kuyruğa alma (sessiz kırpma yok).
+    const sceneDurations = storyboard.scenes.map((s) => Number(s.durationSeconds));
+    const planError = validateScenePlan(isFlow ? "flow" : "vids", sceneDurations);
+    if (planError) {
+      return Response.json({ ok: false, message: planError }, { status: 400 });
+    }
+    const exactTotal = sceneDurations.reduce((a, b) => a + b, 0);
+
     const requestPayload = {
       origin,
       source: origin,
@@ -185,7 +194,7 @@ export async function POST(request: Request, context: Context) {
       title: storyboard.title || body.topic || (isFlow ? "Google Flow Video" : "Google Vids Video"),
       topic: body.topic || storyboard.title,
       aspectRatio: storyboard.aspectRatio || "9:16",
-      durationSeconds: storyboard.totalDurationSeconds || 30,
+      durationSeconds: exactTotal,
       visualMood: storyboard.visualMood || "cinematic_photoreal",
       narrativeTr: storyboard.narrativeTr,
       narrativeMode: storyboard.narrativeMode || "hybrid",

@@ -9,7 +9,6 @@ import {
   VISUAL_MOOD_OPTIONS,
   ensureVisualAnchors,
   type VisualMoodOption,
-  type TargetDurationOption,
   type NarrativeModeOption,
   type StoryboardResponse,
   type RenderedVideo,
@@ -25,6 +24,7 @@ import {
   type AudioProductionSettings,
 } from "./google-vids/types";
 import { VidsBriefForm } from "./google-vids/components/vids-brief-form";
+import { MAX_SCENES, clampSceneSeconds } from "./google-vids/scene-timing";
 import { VidsStoryboardDeck } from "./google-vids/components/vids-storyboard-deck";
 import { VidsActiveJobBanner } from "./google-vids/components/vids-active-job-banner";
 import { VidsVideoGallery } from "./google-vids/components/vids-video-gallery";
@@ -33,7 +33,8 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
   // Form Durumları
   const [topic, setTopic] = useState("");
   const [visualMood, setVisualMood] = useState<VisualMoodOption["key"]>("cinematic_photoreal");
-  const [targetDuration, setTargetDuration] = useState<TargetDurationOption>("30s");
+  // Kesin sahne planı (sn). Varsayılan 12 sn = 3 × 4 sn
+  const [sceneDurations, setSceneDurations] = useState<number[]>([4, 4, 4]);
   const [aspectRatio, setAspectRatio] = useState<"9:16" | "16:9" | "1:1">("9:16");
   const [narrativeMode, setNarrativeMode] = useState<NarrativeModeOption>("diy_asmr");
   const [includeMusic, setIncludeMusic] = useState(true);
@@ -93,7 +94,9 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
         const parsed = JSON.parse(savedState);
         if (parsed.topic && !topic) setTopic(parsed.topic);
         if (parsed.visualMood) setVisualMood(parsed.visualMood);
-        if (parsed.targetDuration) setTargetDuration(parsed.targetDuration);
+        if (Array.isArray(parsed.sceneDurations) && parsed.sceneDurations.length) {
+          setSceneDurations(parsed.sceneDurations.map((d: unknown) => Math.round(Number(d)) || 4));
+        }
         if (parsed.aspectRatio) setAspectRatio(parsed.aspectRatio);
         if (parsed.narrativeMode) setNarrativeMode(parsed.narrativeMode);
         if (typeof parsed.includeMusic === "boolean") setIncludeMusic(parsed.includeMusic);
@@ -140,7 +143,7 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
           JSON.stringify({
             topic,
             visualMood,
-            targetDuration,
+            sceneDurations,
             aspectRatio,
             narrativeMode,
             includeMusic,
@@ -149,7 +152,7 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
         );
       }
     } catch {}
-  }, [projectId, topic, visualMood, targetDuration, aspectRatio, narrativeMode, includeMusic, storyboard]);
+  }, [projectId, topic, visualMood, sceneDurations, aspectRatio, narrativeMode, includeMusic, storyboard]);
 
   // Video Galerisini Yükle
   const loadVideos = useCallback(async () => {
@@ -277,7 +280,12 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
         body: JSON.stringify({
           topic: topic.trim(),
           visualMood,
-          targetDuration,
+          // Revizyonda senaryodaki (kullanıcının düzenlediği) sahne planı korunur
+          sceneDurations:
+            isRevision && storyboard?.scenes?.length
+              ? storyboard.scenes.map((s) => s.durationSeconds)
+              : sceneDurations,
+          engine,
           aspectRatio,
           narrativeMode,
           includeMusic,
@@ -497,19 +505,37 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
     setStoryboard({ ...storyboard, scenes: nextScenes });
   }
 
-  // Sahne Süresi Güncelleme (3s - 10s Dinamik Aralık)
-  function handleUpdateSceneDuration(index: number, duration: number) {
+  // Sahne Süresi Güncelleme (motor sınırı: Flow 3–15, Vids 3–10)
+  function applyScenes(nextScenes: StoryboardResponse["scenes"]) {
     if (!storyboard) return;
-    const dur = Math.max(3, Math.min(10, Math.round(duration)));
-    const nextScenes = storyboard.scenes.map((s, idx) =>
-      idx === index ? { ...s, durationSeconds: dur } : s
-    );
-    const nextTotal = nextScenes.reduce((sum, s) => sum + (s.durationSeconds || dur), 0);
+    const renumbered = nextScenes.map((s, i) => ({ ...s, sceneIndex: i + 1 }));
     setStoryboard({
       ...storyboard,
-      scenes: nextScenes,
-      totalDurationSeconds: nextTotal,
+      scenes: renumbered,
+      totalDurationSeconds: renumbered.reduce((sum, s) => sum + s.durationSeconds, 0),
     });
+    setSceneDurations(renumbered.map((s) => s.durationSeconds));
+  }
+
+  function handleUpdateSceneDuration(index: number, duration: number) {
+    if (!storyboard) return;
+    const dur = clampSceneSeconds(engine, duration);
+    applyScenes(storyboard.scenes.map((s, idx) => (idx === index ? { ...s, durationSeconds: dur } : s)));
+  }
+
+  // Sahne ekle: seçili sahnenin kopyası hemen arkasına (içerik "yeniden kurgula" ile değiştirilebilir)
+  function handleAddScene(afterIndex: number) {
+    if (!storyboard || storyboard.scenes.length >= MAX_SCENES) return;
+    const src = storyboard.scenes[afterIndex] ?? storyboard.scenes[storyboard.scenes.length - 1];
+    const copy = { ...src, durationSeconds: clampSceneSeconds(engine, src.durationSeconds) };
+    const next = [...storyboard.scenes];
+    next.splice(afterIndex + 1, 0, copy);
+    applyScenes(next);
+  }
+
+  function handleRemoveScene(index: number) {
+    if (!storyboard || storyboard.scenes.length <= 1) return;
+    applyScenes(storyboard.scenes.filter((_, i) => i !== index));
   }
 
   // Müzik Promptu Güncelleme
@@ -590,11 +616,7 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
     if (sb.visualMood) setVisualMood(sb.visualMood);
     if (sb.aspectRatio) setAspectRatio(sb.aspectRatio);
     if (sb.narrativeMode) setNarrativeMode(sb.narrativeMode);
-    if (sb.totalDurationSeconds) {
-      if (sb.totalDurationSeconds <= 15) setTargetDuration("15s");
-      else if (sb.totalDurationSeconds >= 45) setTargetDuration("60s");
-      else setTargetDuration("30s");
-    }
+    if (sb.scenes?.length) setSceneDurations(sb.scenes.map((s) => Math.round(Number(s.durationSeconds)) || 4));
     setIncludeMusic(Boolean(sb.musicSpec));
     setMessage(`"${video.title || "Video"}" senaryosu düzenleme paneline yüklendi.`);
     try { window.scrollTo({ top: 120, behavior: "smooth" }); } catch {}
@@ -708,8 +730,8 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
           setTopic={setTopic}
           visualMood={visualMood}
           setVisualMood={setVisualMood}
-          targetDuration={targetDuration}
-          setTargetDuration={setTargetDuration}
+          sceneDurations={sceneDurations}
+          setSceneDurations={setSceneDurations}
           aspectRatio={aspectRatio}
           setAspectRatio={setAspectRatio}
           narrativeMode={narrativeMode}
@@ -767,6 +789,9 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
         onRerollScene={(idx) => void handleRerollScene(idx)}
         onUpdateScenePrompt={handleUpdateScenePrompt}
         onUpdateSceneDuration={handleUpdateSceneDuration}
+        onAddScene={handleAddScene}
+        onRemoveScene={handleRemoveScene}
+        engine={engine}
         onUpdateMusicPrompt={handleUpdateMusicPrompt}
         onGenerateRevision={() => void handleGenerateStoryboard(true)}
         onConfirmAndEnqueue={() => void handleConfirmAndEnqueue()}

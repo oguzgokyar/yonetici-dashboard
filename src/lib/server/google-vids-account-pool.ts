@@ -11,8 +11,18 @@ export interface GoogleVidsAccountRecord {
   cooldown_until: string | null;
   total_videos_rendered: number;
   is_active: number;
+  /** Tarayıcıdaki oturum: signed_in | signed_out | not_found | unknown */
+  session_status?: GoogleVidsSessionStatus;
+  session_checked_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type GoogleVidsSessionStatus = "signed_in" | "signed_out" | "not_found" | "unknown";
+
+/** Oturumu kapalı/bulunamayan hesap üretime verilmez (sekme /about'a düşüp kredi harcamadan hata veriyordu). */
+export function isVidsAccountUsable(a: Pick<GoogleVidsAccountRecord, "is_active" | "session_status">): boolean {
+  return a.is_active === 1 && a.session_status !== "signed_out" && a.session_status !== "not_found";
 }
 
 const KNOWN_SEED_ACCOUNTS = [
@@ -104,10 +114,13 @@ export function acquireAvailableVidsAccount(preferredIdentifier?: string | numbe
 } {
   ensureGoogleVidsAccountsSeed();
   const db = getDatabase();
-  const activeAccounts = listGoogleVidsAccounts(true);
+  const activeAccounts = listGoogleVidsAccounts(true).filter(isVidsAccountUsable);
 
   if (!activeAccounts.length) {
-    return { id: "default", authuser: 1, profileDirectory: "Default", email: "oguzgokyar@gmail.com", isFallback: false };
+    // Sabit hesaba sessiz düşüş YOK: gerçek hata ver.
+    throw new Error(
+      "Google hesap havuzunda kullanılabilir hesap yok (aktif ve tarayıcıda oturumu açık). Sistem Ayarları > Google Vids havuzunda 'Senkronize et' yapın."
+    );
   }
 
   // 1. If user explicitly asked for an account (by ID, email or authuser) and it is active
@@ -186,6 +199,7 @@ export function markVidsAccountQuotaExhausted(authuserIndex: number, cooldownHou
   const nextAccount = db.prepare(`
     SELECT authuser_index, email FROM google_vids_accounts
     WHERE is_active = 1 AND quota_status = 'available'
+      AND session_status NOT IN ('signed_out', 'not_found')
     ORDER BY total_videos_rendered ASC
     LIMIT 1
   `).get() as { authuser_index: number; email: string } | undefined;

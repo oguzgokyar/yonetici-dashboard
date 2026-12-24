@@ -1,6 +1,13 @@
 import "server-only";
 
 import { completeText, parseJsonResponse } from "@/lib/server/cliproxy-text";
+import {
+  defaultSceneCount,
+  legacyTargetToSeconds,
+  splitEvenly,
+  validateScenePlan,
+  type VideoEngine,
+} from "@/features/generation/google-vids/scene-timing";
 
 export type CinematicVisualMood =
   | "cinematic_photoreal"
@@ -128,7 +135,7 @@ export interface CharacterAnchorSpec {
 export interface ScriptScenePlan {
   sceneIndex: number;
   shotType: "establishing" | "action_development" | "resolution_climax";
-  durationSeconds: number; // 3 - 10 saniye arası
+  durationSeconds: number; // motor sınırı: Flow 3–15, Vids 3–10 (scene-timing.ts)
   actionType: "new_scene" | "extend"; // Google Vids'te yeni sahne mi yoksa uzatma (Extend) mi?
   cameraSetup: string; // örn: "35mm anamorphic, slow push-in"
   lightingSetup: string; // örn: "Low-angle golden hour rim light"
@@ -308,12 +315,26 @@ export async function planCinematicStoryboard(input: {
   brandConcept?: { summary?: string; visualStyle?: string; photographyStyle?: string; primaryColor?: string; secondaryColor?: string };
   revisionFeedback?: string;
   currentStoryboard?: StoryboardResponse;
+  /** Kesin sahne süreleri (sn). Verilirse sahne sayısı/süreleri KOD belirler, LLM değiştiremez. */
+  sceneDurations?: number[];
+  engine?: VideoEngine;
 }): Promise<StoryboardResponse> {
   const moodKey: CinematicVisualMood = input.visualMood && CINEMATIC_VISUAL_MOODS[input.visualMood]
     ? input.visualMood
     : "cinematic_photoreal";
   const mood = CINEMATIC_VISUAL_MOODS[moodKey];
-  const targetDur = input.targetDuration || "30s";
+  const engine: VideoEngine = input.engine === "vids" ? "vids" : "flow";
+  // Sahne planı: kullanıcı verdiyse onu, yoksa eski hazır seçenekten türet. Her iki durumda da kesin.
+  const planDurations: number[] = input.sceneDurations?.length
+    ? input.sceneDurations.map((d) => Math.round(Number(d)))
+    : (() => {
+        const total = legacyTargetToSeconds(input.targetDuration);
+        return splitEvenly(total, defaultSceneCount(engine, total));
+      })();
+  const planError = validateScenePlan(engine, planDurations);
+  if (planError) throw new Error(planError);
+  const planTotal = planDurations.reduce((a, b) => a + b, 0);
+  const targetDur = `${planTotal}s`;
   const ratio = input.aspectRatio || "9:16";
   const narrativeMode: NarrativeMode = input.narrativeMode || "hybrid";
   const includeMusic = input.includeMusic !== false;
@@ -402,13 +423,8 @@ MANDATORY LAWS FROM THE VISUAL-SKILLS REPOSITORY:
 
 8. "Google Vids Omni Dynamic Scene Duration & Timing Rhythm (STRICT)":
    - EXTEND (UZAT) IS FORBIDDEN: Every scene MUST have "actionType": "new_scene". Each clip is an independent Omni clip.
-   - TARGET DURATION MAPPING:
-     * If target duration is "3s": Exactly ONE 3-second scene (single-scene viral loop hook).
-     * If target duration is "10s": 2 balanced scenes [5s, 5s] (or 1 continuous 10s sequence shot if single uninterrupted action).
-     * If target duration is "15s": 3 scenes totaling 15 seconds [5s, 5s, 5s].
-     * If target duration is "30s": 4 to 5 scenes totaling 30 seconds (e.g. [6s, 6s, 6s, 6s, 6s]).
-     * If target duration is "60s": 6 to 8 scenes totaling 60 seconds (each scene 7-10s).
-     * TOTAL DURATION ACCURACY: The sum of all scene durationSeconds MUST equal totalDurationSeconds exactly!
+   - FIXED SCENE PLAN (NON-NEGOTIABLE): The scene count and every scene's durationSeconds are given in the user message as "SCENE PLAN". Output EXACTLY that many scenes, in that order, with exactly those durationSeconds. Do not merge, split, add or drop scenes.
+     * Pace each scene's action so it reads naturally within its own duration (a 3-4s scene = one single decisive beat).
    - DYNAMIC VOICEOVER WORD LIMIT (CRITICAL):
      * In Turkish natural speech, pacing is ~2 words per second.
      * Each scene's 'voiceoverTr' word count MUST NOT EXCEED: (durationSeconds - 1) * 2 words!
@@ -454,7 +470,8 @@ ${input.brandConcept.visualStyle ? `- Visual Elements & Decor: ${input.brandConc
   const userPrompt = `TOPIC / USER PROMPT: "${input.topic}"
 BRAND: "${input.brandName || "General"}"
 ${brandDirective}
-TARGET DURATION: ${targetDur} (Approximate desired length)
+TARGET DURATION: ${planTotal}s (EXACT)
+SCENE PLAN (EXACT — ${planDurations.length} scenes): ${planDurations.map((d, i) => `Scene ${i + 1} = ${d}s`).join(", ")}
 ASPECT RATIO: ${ratio}
 NARRATIVE MODE: ${narrativeMode}
 INCLUDE MUSIC DIRECTION: ${includeMusic ? "YES" : "NO"}
@@ -528,76 +545,30 @@ CRITICAL: Return valid JSON ONLY. No markdown backticks, no markdown code block 
 
   const { content } = await completeText(systemPrompt, userPrompt, {
     temperature: 0.65,
-    maxTokens: 2500,
+    maxTokens: Math.min(12000, 2500 + planDurations.length * 700),
   });
 
   const parsed = parseJsonResponse<StoryboardResponse>(content);
 
   // Validate or apply fallback if parsed result is incomplete
   if (!parsed || !Array.isArray(parsed.scenes) || parsed.scenes.length === 0) {
-    const isDiy = moodKey === "diy_craft_macro";
-    const defaultDurs = targetDur === "3s" ? [3] : targetDur === "10s" ? [5, 5] : targetDur === "15s" ? [5, 5, 5] : targetDur === "60s" ? [8, 8, 8, 9, 9, 9, 9] : [6, 6, 6, 6, 6];
-    const fallbackDuration = defaultDurs.reduce((a, b) => a + b, 0);
-    const fallbackAnchors: VisualAnchorsSpec = {
-      person: {
-        name: isDiy ? "Genç Zanaatkâr" : "Ana Karakter",
-        descriptionTr: "Hikayenin merkezindeki karakter veya anlatıcı",
-        visualPromptEn: `Character reference sheet of protagonist for ${input.topic}: left side front-face portrait close-up with head and shoulders fully in frame; right side three equal-height full-body views (front, 90-degree profile, back) in neutral A-pose. Isolated on pure white background, soft uniform studio light. Complete edges, zero props.`,
-      },
-      location: {
-        name: isDiy ? "Zanaat Atölyesi" : "Ana Mekan",
-        descriptionTr: "Hikayenin geçtiği 3 katmanlı mekan atmosferi (insansız)",
-        visualPromptEn: `Fixed-camera wide-angle establishing shot of primary setting for ${input.topic}. Three-layer spatial composition with foreground framing, functional midground space, and background depth. Architectural entrances clearly visible. Strictly empty scene, zero people.`,
-      },
-      object: {
-        name: isDiy ? "Zanaat Düzeneği" : "Merkezi Öğe",
-        descriptionTr: "Öne çıkan araç, ürün veya obje",
-        visualPromptEn: `Single-item commercial product photography shot of the key item in ${input.topic.slice(0, 40)}. Standard 3/4 perspective, centered and fully in frame with generous margins, isolated on pure white background, zero hands holding it, zero environment clutter, soft studio light, high micro-detail.`,
-      },
-    };
-    const fallbackChips = resolveVisualAnchorChips(fallbackAnchors);
-
-    return {
-      title: input.topic.slice(0, 40),
-      narrativeTr: "Doğal sinematik akış ve sahne devamlılığı.",
-      narrativeMode,
-      totalDurationSeconds: fallbackDuration,
-      visualMood: moodKey,
-      aspectRatio: ratio,
-      visualAnchors: fallbackAnchors,
-      scenes: defaultDurs.map((dur, i) => {
-        const rawPrompt = isDiy
-          ? `Three-shot dynamic sequence with rapid jump cuts for ${input.topic}. Shot 1: 45-degree top-down desk view of artisan hands measuring and aligning parts on green cutting mat. Rapid jump cut to Shot 2: extreme macro close-up of precision craft shears trimming cardboard edge with clean precision. Dynamic cut to Shot 3: low-angle side profile showing smooth axle rotation and mechanical engagement. ${mood.lensInstruction}, ${mood.lightingInstruction}, ${mood.colorGrading}. Strict physical realism: rigid body mechanics, zero liquid spillage on dry surfaces, all forces transfer through direct solid-to-solid contact, downward Newtonian gravity, no floating or phantom parts, complete spatial object permanence. Audio: tactile craft workshop sounds, soft cardboard creasing. SFX: (mechanical snap at 2s).`
-          : `A focused scene ${i + 1} of ${input.topic}, ${mood.lensInstruction}, ${mood.lightingInstruction}, smooth cinematic camera movement, ${mood.colorGrading}.`;
-        return {
-          sceneIndex: i + 1,
-          shotType: i === 0 ? "establishing" : i === defaultDurs.length - 1 ? "resolution_climax" : "action_development",
-          durationSeconds: dur,
-          actionType: "new_scene",
-          cameraSetup: isDiy
-            ? "3-shot dynamic jump cuts: 45° overhead desk -> macro tight focus -> low-angle motion profile"
-            : mood.lensInstruction,
-          lightingSetup: mood.lightingInstruction,
-          summaryTr: isDiy ? `Sahne ${i + 1}: 2 olaylı çok açılı montaj ve test adımı` : `Sahne ${i + 1} gelişimi`,
-          voiceoverTr: `Etkili kısa anlatım cümlesi sahne ${i + 1}.`,
-          referenceChips: fallbackChips,
-          promptEn: bindReferenceChipsToPrompt(rawPrompt, fallbackChips),
-        };
-      }),
-    };
+    // Şablon "sahte senaryo" ile devam etme: gerçek hata.
+    throw new Error("Senaryo yönetmeni geçerli bir sahne planı döndürmedi (boş/bozuk JSON). Lütfen tekrar deneyin.");
   }
 
-  // Ensure valid dynamic duration (min: 3s, max: 10s) and enforce new_scene (no extend)
-  parsed.scenes = parsed.scenes.map((sc, i) => {
-    const rawDur = Number(sc.durationSeconds);
-    const validDur = Number.isFinite(rawDur) ? Math.max(3, Math.min(10, Math.round(rawDur))) : (moodKey === "diy_craft_macro" ? 4 : 6);
-    return {
-      ...sc,
-      sceneIndex: i + 1,
-      durationSeconds: validDur,
-      actionType: "new_scene" as const,
-    };
-  });
+  // Sahne sayısı plana uymuyorsa sessizce kırpma/doldurma YOK: gerçek hata.
+  if (parsed.scenes.length !== planDurations.length) {
+    throw new Error(
+      `Senaryo yönetmeni ${planDurations.length} sahne yerine ${parsed.scenes.length} sahne döndürdü. Lütfen tekrar deneyin.`
+    );
+  }
+  // Süreleri kod atar (LLM'in yazdığı süre yok sayılır); extend yasak.
+  parsed.scenes = parsed.scenes.map((sc, i) => ({
+    ...sc,
+    sceneIndex: i + 1,
+    durationSeconds: planDurations[i],
+    actionType: "new_scene" as const,
+  }));
   parsed.totalDurationSeconds = parsed.scenes.reduce((sum, sc) => sum + sc.durationSeconds, 0);
 
   // Sync 3-way visualAnchors and legacy characterAnchor
@@ -673,7 +644,7 @@ RULES:
 1. Preserve continuity: Retain the existing character anchor traits (${sb.characterAnchor?.fixedTraitsEn || "consistent subject"}), narrative mode (${sb.narrativeMode || "hybrid"}), overall visual mood, and surrounding scene progression.
 2. The Three-Detail Rule: Ensure the scene has concrete environmental pressure, body micro-actions, and sound/motif anchors.
 3. "Google Vids Omni Scene Independence & Dynamic Voiceover Pace Limit":
-   - EXTEND (UZAT) IS FORBIDDEN: Scene actionType MUST be "new_scene" and durationSeconds: ${targetScene.durationSeconds || 5} (min: 3, max: 10).
+   - EXTEND (UZAT) IS FORBIDDEN: Scene actionType MUST be "new_scene" and durationSeconds: ${targetScene.durationSeconds || 5} (FIXED — keep exactly this value).
    - VOICEOVER WORD LIMIT: 'voiceoverTr' word count MUST NOT EXCEED: (${targetScene.durationSeconds || 5} - 1) * 2 words! Never overflow the scene duration.
 4. Audio/Dialogue Syntax: Use Veo official format: [Physical visual action/camera/light] + Audio: ... + Says: ... + SFX: ...
 5. Follow Narrative Mode:
@@ -729,7 +700,7 @@ Return valid JSON matching this schema:
     ...targetScene,
     ...parsed,
     sceneIndex: targetScene.sceneIndex,
-    durationSeconds: targetScene.durationSeconds || 10,
+    durationSeconds: targetScene.durationSeconds, // süre kullanıcıya ait; reroll değiştirmez
     actionType: "new_scene",
     referenceChips: anchorChips,
     promptEn,

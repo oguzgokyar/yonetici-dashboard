@@ -29,6 +29,7 @@ import {
   type NarrativeModeOption,
   type ActiveJob,
 } from "../types";
+import { MAX_SCENES, SCENE_LIMITS } from "../scene-timing";
 
 interface VidsStoryboardDeckProps {
   storyboard: StoryboardResponse | null;
@@ -53,6 +54,9 @@ interface VidsStoryboardDeckProps {
     value: string
   ) => void;
   onUpdateSceneDuration?: (sceneIndex: number, durationSeconds: number) => void;
+  onAddScene?: (afterIndex: number) => void;
+  onRemoveScene?: (index: number) => void;
+  engine?: "vids" | "flow";
   onUpdateMusicPrompt: (value: string) => void;
   onGenerateRevision: () => void;
   onConfirmAndEnqueue: () => void;
@@ -80,6 +84,9 @@ export function VidsStoryboardDeck({
   onRerollScene,
   onUpdateScenePrompt,
   onUpdateSceneDuration,
+  onAddScene,
+  onRemoveScene,
+  engine = "flow",
   onUpdateMusicPrompt,
   onGenerateRevision,
   onConfirmAndEnqueue,
@@ -681,11 +688,44 @@ export function VidsStoryboardDeck({
                         }}
                         style={{ padding: "2px 6px", borderRadius: "4px", border: "1px solid #cbd5e1", fontSize: "11.5px", fontWeight: 600, background: "#ffffff" }}
                       >
-                        {[3, 4, 5, 6, 7, 8, 9, 10].map((sec) => (
+                        {Array.from(
+                          { length: SCENE_LIMITS[engine].max - SCENE_LIMITS[engine].min + 1 },
+                          (_, k) => SCENE_LIMITS[engine].min + k
+                        ).map((sec) => (
                           <option key={sec} value={sec}>{sec} sn</option>
                         ))}
                       </select>
                     </div>
+                    {onAddScene && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAddScene(currentIdx);
+                          setActiveSceneTabIdx(currentIdx + 1);
+                        }}
+                        disabled={storyboard.scenes.length >= MAX_SCENES}
+                        title="Bu sahnenin kopyasını arkasına ekle (içeriği 'Yeniden kurgula' ile değiştirebilirsiniz)"
+                        style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "2px 8px", fontSize: "11.5px", fontWeight: 600, color: "#475569", cursor: "pointer" }}
+                      >
+                        + Sahne
+                      </button>
+                    )}
+                    {onRemoveScene && storyboard.scenes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRemoveScene(currentIdx);
+                          setActiveSceneTabIdx(Math.max(0, currentIdx - 1));
+                        }}
+                        title="Bu sahneyi sil"
+                        style={{ background: "#fff", border: "1px solid #fecaca", borderRadius: "6px", padding: "2px 8px", fontSize: "11.5px", fontWeight: 600, color: "#b91c1c", cursor: "pointer" }}
+                      >
+                        Sil
+                      </button>
+                    )}
+                    <span style={{ fontSize: "11.5px", color: "#64748b" }}>
+                      Toplam {storyboard.scenes.reduce((a, s) => a + (s.durationSeconds || 0), 0)} sn
+                    </span>
                   </div>
 
                   <button

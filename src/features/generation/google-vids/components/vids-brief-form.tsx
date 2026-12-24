@@ -6,7 +6,6 @@ import { X, ChevronDown, ChevronUp, Sparkles, LoaderCircle, Film, Trash2, Settin
 import {
   VISUAL_MOOD_OPTIONS,
   type VisualMoodOption,
-  type TargetDurationOption,
   type NarrativeModeOption,
   type PoolAccount,
   type ActiveJob,
@@ -18,14 +17,24 @@ import {
   type MusicDuckingOption,
   type MusicMoodOption,
 } from "../types";
+import {
+  FLOW_CREDITS_PER_SECOND_ESTIMATE,
+  MAX_TOTAL_SECONDS,
+  SCENE_LIMITS,
+  maxScenesFor,
+  minScenesFor,
+  splitEvenly,
+  validateScenePlan,
+} from "../scene-timing";
 
 interface VidsBriefFormProps {
   topic: string;
   setTopic: (topic: string) => void;
   visualMood: VisualMoodOption["key"];
   setVisualMood: (mood: VisualMoodOption["key"]) => void;
-  targetDuration: TargetDurationOption;
-  setTargetDuration: (dur: TargetDurationOption) => void;
+  /** Kesin sahne süreleri (sn); toplam ve sahne sayısı buradan türetilir */
+  sceneDurations: number[];
+  setSceneDurations: (durations: number[]) => void;
   aspectRatio: "9:16" | "16:9" | "1:1";
   setAspectRatio: (ratio: "9:16" | "16:9" | "1:1") => void;
   narrativeMode: NarrativeModeOption;
@@ -67,8 +76,8 @@ export function VidsBriefForm({
   setTopic,
   visualMood,
   setVisualMood,
-  targetDuration,
-  setTargetDuration,
+  sceneDurations,
+  setSceneDurations,
   aspectRatio,
   setAspectRatio,
   narrativeMode,
@@ -276,22 +285,7 @@ export function VidsBriefForm({
           </div>
         </label>
 
-        <label className="select-field">
-          <span>Video Süresi</span>
-          <div>
-            <select
-              value={targetDuration}
-              onChange={(e) => setTargetDuration(e.target.value as TargetDurationOption)}
-            >
-              <option value="3s">3 sn (Viral Döngü)</option>
-              <option value="10s">10 sn (Tek Vuruş Kanca)</option>
-              <option value="15s">15 sn (Dinamik Montaj)</option>
-              <option value="30s">30 sn (Standart Kurgu)</option>
-              <option value="60s">60 sn (Kapsamlı Hikaye)</option>
-            </select>
-            <ChevronDown size={14} />
-          </div>
-        </label>
+        <DurationPlanner engine={engine} sceneDurations={sceneDurations} setSceneDurations={setSceneDurations} />
 
         <label className="select-field">
           <span>En-Boy Oranı</span>
@@ -545,13 +539,130 @@ export function VidsBriefForm({
       <button
         type="button"
         className="generate-button"
-        disabled={planning || revising || enqueueing}
+        disabled={planning || revising || enqueueing || Boolean(validateScenePlan(engine, sceneDurations))}
         onClick={onGenerateStoryboard}
       >
         {planning ? <LoaderCircle className="spin" size={18} /> : <Film size={18} />}
         {planning ? "Senaryo Kurgulanıyor..." : "Senaryo & Sahneleri Oluştur"}
-        <span>{targetDuration}</span>
+        <span>{sceneDurations.reduce((a, b) => a + b, 0)} sn • {sceneDurations.length} sahne</span>
       </button>
+    </div>
+  );
+}
+
+const PRESET_TOTALS = [8, 12, 15, 20, 30, 45, 60];
+
+/** Toplam süre + sahne sayısı + sahne başı süre. Süreleri kod belirler; LLM değiştiremez. */
+function DurationPlanner({
+  engine,
+  sceneDurations,
+  setSceneDurations,
+}: {
+  engine: "vids" | "flow";
+  sceneDurations: number[];
+  setSceneDurations: (d: number[]) => void;
+}) {
+  const limits = SCENE_LIMITS[engine];
+  const total = sceneDurations.reduce((a, b) => a + b, 0);
+  const count = sceneDurations.length;
+  const error = validateScenePlan(engine, sceneDurations);
+  const minN = minScenesFor(engine, total);
+  const maxN = maxScenesFor(engine, total);
+
+  const setTotal = (t: number) => {
+    const safeT = Math.max(limits.min, Math.min(MAX_TOTAL_SECONDS, Math.round(t) || limits.min));
+    const n = Math.max(minScenesFor(engine, safeT), Math.min(maxScenesFor(engine, safeT), count));
+    setSceneDurations(splitEvenly(safeT, n));
+  };
+  const setCount = (n: number) => setSceneDurations(splitEvenly(total, n));
+  const setOne = (i: number, v: number) => {
+    const next = [...sceneDurations];
+    next[i] = Math.round(v);
+    setSceneDurations(next);
+  };
+
+  const countOptions: number[] = [];
+  for (let n = minN; n <= maxN; n++) countOptions.push(n);
+  if (!countOptions.includes(count)) countOptions.push(count);
+  countOptions.sort((a, b) => a - b);
+
+  const secOptions: number[] = [];
+  for (let s = limits.min; s <= limits.max; s++) secOptions.push(s);
+
+  const isEven = sceneDurations.every((d) => d === sceneDurations[0]);
+
+  return (
+    <div className="select-field" style={{ gridColumn: "1 / -1" }}>
+      <span>Süre & Sahne Planı</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px" }}>
+          Toplam
+          <input
+            type="number"
+            min={limits.min}
+            max={MAX_TOTAL_SECONDS}
+            value={total}
+            onChange={(e) => setTotal(Number(e.target.value))}
+            style={{ width: "64px", padding: "4px 6px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+          />
+          sn
+        </label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px" }}>
+          Sahne
+          <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+            {countOptions.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span style={{ fontSize: "12px", color: "#64748b" }}>
+          {isEven ? `${count} × ${sceneDurations[0]} sn` : sceneDurations.join(" + ") + " sn"}
+        </span>
+        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+          {PRESET_TOTALS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTotal(t)}
+              style={{
+                padding: "2px 8px",
+                borderRadius: "99px",
+                fontSize: "11.5px",
+                border: t === total ? "1px solid #612bd3" : "1px solid #e2e8f0",
+                background: t === total ? "rgba(97,43,211,0.08)" : "#fff",
+                color: t === total ? "#612bd3" : "#475569",
+                cursor: "pointer",
+              }}
+            >
+              {t} sn
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px" }}>
+        {sceneDurations.map((d, i) => (
+          <label key={i} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "11.5px", color: "#475569" }}>
+            S{i + 1}
+            <select value={d} onChange={(e) => setOne(i, Number(e.target.value))} style={{ fontSize: "11.5px" }}>
+              {(secOptions.includes(d) ? secOptions : [...secOptions, d].sort((a, b) => a - b)).map((s) => (
+                <option key={s} value={s}>
+                  {s} sn
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      <div style={{ fontSize: "11.5px", marginTop: "6px", color: error ? "#b91c1c" : "#64748b" }}>
+        {error
+          ? error
+          : `${engine === "flow" ? "Flow" : "Vids"}: sahne başı ${limits.min}–${limits.max} sn.` +
+            (engine === "flow"
+              ? ` Tahmini kredi ≈ ${total * FLOW_CREDITS_PER_SECOND_ESTIMATE} (8 sn = 24 ölçüldü; kısa sahne maliyeti doğrulanmadı).`
+              : "")}
+      </div>
     </div>
   );
 }

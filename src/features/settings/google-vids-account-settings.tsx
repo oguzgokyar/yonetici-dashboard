@@ -28,6 +28,8 @@ type GoogleVidsAccount = {
   total_videos_rendered: number;
   last_used_at?: string | null;
   is_active: number;
+  session_status?: "signed_in" | "signed_out" | "not_found" | "unknown";
+  session_checked_at?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -251,7 +253,9 @@ export function GoogleVidsAccountSettings() {
     }
   }
 
-  const availableCount = accounts.filter((a) => a.quota_status === "available" && a.is_active === 1).length;
+  const availableCount = accounts.filter(
+    (a) => a.quota_status === "available" && a.is_active === 1 && a.session_status !== "signed_out" && a.session_status !== "not_found"
+  ).length;
   const estimatedCapacity = availableCount * 8;
 
   return (
@@ -533,7 +537,8 @@ export function GoogleVidsAccountSettings() {
         ) : (
           accounts.map((acc) => {
             const isAvailable = acc.quota_status === "available";
-            const isActive = acc.is_active === 1;
+            const signedOut = acc.session_status === "signed_out" || acc.session_status === "not_found";
+            const isActive = acc.is_active === 1 && !signedOut;
 
             return (
               <div
@@ -580,6 +585,37 @@ export function GoogleVidsAccountSettings() {
                       >
                         [{acc.profile_directory || "Default"}]
                       </span>
+                      {signedOut && (
+                        <span
+                          title="Bu hesabın tarayıcıdaki oturumu kapalı; üretim için seçilmez. Giriş yapıp 'Senkronize et' ile tekrar açılır."
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: "99px",
+                            background: "#fee2e2",
+                            color: "#991b1b",
+                            border: "1px solid #fecaca",
+                          }}
+                        >
+                          {acc.session_status === "not_found" ? "Tarayıcıda yok" : "Giriş gerekli"}
+                        </span>
+                      )}
+                      {acc.session_status === "signed_in" && (
+                        <span
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: "99px",
+                            background: "#dcfce7",
+                            color: "#166534",
+                            border: "1px solid #bbf7d0",
+                          }}
+                        >
+                          Oturum açık
+                        </span>
+                      )}
                       {!isActive && (
                         <span
                           style={{

@@ -684,6 +684,13 @@ export function getDatabase() {
      database.exec("ALTER TABLE google_vids_accounts ADD COLUMN profile_directory TEXT NOT NULL DEFAULT 'Default';");
     } catch {}
     try {
+     // signed_in | signed_out | not_found | unknown — tarayıcıdaki gerçek oturum durumu (sync ile güncellenir)
+     database.exec("ALTER TABLE google_vids_accounts ADD COLUMN session_status TEXT NOT NULL DEFAULT 'unknown';");
+    } catch {}
+    try {
+     database.exec("ALTER TABLE google_vids_accounts ADD COLUMN session_checked_at TEXT;");
+    } catch {}
+    try {
      database.exec("ALTER TABLE projects ADD COLUMN target_url TEXT;");
     } catch {}
     try {

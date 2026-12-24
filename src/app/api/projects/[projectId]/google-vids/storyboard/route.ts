@@ -24,6 +24,8 @@ export async function POST(request: Request, context: Context) {
       includeMusic?: boolean;
       revisionFeedback?: string;
       currentStoryboard?: StoryboardResponse;
+      sceneDurations?: number[];
+      engine?: "vids" | "flow";
     };
 
     const topic = (body.topic || "").trim();
@@ -69,6 +71,8 @@ export async function POST(request: Request, context: Context) {
       brandConcept,
       revisionFeedback: body.revisionFeedback,
       currentStoryboard: body.currentStoryboard,
+      sceneDurations: Array.isArray(body.sceneDurations) ? body.sceneDurations.map(Number) : undefined,
+      engine: body.engine === "vids" ? "vids" : "flow",
     });
 
     return Response.json({

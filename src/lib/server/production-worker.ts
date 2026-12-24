@@ -180,10 +180,19 @@ export function triggerProductionWorker(): void {
             const req = JSON.parse(nextJob.request_json || "{}");
             isFlow = req.engine === "flow";
           } catch {}
-          if (isFlow) {
-            await withHeavyJob(`google-vids:${nextJob.id}`, `dashboard:${randomUUID()}`, () => processFlowEngineJob(nextJob));
-          } else {
-            await withHeavyJob(`google-vids:${nextJob.id}`, `dashboard:${randomUUID()}`, () => processGoogleVidsJob(nextJob));
+          try {
+            if (isFlow) {
+              await withHeavyJob(`google-vids:${nextJob.id}`, `dashboard:${randomUUID()}`, () => processFlowEngineJob(nextJob));
+            } else {
+              await withHeavyJob(`google-vids:${nextJob.id}`, `dashboard:${randomUUID()}`, () => processGoogleVidsJob(nextJob));
+            }
+          } catch (jobErr) {
+            // Ör. havuzda oturumu açık hesap yok: iş kuyrukta sonsuza dek beklemesin, gerçek hata görünsün.
+            const msg = jobErr instanceof Error ? jobErr.message : String(jobErr);
+            console.error(`[Production Worker] google-vids ${nextJob.id} başarısız:`, msg);
+            db.prepare(
+              "UPDATE generation_jobs SET status='failed', error=?, completed_at=? WHERE id=? AND status IN ('queued','running')"
+            ).run(msg, new Date().toISOString(), nextJob.id);
           }
         }
       }

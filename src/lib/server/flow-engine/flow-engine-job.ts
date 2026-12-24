@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/google-vids-account-pool";
 import type { ScriptScenePlan, AudioProductionSettings, VisualAnchorsSpec } from "@/features/generation/google-vids/types";
 import { stitchFlowScenesMaster, postProcessFlowScene } from "@/lib/server/flow-post-production";
+import { validateScenePlan } from "@/features/generation/google-vids/scene-timing";
 
 export interface FlowEngineJobRequest {
   title: string;
@@ -109,7 +110,13 @@ export async function processFlowEngineJob(job: {
     authuserIndex = acc.authuser;
     profileDir = acc.profileDirectory || "Default";
     accountEmail = acc.email || "";
-  } catch {}
+  } catch (accErr) {
+    // Hesapsız/varsayılan /u/1 ile üretime GİRME: gerçek hata
+    const msg = accErr instanceof Error ? accErr.message : "Google hesap havuzundan hesap alınamadı.";
+    db.prepare("UPDATE generation_jobs SET status='failed', error=?, completed_at=? WHERE id=?")
+      .run(msg, new Date().toISOString(), job.id);
+    return;
+  }
 
   let projectBrandConcept: Record<string, string> | undefined;
   try {
@@ -126,6 +133,14 @@ export async function processFlowEngineJob(job: {
 
   const totalScenes = scenes.length;
 
+  // Sahne süreleri kullanıcıya ait: herhangi biri 3–15 sn dışıysa HİÇBİR sahne üretilmeden hata (kredi harcanmaz)
+  const durationError = validateScenePlan("flow", scenes.map((s) => Math.round(Number(s.durationSeconds))));
+  if (durationError) {
+    db.prepare("UPDATE generation_jobs SET status='failed', error=?, completed_at=? WHERE id=?")
+      .run(durationError, new Date().toISOString(), job.id);
+    return;
+  }
+
   for (let i = 0; i < totalScenes; i++) {
     // Check if job was cancelled
     const current = db.prepare("SELECT status, error FROM generation_jobs WHERE id=?").get(job.id) as { status: string; error?: string } | undefined;
@@ -136,6 +151,7 @@ export async function processFlowEngineJob(job: {
     const sc = scenes[i];
     const sIndex = sc.sceneIndex || i + 1;
     const existing = sceneStates.find((s) => s.sceneIndex === sIndex);
+    const sceneSeconds = Math.round(Number(sc.durationSeconds));
 
     // If already generated and valid, continue
     const targetMp4 = path.join(scenesDir, `scene-${sIndex}.mp4`);
@@ -229,6 +245,7 @@ export async function processFlowEngineJob(job: {
                 scene_index: sIndex,
                 prompt: scenePrompt,
                 aspect_ratio: aspectRatio,
+                duration: sceneSeconds,
                 model: "Omni 1.1 Flash",
                 callback_url: callbackUrl,
                 ref_images: referenceImagePublicUrls,
@@ -269,6 +286,7 @@ export async function processFlowEngineJob(job: {
               "--scene-index", String(sIndex),
               "--prompt", scenePrompt,
               "--aspect-ratio", aspectRatio,
+              "--duration", String(sceneSeconds),
               "--output", targetMp4,
               "--timeout", "360",
               "--user-index", String(authuserIndex),
