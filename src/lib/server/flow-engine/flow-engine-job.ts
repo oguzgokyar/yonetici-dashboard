@@ -103,10 +103,12 @@ export async function processFlowEngineJob(job: {
   // Acquire Google account
   let authuserIndex = typeof req.preferredAuthuser === "number" ? req.preferredAuthuser : 1;
   let profileDir = "Default";
+  let accountEmail = "";
   try {
-    const acc = acquireAvailableVidsAccount(req.preferredAccountId);
+    const acc = acquireAvailableVidsAccount(req.preferredAccountId ?? req.preferredAuthuser);
     authuserIndex = acc.authuser;
     profileDir = acc.profileDirectory || "Default";
+    accountEmail = acc.email || "";
   } catch {}
 
   let projectBrandConcept: Record<string, string> | undefined;
@@ -230,6 +232,10 @@ export async function processFlowEngineJob(job: {
                 model: "Omni 1.1 Flash",
                 callback_url: callbackUrl,
                 ref_images: referenceImagePublicUrls,
+                // Havuzdan seçilen hesap — runner bu hesaba geçer ve doğrular
+                authuser: authuserIndex,
+                profile_dir: profileDir,
+                account_email: accountEmail,
               }),
               signal: AbortSignal.timeout(400_000),
             });
@@ -265,6 +271,9 @@ export async function processFlowEngineJob(job: {
               "--aspect-ratio", aspectRatio,
               "--output", targetMp4,
               "--timeout", "360",
+              "--user-index", String(authuserIndex),
+              "--profile-dir", profileDir,
+              ...(accountEmail ? ["--account-email", accountEmail] : []),
             ];
 
             const localRefPaths: string[] = [];

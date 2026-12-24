@@ -75,7 +75,7 @@ export async function POST() {
       ok: true,
       syncedCount,
       accounts: discoveredAccounts,
-      message: `${syncedCount} adet Google hesabı (bbombermann, koraymasal632 vb.) tarayıcıdan başarıyla senkronize edildi.`,
+      message: `${syncedCount} adet Google hesabı tarayıcıdan başarıyla senkronize edildi.`,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Hesaplar senkronize edilemedi.";
