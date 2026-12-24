@@ -365,7 +365,7 @@ export async function synthesizeVoiceoverAudio(options: {
       outputPath,
       voice: "Kore",
       emotion: emotion === "energetic" ? "excited" : emotion === "dramatic" ? "dramatic" : "calm",
-      speed: speed === 1.15 ? "fast" : speed === 0.9 ? "slow" : "normal",
+      speed,
     });
     if (geminiRes && fs.existsSync(outputPath)) return true;
     throw new Error("Gemini TTS ses dosyası üretilemedi.");

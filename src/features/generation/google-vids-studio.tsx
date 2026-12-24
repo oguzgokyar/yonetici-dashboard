@@ -76,7 +76,6 @@ export function GoogleVidsStudio({ projectId }: { projectId: string }) {
     return null;
   });
   const dismissedErrorIdRef = useRef<string | null>(dismissedErrorId);
-  dismissedErrorIdRef.current = dismissedErrorId;
 
   const [lastErrorJob, setLastErrorJob] = useState<{
     id?: string;

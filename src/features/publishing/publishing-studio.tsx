@@ -720,7 +720,6 @@ export function PublishingStudio({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData(true);
     loadRecentAssets(initialAssetId);
-    // eslint-disable-next-line react-hooks/purity
     const d = new Date(Date.now() + 24 * 3600 * 1000);
     const dStr = toIstanbulDatetimeLocal(d);
     setScheduledAt(dStr);
@@ -3899,7 +3898,7 @@ export function PublishingStudio({
                   <Layers size={32} style={{ margin: "0 auto 10px", opacity: 0.5 }} />
                   <p style={{ margin: 0, fontSize: "13px", fontWeight: 600 }}>Henüz yayına hazırlanan içerik yok</p>
                   <small style={{ fontSize: "11px", display: "block", marginTop: "4px" }}>
-                    Sol panelden paylaşılacak medyaları seçip <strong>"Yayına Hazırla"</strong> butonuna basarak AI revizesini başlatın.
+                    Sol panelden paylaşılacak medyaları seçip <strong>&ldquo;Yayına Hazırla&rdquo;</strong> butonuna basarak AI revizesini başlatın.
                   </small>
                 </div>
               )}

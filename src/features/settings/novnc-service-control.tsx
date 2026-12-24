@@ -179,7 +179,7 @@ export function NovncServiceControl({ variant = "banner" }: { variant?: "card" |
                 title="noVNC ve Chromium oturumunu kapatıp belleği sunucuya iade eder"
               >
                 {loading ? <Loader2 size={13} className="spin" /> : <Power size={13} />}
-                <span>Durdur &amp; RAM'i Boşalt</span>
+                <span>Durdur &amp; RAM&apos;i Boşalt</span>
               </button>
             </>
           ) : (

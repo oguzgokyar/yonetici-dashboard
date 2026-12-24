@@ -145,8 +145,8 @@ export async function POST(request: Request) {
     } else {
       // Varsayılan: Akıllı Delogo / Doku Tamamlama
       const ratio = body.aspect_ratio || (h > w ? "9:16" : w > h ? "16:9" : "1:1");
-      let boxW = Math.max(80, Math.floor(w * 0.08));
-      let boxH = Math.max(80, Math.floor(h * 0.045));
+      const boxW = Math.max(80, Math.floor(w * 0.08));
+      const boxH = Math.max(80, Math.floor(h * 0.045));
       let x = 0;
       let y = 0;
 

@@ -73,8 +73,8 @@ export async function GET(request: Request) {
     let motionStyle: string | undefined;
     let isStockRender = false;
     let isRssVideo = row.model === "rss-video-composer";
-    let isGoogleVids = row.type === "google-vids";
-    let isFlowVideo = row.type === "flow-video";
+    const isGoogleVids = row.type === "google-vids";
+    const isFlowVideo = row.type === "flow-video";
     let googleVidsUrl: string | undefined;
     let metadata: Record<string, unknown> | undefined;
     let rssStoryboard: Record<string, unknown> | undefined;
@@ -178,6 +178,7 @@ export async function GET(request: Request) {
       isRssVideo: isRssVideo || Boolean(responseState.isRssVideo),
       isGoogleVids: isGoogleVids || Boolean(responseState.isGoogleVids),
       isFlowVideo,
+      isStudioVideo: false,
       googleVidsUrl,
       sourceAssetId,
       durationSeconds: responseState.durationSeconds || durationSeconds,
@@ -243,6 +244,7 @@ export async function GET(request: Request) {
           idea: { title: displayName, concept: `${dramaTitle} Bölüm ${epNum}` },
           sourceTopic: displayName,
           storyboard: undefined,
+          videoEditingConfig: undefined,
           metadata: {
             aspectRatio: ar,
             width: ar === "9:16" ? 720 : 1280,

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 
 export const GOOGLE_DRIVE_OAUTH_SCOPES = [
   "https://www.googleapis.com/auth/drive.file",
@@ -58,7 +59,6 @@ export function getGoogleOAuthClientConfig() {
   let clientSecret = process.env.GOOGLE_DRIVE_OAUTH_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {
     try {
-      const fs = require("node:fs");
       const clientSecretPath = "/opt/data/google_client_secret.json";
       if (fs.existsSync(clientSecretPath)) {
         const raw = JSON.parse(fs.readFileSync(clientSecretPath, "utf-8"));

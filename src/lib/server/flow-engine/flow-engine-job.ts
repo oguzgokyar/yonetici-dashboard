@@ -9,7 +9,7 @@ import {
   recordVidsAccountRenderSuccess,
   markVidsAccountQuotaExhausted,
 } from "@/lib/server/google-vids-account-pool";
-import type { ScriptScenePlan, AudioProductionSettings } from "@/features/generation/google-vids/types";
+import type { ScriptScenePlan, AudioProductionSettings, VisualAnchorsSpec } from "@/features/generation/google-vids/types";
 import { stitchFlowScenesMaster, postProcessFlowScene } from "@/lib/server/flow-post-production";
 
 export interface FlowEngineJobRequest {
@@ -22,6 +22,7 @@ export interface FlowEngineJobRequest {
   narrativeMode?: string;
   audioSettings?: Partial<AudioProductionSettings>;
   scenes: ScriptScenePlan[];
+  visualAnchors?: VisualAnchorsSpec;
   preferredAuthuser?: number;
   preferredAccountId?: string;
 }

@@ -1479,7 +1479,7 @@ export function StockVideosStudio({ projectId }: { projectId: string }) {
               {studioVideos.length === 0 ? (
                 <div className="history-empty">
                   <Film size={32} />
-                  <span>Sinematik Stüdyo'da henüz tamamlanmış tam film/bölüm birleştirmesi bulunamadı.</span>
+                  <span>Sinematik Stüdyo&apos;da henüz tamamlanmış tam film/bölüm birleştirmesi bulunamadı.</span>
                 </div>
               ) : (
                 <>

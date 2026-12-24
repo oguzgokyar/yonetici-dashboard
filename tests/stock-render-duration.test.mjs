@@ -6,9 +6,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const timing = async () => {
-  const module = await import('../src/lib/stock-render-timing.ts').catch(() => ({}));
-  assert.equal(typeof module.parseStockVideoProbe, 'function', 'finite JSON video duration parser must exist');
-  return module;
+  const timingModule = await import('../src/lib/stock-render-timing.ts').catch(() => ({}));
+  assert.equal(typeof timingModule.parseStockVideoProbe, 'function', 'finite JSON video duration parser must exist');
+  return timingModule;
 };
 test('probe prefers fractional video duration over longer container audio and rejects non-finite data', async () => {
   const { parseStockVideoProbe } = await timing();

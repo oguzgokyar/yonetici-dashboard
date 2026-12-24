@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Bot, Check, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, Network, RefreshCw, Save, Share2, ShieldCheck, Sparkles, Send } from "lucide-react";
 
 type Provider = { id: string; name: string; description: string; color: string; baseUrl: string; textModel: string; imageModel: string };
@@ -63,6 +63,10 @@ export function AiProviders() {
     }
   }
 
+  const refreshModelsOnLoad = useEffectEvent((providerId: string, baseUrl: string) => {
+    void refreshModels(providerId, baseUrl);
+  });
+
   useEffect(() => {
     // 1. Fetch AI Providers
     fetch("/api/ai/providers")
@@ -78,7 +82,7 @@ export function AiProviders() {
         setEditModels(Object.fromEntries(rows.map((row) => [row.provider, row.editModel])));
         for (const row of rows) {
           if (["cliproxy", "openai", "gemini"].includes(row.provider) && row.hasApiKey && row.baseUrl) {
-            void refreshModels(row.provider, row.baseUrl);
+            refreshModelsOnLoad(row.provider, row.baseUrl);
           }
         }
       })

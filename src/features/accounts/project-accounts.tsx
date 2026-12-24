@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -177,9 +177,13 @@ export function ProjectAccounts({ projectId }: { projectId: string }) {
     }
   }
 
+  const loadAccountsOnProjectChange = useEffectEvent(() => {
+    void loadAccounts();
+  });
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAccounts();
+    loadAccountsOnProjectChange();
   }, [projectId]);
 
   async function linkAccount(integrationId: string) {
