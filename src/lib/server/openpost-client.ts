@@ -895,9 +895,13 @@ export async function fetchProjectAnalytics(projectId: string, accountId: string
   const account = matches[0];
   const owns = db.prepare(`SELECT 1 FROM content_posts WHERE project_id=? AND integration_id=?
     AND postiz_post_id=? AND status='published'`);
+  // A channel linked to only this brand is the brand's own account: count posts published outside Marka Motoru too.
+  const exclusive = !db.prepare(`SELECT 1 FROM project_social_accounts WHERE service='openpost' AND integration_id=? AND project_id<>?`).get(accountId, projectId);
+  const foreign = db.prepare(`SELECT 1 FROM content_posts WHERE postiz_post_id=? AND project_id<>?`);
+  const mine = (id: string) => exclusive ? !foreign.get(id, projectId) : Boolean(owns.get(projectId, accountId, id));
   const measured = (body.content ?? [])
     .filter(row => row.account_id === accountId && row.platform === link.identifier && row.publication_id &&
-      row.published_at && Date.parse(row.published_at) > 0 && owns.get(projectId, accountId, row.publication_id))
+      row.published_at && Date.parse(row.published_at) > 0 && mine(row.publication_id))
     .sort((a, b) => Date.parse(b.published_at!) - Date.parse(a.published_at!))
     .map(row => {
       const v = row.measurements?.estimated_watch_time, meta = v?.metadata;

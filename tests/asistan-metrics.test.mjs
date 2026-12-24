@@ -77,6 +77,14 @@ test('Asistan: never use workspace trend or another channel to infer account gro
 });
 const item = {publication_id:'p1', platform:'instagram', account_id:'ig', published_at:'2026-12-21T11:00:00Z', status:'ok', metrics:{likes:0}};
 
+test('Asistan: an account linked only to this brand counts posts published outside Marka Motoru', async t => {
+  const {db,read} = setup({accounts:[account],content:[item,{...item,publication_id:'external',metrics:{views:27306}},{...item,publication_id:'p2'}]});
+  t.after(() => db.close());
+  assert.deepEqual((await read()).measured.map(m=>m.publicationId).sort(),['external','p1']);
+  db.exec("INSERT INTO project_social_accounts VALUES ('other','ig','instagram','openpost',0)");
+  assert.deepEqual((await read()).measured.map(m=>m.publicationId),['p1']);
+});
+
 test('Asistan: shared workspace rows and unrelated publication details never leave the server', async t => {
   const {db,calls,read} = setup({accounts:[{...account,id:'ig2',username:'private'},account],summary:{secret:'private'},
     content:[{...item,publication_id:'p2',account_id:'ig2'}, {...item,publication_id:'p2'}, {...item,title:'private'}]});
