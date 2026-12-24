@@ -12,7 +12,7 @@ type Channel=Overview['channels'][number];
 type Post=Channel['posts'][number];
 const number=(n?:number|null)=>n==null?'—':n.toLocaleString('tr-TR');
 export const date=(s?:string|null)=>s?new Date(s).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Istanbul'}):'—';
-export function statusText(s?:string|null){return ({ok:'Ölçüm alındı',failed:'Veri alınamadı',pending:'İlk ölçüm bekleniyor',accessNotConfigured:'YouTube Analytics erişimi gerekli',permission_required:'Hesap izni gerekli',feature_disabled:'OpenPost analitiği kapalı',rate_limited:'Güncelleme sınırına ulaşıldı'} as Record<string,string>)[s||'']||'Veri bağlantısı yok'}
+export function statusText(s?:string|null){return ({partial:'Kısmi ölçüm',ok:'Ölçüm alındı',failed:'Veri alınamadı',pending:'İlk ölçüm bekleniyor',accessNotConfigured:'YouTube Analytics erişimi gerekli',permission_required:'Hesap izni gerekli',feature_disabled:'OpenPost analitiği kapalı',rate_limited:'Güncelleme sınırına ulaşıldı'} as Record<string,string>)[s||'']||'Veri bağlantısı yok'}
 function Account({a,index,project}:{a:Channel;index:number;project?:string}){
  const i=platforms.indexOf(a.platform),Icon=icons[i];const handle=(a.profile||a.name).replace(/^@/,'');
  const url=/^[\w.\-]+$/.test(handle)?['https://www.instagram.com/','https://www.youtube.com/@','https://www.facebook.com/'][i]+encodeURIComponent(handle):'';
@@ -26,13 +26,14 @@ function ChannelCard({a,index,project}:{a:Channel;index:number;project?:string})
  const s=a.stats,values=s?.series.map(t=>t.value)??[],min=Math.min(...values),range=Math.max(...values)-min;
  const recent=a.posts.filter(p=>p.state==='published').slice(0,2);
  const delta=s?.netChange;
- return <article className="ma-card"><Account a={a} index={index} project={project}/>{a.platform==='facebook'?<p className="ma-hint">Facebook için yalnızca yayınlar gösteriliyor.</p>:<><div className="ma-number">{number(s?.views)} <small>görüntülenme</small></div>
- <small>Seçilen dönemde yayınlanan içeriklerin toplamı.{s?.partial?' Bazı ölçümler eksik.':''}</small>
- {([[a.platform==='youtube'?'Abone':'Takipçi',s?.followers],['Beğeni',s?.likes],['Yorum',s?.comments]] as const).map(([label,value])=><div className="ma-line ma-stat" key={label}><span>{label}</span><b>{number(value)}</b></div>)}
+ return <article className="ma-card"><Account a={a} index={index} project={project}/>{!s&&a.state==null?<p className="ma-hint">Veri kaynağı seçilmedi.</p>:<><div className="ma-number">{number(s?.views)} <small>{a.platform==='facebook'?'video görüntülenmesi':'görüntülenme'}</small></div>
+ <small>Seçili dönemde yayımlanan içerikler{s?` · ${s.count} ölçüm`:''}.{s?.partial||a.state==='partial'?' Bazı ölçümler eksik.':''}</small>
+ {([[a.platform==='youtube'?'Abone':'Takipçi',s?.followers],[a.platform==='facebook'?'Tepkiler':'Beğeni',s?.likes],['Yorum',s?.comments],['Kaydetme',s?.saves],['Paylaşım',s?.shares]] as const).map(([label,value])=>value==null&&['Kaydetme','Paylaşım'].includes(label)?null:<div className="ma-line ma-stat" key={label}><span>{label}</span><b>{number(value)}</b></div>)}
+ {s?.watchMs!=null&&<div className="ma-line ma-stat"><span>İzlenme süresi</span><b>{Math.floor(s.watchMs/3600000)} sa {Math.floor(s.watchMs/60000)%60} dk</b></div>}
  {delta!=null?<small className={delta<0?'ma-down':'ma-up'}>{delta>0?'+':''}{number(delta)} {a.platform==='youtube'?'abone':'takipçi'} · {date(s?.series[0].date)} itibarıyla</small>:s?.followers==null&&<small>{statusText(a.state)}</small>}
  {values.length>1&&<svg className="ma-chart" viewBox="0 0 240 50" role="img" aria-label="Takipçi değişimi"><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" points={values.map((v,i)=>`${i*240/(values.length-1)},${range?46-(v-min)*42/range:25}`).join(' ')}/></svg>}</>}
  <h4>Son paylaşımlar</h4>{recent.length?recent.map(p=><Publication key={p.id} p={p} project={project}/>):<small>Doğrulanmış yayın yok.</small>}
- {s?.syncedAt&&<small className="ma-foot">{s.stale||a.state==='failed'?'Son başarılı ölçüm':'Güncellendi'} · {date(s.syncedAt)}</small>}</article>
+ {s?.syncedAt&&<small className="ma-foot">{s.stale||a.state!=='ok'?'Önceki hesap ölçümü':'Hesap ölçümü'} · {date(s.syncedAt)}</small>}</article>
 }
 const DAY=864e5;
 const span=(a:string,b:string)=>Math.round((Date.parse(b)-Date.parse(a))/DAY);
@@ -108,17 +109,19 @@ function LineChart({points}:{points:{label:string;value:number|null}[]}){
 function Growth({view,days,setDays,done}:{view:Overview;days:number;setDays:(d:number)=>void;done:Post[]}){
  const sum=(f:(a:Channel)=>number|null|undefined)=>{const v=view.channels.map(f).filter((x):x is number=>typeof x==='number');return v.length?v.reduce((n,x)=>n+x,0):null};
  const views=sum(a=>a.stats?.views),likes=sum(a=>a.stats?.likes),comments=sum(a=>a.stats?.comments),net=sum(a=>a.stats?.netChange);
- const engage=likes==null&&comments==null?null:(likes??0)+(comments??0);
+ const saves=sum(a=>a.stats?.saves),shares=sum(a=>a.stats?.shares);
  const step=days>7?7:1,count=Math.ceil(days/step),end=Date.parse(view.today)+DAY;
  const buckets=Array.from({length:count},(_,i)=>{const to=end-(count-1-i)*step*DAY,from=to-step*DAY;const rows=done.filter(r=>{const t=Date.parse(r.at);return t>=from&&t<to&&r.views!=null});return {label:step>1?`${i+1}. Hafta`:new Date(from).toLocaleDateString('tr-TR',{weekday:'short',timeZone:'Europe/Istanbul'}),value:rows.length?rows.reduce((n,r)=>n+(r.views??0),0):null}});
  const au=view.audience,week=au.week,up=week!=null?week>0:net!=null&&net>0,down=week!=null?week<0:net!=null&&net<0;
  const signed=(n:number)=>`${n>0?'+':n<0?'−':''}${number(Math.abs(n))}`;
  const peak=Math.max(1,...au.daily.map(d=>Math.abs(d.value??0)));
  const label=view.channels.some(a=>a.platform==='youtube')?'Takipçi & abone':'Takipçi';
+ const partial=view.channels.some(a=>a.state&&(a.state!=='ok'||!a.stats||a.stats.partial||a.stats.stale));
  return <section className="ma-card ma-stack ma-growth"><div className="ma-line ma-wrap ma-head"><div className="ma-grow"><span className={'ma-tag'+(down?' down':'')}>{up?<ArrowUpRight size={14}/>:null}{up?'Marka bilinirliği artışta':'Marka bilinirliği'} · Son {days} gün</span><h3 className="ma-headline">{views!=null?`İçerikleriniz ${number(views)} kez görüntülendi`:'Görüntülenme ölçümü bekleniyor'}</h3></div></div>
- <div className="ma-metrics">{[['Görüntülenme',number(views)],['Etkileşim (beğeni + yorum)',number(engage)]].map(([l,value])=><div key={l}><small>{l}</small><b>{value}</b></div>)}
+ <small>{partial?'Kısmi veri · ':''}Seçili dönemde yayımlanan içeriklerin mevcut sayaçları</small>
+ <div className="ma-metrics">{[['Görüntülenme',number(views)],['Beğeni ve tepkiler',number(likes)],['Yorum',number(comments)],...(saves==null?[]:[['Instagram kaydetme',number(saves)]]),...(shares==null?[]:[['Paylaşım',number(shares)]])].map(([l,value])=><div key={l}><small>{l}</small><b>{value}</b></div>)}
  <div className="ma-audience"><small>{label}</small><div className="ma-line ma-wrap"><b>{number(au.total)}</b>{week!=null?<span className={'ma-delta '+(week<0?'ma-down':'ma-up')}>{week>0?'▲':week<0?'▼':'•'} {signed(week)} <em>bu hafta</em></span>:au.total!=null&&<span className="ma-delta ma-wait">Haftalık değişim {au.weekFrom?new Date(au.weekFrom+'T12:00:00Z').toLocaleDateString('tr-TR',{day:'numeric',month:'long'})+"'dan itibaren":'birkaç gün içinde'}</span>}</div>
- {au.parts.length>1&&<small className="ma-parts">{au.parts.map(p=>`${p.platform==='youtube'?'YouTube':'Instagram'} ${number(p.value)}`).join(' · ')}</small>}
+ {au.parts.length>1&&<small className="ma-parts">{au.parts.map(p=>`${platformNames[p.platform]||p.platform} ${number(p.value)}`).join(' · ')}</small>}
  {au.daily.some(d=>d.value!=null)&&<div className="ma-daily" aria-label="Son 7 günün günlük takipçi değişimi">{au.daily.map(d=><span key={d.date} title={`${new Date(d.date+'T12:00:00Z').toLocaleDateString('tr-TR',{day:'numeric',month:'short'})}: ${d.value==null?'ölçüm yok':signed(d.value)}`}><i className={d.value==null?'na':d.value<0?'dn':'up'} style={{height:d.value==null?'2px':`${Math.max(3,Math.abs(d.value)/peak*22)}px`}}/></span>)}<small>{au.yesterday!=null?`Dün ${signed(au.yesterday)}`:'Günlük'}</small></div>}</div></div>
  <div><div className="ma-line ma-wrap"><small className="ma-grow">{step>1?'Haftalık':'Günlük'} görüntülenme</small><div className="ma-segments">{[7,30].map(n=><button type="button" className={n===days?'on':''} key={n} onClick={()=>setDays(n)}>Son {n} gün</button>)}</div></div>
  {buckets.some(b=>b.value!=null)?<LineChart points={buckets}/>:<small>Grafik için ölçümü alınmış yayın bekleniyor.</small>}</div>

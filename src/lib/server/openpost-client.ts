@@ -809,7 +809,36 @@ export async function writePublication(path: string, method: "POST" | "PUT", bod
   return await response.json() as { id?: string };
 }
 
+async function interactionList(path:string,key:string){
+  const res=await openPostRequest(path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!res.ok)throw Error([401,403].includes(res.status)?'permission_required':res.status===429?'rate_limited':'unavailable');
+  const rows=(await res.json())[key];
+  if(!Array.isArray(rows))throw Error('unavailable');
+  return rows as Record<string,unknown>[];
+}
+const previewText=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):'';
+export async function readComments(id:string){
+  if(!/^[a-zA-Z0-9_-]+$/.test(id)||!getOpenPostStoredConfig().enabled)throw Error('invalid');
+  const rows=await interactionList(`/renditions/${encodeURIComponent(id)}/comments`,'comments');
+  return rows.flatMap(r=>{
+    const text=previewText(r.text,1500),at=previewText(r.created_at,50);
+    return r.rendition_id===id&&!r.hidden&&text&&r.id&&Date.parse(at)>0?[{id:String(r.id),author:previewText(r.author_name,100),text,at,unread:0}]:[];
+  });
+}
+export async function readConversations(account:string,platform:string){
+  const {enabled,defaultWorkspaceId:workspace}=getOpenPostStoredConfig();
+  if(!enabled||!workspace||!['instagram','facebook'].includes(platform))throw Error('unavailable');
+  const query=new URLSearchParams({workspace_id:workspace,account_id:account,platform,limit:'20',archived:'false'});
+  const rows=await interactionList(`/messages?${query}`,'items');
+  return rows.flatMap(r=>{
+    const at=previewText(r.last_message_at,50);
+    if(r.workspace_id!==workspace||r.social_account_id!==account||r.platform!==platform||r.archived_at||!r.id||!(Date.parse(at)>0))return [];
+    return [{id:String(r.id),author:previewText(r.counterpart_name,100)||previewText(r.counterpart_handle,100),text:previewText(r.last_message_preview,160),at,unread:Number.isSafeInteger(r.unread_count)?Number(r.unread_count):0}];
+  });
+}
 type AnalyticsRow = {
+  rendition_id?: string;
+  measurements?: Record<string, {value:number; availability:string; metadata?:{unit:string; aggregation:string; scale?:number; period_start?:string; period_end?:string}}>;
   id?: string;
   account_id?: string;
   platform: string;
@@ -834,16 +863,32 @@ export async function fetchProjectAnalytics(projectId: string, accountId: string
   const db = getDatabase();
   const link = db.prepare(`SELECT identifier FROM project_social_accounts
     WHERE project_id=? AND integration_id=? AND disabled=0 AND service='openpost'
-      AND identifier IN ('instagram','youtube')`).get(projectId, accountId);
+      AND identifier IN ('instagram','youtube','facebook')`).get(projectId, accountId);
   if (!link || !accountId.trim() || ![7, 30].includes(days)) throw new Error("Geçersiz hesap veya dönem.");
   const { enabled, defaultWorkspaceId } = getOpenPostStoredConfig();
   if (!enabled || !defaultWorkspaceId) throw new Error("OpenPost çalışma alanı tanımlı değil.");
   const query = new URLSearchParams({
     workspace_id: defaultWorkspaceId, account_id: accountId, days: String(days), limit: "100",
   });
-  const res = await openPostRequest(`/analytics?${query}`, { method: "GET", redirect: "error" });
-  if (!res.ok) throw new Error(`OpenPost istatistikleri alınamadı (${res.status}).`);
-  const body = await res.json() as { accounts?: AnalyticsRow[]; content?: AnalyticsRow[] };
+  type Page = { accounts?: AnalyticsRow[]; content?: AnalyticsRow[]; content_next_cursor?: string };
+  const body: Page = {};
+  const seen = new Set<string>();
+  const rows = new Map<string,AnalyticsRow>();
+  for (let page=0; page<5; page++) {
+    const res = await openPostRequest(`/analytics?${query}`, { method:'GET', redirect:'error', signal:AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`OpenPost istatistikleri alınamadı (${res.status}).`);
+    const part: Page = await res.json();
+    if (!page) body.accounts = part.accounts;
+    for (const row of part.content ?? []) {
+      if (row.platform!==link.identifier || row.account_id!==accountId || !row.publication_id || !(Date.parse(row.published_at??'')>0)) continue;
+      const prev = rows.get(row.publication_id);
+      if (!prev || (Date.parse(row.last_synced_at??'')||0) > (Date.parse(prev.last_synced_at??'')||0)) rows.set(row.publication_id,row);
+    }
+    const cursor = body.content_next_cursor = part.content_next_cursor;
+    if (!cursor || seen.has(cursor)) break;
+    seen.add(cursor); query.set('cursor',cursor);
+  }
+  body.content = [...rows.values()];
   // Even an account_id-filtered overview may contain every workspace account.
   const matches = body.accounts?.filter(a => a.id === accountId && a.platform === link.identifier);
   if (matches?.length !== 1) throw new Error("OpenPost hesabı doğrulanamadı.");
@@ -854,10 +899,21 @@ export async function fetchProjectAnalytics(projectId: string, accountId: string
     .filter(row => row.account_id === accountId && row.platform === link.identifier && row.publication_id &&
       row.published_at && Date.parse(row.published_at) > 0 && owns.get(projectId, accountId, row.publication_id))
     .sort((a, b) => Date.parse(b.published_at!) - Date.parse(a.published_at!))
-    .map(row => ({
-      publicationId: row.publication_id!, publishedAt: row.published_at!,
-      views: measurement(row, "views"), likes: measurement(row, "likes"), comments: measurement(row, "comments"),
-    }));
+    .map(row => {
+      const v = row.measurements?.estimated_watch_time, meta = v?.metadata;
+      const from = Date.parse(meta?.period_start ?? ''), to = Date.parse(meta?.period_end ?? '');
+      const watch = row.platform === 'youtube' && row.status === 'ok' && v?.availability === 'available' &&
+        meta?.unit === 'milliseconds' && meta.aggregation === 'reporting_period_total' && (meta.scale ?? 1) === 1 &&
+        Number.isSafeInteger(v.value) && v.value >= 0 && to > from ? {ms:v.value,from,to} : null;
+      return {
+        publicationId: row.publication_id!, publishedAt: row.published_at!, watch,
+        renditionId: row.rendition_id, stale: row.stale === true,
+        syncedAt: Date.parse(row.last_synced_at ?? '') > 0 ? row.last_synced_at : null,
+        views: measurement(row,'views'), comments: measurement(row,'comments'),
+        likes: (row.platform === 'facebook' ? measurement(row,'reactions') : null) ?? measurement(row,'likes'),
+        saves: row.platform === 'instagram' ? measurement(row,'saves') : null, shares: measurement(row,'shares'),
+      };
+    });
   const series = (account.follower_series ?? [])
     .filter(p => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isSafeInteger(p.value) && p.value >= 0)
     .sort((a,b) => a.date.localeCompare(b.date))
@@ -871,7 +927,7 @@ export async function fetchProjectAnalytics(projectId: string, accountId: string
     netChange: account.status === "ok" && series.length >= 2 && Number.isSafeInteger(account.follower_delta)
       ? account.follower_delta! : null,
     series,
-    recent: measured.slice(0, 2),
+    recent: measured.slice(0, 2).map(({publicationId,publishedAt,views,likes,comments})=>({publicationId,publishedAt,views,likes,comments})),
     measured,
     incomplete: Boolean((body as {content_next_cursor?:string}).content_next_cursor),
   };

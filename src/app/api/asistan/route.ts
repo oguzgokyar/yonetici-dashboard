@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import {resolvePostPreviewSource,type PostMediaRow} from '@/lib/server/post-media';
 import {createHash} from 'node:crypto';
 import {getDatabase} from '@/lib/server/database';
+import {interactions} from '@/lib/server/asistan-interactions';
 import {isAssistant,sameOrigin} from '@/lib/asistan-host';
 import {assistantSessionSeconds,assistantSessionUser,loginAssistant,logoutAssistant,listAssistantBrands,requireAssistantBrand,redeemAssistantLink,normalizeBrandName} from '@/lib/server/asistan-access';
 import {overview,avatarUrl,brandKit,brandVisualUrl,brandCard} from '@/lib/server/asistan-data';
@@ -21,8 +22,19 @@ export async function GET(req:NextRequest){
  if(!uid)return reply({error:'Giriş gerekli.'},401);
  const q=req.nextUrl.searchParams,id=q.get('project');
  const brands=listAssistantBrands(db,uid);
+ if(q.has('interactions')&&!id)return forbidden();
  if(!id)return reply({brands,cards:brands.map(b=>{try{return brandCard(db,b)}catch{return null}}).filter(Boolean)});
  try{requireAssistantBrand(db,uid,id)}catch{return forbidden()}
+ if(q.has('interactions')){
+  const kind=q.get('interactions');
+  if((kind!=='comments'&&kind!=='messages')||q.size!==2)return reply({error:'Geçersiz istek.'},400);
+  try{
+   const page=await interactions(db,id,uid,kind);
+   if(!page||assistantSessionUser(db,req.cookies.get(cookie)?.value||'')!==uid)return forbidden();
+   requireAssistantBrand(db,uid,id);
+   return reply(page);
+  }catch{return forbidden()}
+ }
  const visual=q.get('visual');
  if(visual!=null){
  const missing=()=>new Response(null,{status:404,headers});

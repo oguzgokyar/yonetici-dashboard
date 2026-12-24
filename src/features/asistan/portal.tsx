@@ -3,11 +3,14 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {LayoutDashboard,ChartNoAxesCombined,Package,LogOut,FolderKanban,Sparkles,Menu,X,BadgeCheck} from 'lucide-react';
-import {OverviewPage,pages} from './overview';
+import {OverviewPage,pages as summaryPages} from './overview';
+import {MessageCircle} from 'lucide-react';
+import {Interactions} from './interactions';
+const pages=[...summaryPages,'Etkileşimler'];
 import {Welcome,BrandPage,BrandCards} from './brand';
 import type {Overview,BrandKit,BrandCard} from '@/lib/server/asistan-data';
-const paths=['','/kanallar','/paketim','/marka'];
-const icons=[LayoutDashboard,ChartNoAxesCombined,Package,BadgeCheck];
+const paths=['','/kanallar','/paketim','/marka','/etkilesimler'];
+const icons=[LayoutDashboard,ChartNoAxesCombined,Package,BadgeCheck,MessageCircle];
 type Brand={id:string;name:string};
 async function submit(data:object){const response=await fetch('/api/asistan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!response.ok)throw Error((await response.json()).error||'İşlem tamamlanamadı.')}
 function Login(){
@@ -38,6 +41,6 @@ function Customer({path}:{path:string}){
  const nav=<><div className="brand-lockup"><div className="brand-mark"><Sparkles size={18}/></div><span>Marka Asistanı</span><button aria-label="Menüyü kapat" className="icon-button mobile-close" onClick={()=>setOpen(false)}><X/></button></div><nav className="sidebar-nav"><Link href="/markalar" prefetch={false} className={'nav-item '+(!id?'active':'')}><FolderKanban size={18}/>Markalarım</Link>{brand&&<><p className="nav-label">{brand.name}</p>{pages.map((label,i)=>{const Icon=icons[i];return <a className={'nav-item '+(i===page?'active':'')} key={label} href={'/markalar/'+id+paths[i]}><Icon size={19}/>{label}</a>})}</>}</nav><div className="sidebar-footer"><button className="nav-item ma-logout" onClick={async()=>{try{await submit({action:'logout'});location.replace('/giris')}catch{setError('Çıkış yapılamadı. Yeniden deneyin.')}}}><LogOut size={18}/>Çıkış yap</button></div></>;
  return <div className="app-shell ma-shell"><aside className="sidebar desktop-sidebar">{nav}</aside>{open&&<><button aria-label="Kapat" className="mobile-overlay" onClick={()=>setOpen(false)}/><aside className="sidebar mobile-sidebar">{nav}</aside></>}
  <div className="main-column"><header className="topbar"><div className="topbar-left"><button aria-label="Menü" className="menu-button icon-button" onClick={()=>setOpen(true)}><Menu/></button><div className="page-heading"><span>{brand?.name||'Marka Asistanı'}</span><h1>{id?pages[page]:'Markalarım'}</h1></div></div>{brand&&brands.length>1&&<select aria-label="Marka seçimi" className="project-switcher" value={id} onChange={e=>location.assign(new URL('/markalar/'+encodeURIComponent(e.target.value)+paths[page],location.origin))}>{brands.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>}</header>
- <main className="content-area ma">{error?<p role="alert">{error}</p>:!data?<p>Yükleniyor…</p>:brand&&data.view?page===3?<BrandPage kit={data.kit??null} project={id}/>:<div className="ma-stack">{page===0&&data.kit&&<Welcome kit={data.kit} project={id} go={()=>go(3)}/>}<OverviewPage view={data.view} page={page} go={go} days={days} setDays={n=>{if(n!==days){setData(undefined);setDays(n)}}} project={id}/></div>:brands.length?<BrandCards cards={data.cards?.length?data.cards:brands.map(b=>({...b,logo:false,industry:'',color:null,platforms:[],followers:null,views:null,plan:null}))}/>:<p>Henüz size atanmış aktif bir marka yok. Yöneticinize ulaşın.</p>}</main></div></div>
+ <main className="content-area ma">{error?<p role="alert">{error}</p>:!data?<p>Yükleniyor…</p>:brand&&data.view?page===4?<Interactions key={id} project={id}/>:page===3?<BrandPage kit={data.kit??null} project={id}/>:<div className="ma-stack">{page===0&&data.kit&&<Welcome kit={data.kit} project={id} go={()=>go(3)}/>}<OverviewPage view={data.view} page={page} go={go} days={days} setDays={n=>{if(n!==days){setData(undefined);setDays(n)}}} project={id}/></div>:brands.length?<BrandCards cards={data.cards?.length?data.cards:brands.map(b=>({...b,logo:false,industry:'',color:null,platforms:[],followers:null,views:null,plan:null}))}/>:<p>Henüz size atanmış aktif bir marka yok. Yöneticinize ulaşın.</p>}</main></div></div>
 }
 export function Portal(){const pathname=usePathname();const [ready,setReady]=useState(false);useEffect(()=>{const timer=requestAnimationFrame(()=>setReady(true));return()=>cancelAnimationFrame(timer)},[]);if(!ready)return null;const path=pathname.replace(/\/$/,'')||'/';return path==='/giris'?<Login/>:<Customer key={path} path={path}/>}

@@ -14,27 +14,45 @@ export function sources(db:DatabaseSync,project:string){
  return db.prepare(`SELECT a.integration_id id,a.identifier platform,a.name,a.profile,a.picture,s.state,s.checked_at checked,s.account_id IS NOT NULL selected FROM project_social_accounts a LEFT JOIN assistant_sources s ON s.project_id=a.project_id AND s.account_id=a.integration_id AND s.platform=a.identifier WHERE a.project_id=? AND a.identifier IN ('instagram','youtube','facebook') AND a.service='openpost' AND a.disabled=0 ORDER BY a.identifier, selected DESC,a.name`).all(project) as Source[];
 }
 export function selectSource(db:DatabaseSync,project:string,platform:string,id:string){
- if(!['instagram','youtube'].includes(platform))throw Error('Kanal desteklenmiyor.');
+ if(!['instagram','youtube','facebook'].includes(platform))throw Error('Kanal desteklenmiyor.');
  if(!id){db.prepare('DELETE FROM assistant_sources WHERE project_id=? AND platform=?').run(project,platform);return}
  if(!sources(db,project).some(a=>a.id===id&&a.platform===platform))throw Error('Bağlı hesap bulunamadı.');
  db.prepare(`INSERT INTO assistant_sources(project_id,platform,account_id) VALUES(?,?,?) ON CONFLICT(project_id,platform) DO UPDATE SET account_id=excluded.account_id, checked_at=NULL,state='pending'`).run(project,platform,id);
 }
 async function collect(db:DatabaseSync,project:string,a:Source){
  const update=db.prepare('UPDATE assistant_sources SET state=?,checked_at=? WHERE project_id=? AND platform=? AND account_id=?');
- try{
+ const states:string[]=[];
  for(const days of [7,30] as const){
- const value=await fetchProjectAnalytics(project,a.id,days);
- if(!sources(db,project).some(s=>s.selected&&s.id===a.id))return;
- db.prepare('INSERT OR REPLACE INTO assistant_daily_metrics VALUES (?,?,?,?,?)').run(project,a.id,dayTR(),days,JSON.stringify(value));
- update.run(value.state||'pending',new Date().toISOString(),project,a.platform,a.id);
+  try{
+   const value=await fetchProjectAnalytics(project,a.id,days);
+   if(!sources(db,project).some(s=>s.selected&&s.id===a.id&&s.platform===a.platform))return;
+   if(value.state!=='ok'){states.push(value.state||'pending');continue}
+   const missing=!value.measured.some(m=>m.views!=null||m.comments!=null||m.likes!=null)&&db.prepare(`SELECT 1 FROM assistant_publications WHERE project_id=? AND account_id=? AND state='published' AND julianday(at)>=julianday('now')-? LIMIT 1`).get(project,a.id,days);
+   if(missing){
+    value.incomplete=true;
+    const previous=snapshot(db,project,a.id,days,'0001-01-01','9999-12-31');
+    if(previous?.views!=null){states.push('partial');continue}
+   }
+   db.prepare('INSERT OR REPLACE INTO assistant_daily_metrics VALUES (?,?,?,?,?)').run(project,a.id,dayTR(),days,JSON.stringify(value));
+   states.push(value.incomplete||value.stale?'partial':'ok');
+  }catch{states.push('failed')}
  }
- }catch{update.run('failed',new Date().toISOString(),project,a.platform,a.id)}
+ update.run(states[0]===states[1]?states[0]:'partial',new Date().toISOString(),project,a.platform,a.id);
+}
+const collecting=new Map<string,Promise<void>>();
+export function due(checked:string|null,automatic:boolean,now=Date.now()){
+ const last=Date.parse(checked??'');
+ return !automatic||!Number.isFinite(last)||last>now||now-last>=3*60*60*1000;
 }
 export async function refreshAssistant(project:string,channel?:string,automatic=false){
  const db=getDatabase();const now=new Date().toISOString();
  const selected=sources(db,project).filter(a=>a.selected&&(!channel||channel===a.platform));
- const early=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Europe/Istanbul'}).format(new Date()))<3;
- for(const a of selected){if(!automatic||(!early&&(!a.checked||dayTR(a.checked)!==dayTR()||(a.state!=='ok'&&Date.now()-Date.parse(a.checked)>3600000))))await collect(db,project,a)}
+ for(const a of selected){
+  if(!due(a.checked,automatic))continue;
+  const key=JSON.stringify([project,a.platform,a.id]);
+  const task=collecting.get(key)??collect(db,project,a).finally(()=>collecting.delete(key));
+  collecting.set(key,task);await task;
+ }
  if(!getOpenPostStoredConfig().enabled)return false;
  try{
  const published=await listOpenPostPublications('published');
@@ -46,14 +64,20 @@ export async function syncEnabled(){
  const db=getDatabase();const rows=db.prepare(`SELECT project_id FROM assistant_settings WHERE enabled=1 UNION SELECT project_id FROM assistant_periods WHERE ? BETWEEN period_start AND period_end UNION SELECT project_id FROM assistant_sources`).all(dayTR());
  for(const row of rows)await refreshAssistant(String(row.project_id),undefined,true);
 }
-function snapshot(db:DatabaseSync,project:string,id:string,days:number,start:string,end:string){
- const row=db.prepare('SELECT payload FROM assistant_daily_metrics WHERE project_id=? AND account_id=? AND days=? ORDER BY day DESC LIMIT 1').get(project,id,days);
+export function snapshot(db:DatabaseSync,project:string,id:string,days:number,start:string,end:string){
+ const row=db.prepare('SELECT day,payload FROM assistant_daily_metrics WHERE project_id=? AND account_id=? AND days=? ORDER BY day DESC LIMIT 1').get(project,id,days);
  if(!row)return null;
  const data:Stats=JSON.parse(String(row.payload));
  const measures=data.measured.filter(i=>dayTR(i.publishedAt)>=start&&dayTR(i.publishedAt)<=end);
- const total=(key:'views'|'likes'|'comments')=>{const values=measures.flatMap(i=>typeof i[key]==='number'?[i[key]]:[]);return values.length?values.reduce((n,x)=>n+x,0):null};
+ const total=(key:'views'|'likes'|'comments'|'saves'|'shares')=>{const values=measures.flatMap(i=>typeof i[key]==='number'?[i[key]]:[]);return values.length?values.reduce((n,x)=>n+x,0):null};
  const series=data.series.filter(s=>s.date>=start&&s.date<=end);
- return {state:data.state,stale:data.stale,syncedAt:data.syncedAt,followers:data.followers,series,netChange:series.length>1?series[series.length-1].value-series[0].value:null,views:total('views'),likes:total('likes'),comments:total('comments'),partial:data.incomplete||measures.some(i=>i.views===null||i.likes===null||i.comments===null),measures};
+ const watches=measures.flatMap(m=>m.watch?[m.watch]:[]),period=watches[0];
+ const watchMs=period&&watches.every(w=>w.from===period.from&&w.to===period.to)&&period.to-period.from<=days*86400000&&period.from>=Date.parse(String(row.day))-(days+1)*86400000?watches.reduce((n,w)=>n+w.ms,0):null;
+ const stale=data.stale||row.day!==dayTR()||!data.syncedAt||dayTR(data.syncedAt)!==dayTR();
+ const partial=data.incomplete||measures.some(i=>i.stale||i.views==null||i.likes==null||i.comments==null||
+  (watchMs!=null&&!i.watch)||(i.saves==null&&measures.some(m=>m.saves!=null))||(i.shares==null&&measures.some(m=>m.shares!=null)));
+ return {state:data.state,stale,syncedAt:data.syncedAt,followers:data.followers,series,netChange:series.length>1?series[series.length-1].value-series[0].value:null,
+  views:total('views'),likes:total('likes'),comments:total('comments'),saves:total('saves'),shares:total('shares'),watchMs,count:measures.length,partial,measures};
 }
 export function overview(db:DatabaseSync,project:string,days:7|30){
  const today=dayTR(),plan=packageView(db,project,today);
@@ -87,7 +111,7 @@ export type Growth={value:number|null;start:number|null;current:number|null;day:
  * current: latest fully measured day up to the package end, so a finished package stays frozen.
  */
 export function periodGrowth(db:DatabaseSync,project:string,from:string,to:string,baseline:number|null=null):Growth|null{
- const ids=sources(db,project).filter(a=>a.selected).map(a=>a.id);if(!ids.length)return null;
+ const ids=sources(db,project).filter(a=>a.selected&&a.platform!=='facebook').map(a=>a.id);if(!ids.length)return null;
  const rows=db.prepare('SELECT account_id id,day,payload FROM assistant_daily_metrics WHERE project_id=? AND days=30 AND day>=? AND day<=?').all(project,from,to) as {id:string;day:string;payload:string}[];
  const at=new Map<string,Map<string,number>>();
  for(const r of rows){if(!ids.includes(r.id))continue;let v:unknown;try{v=JSON.parse(r.payload).followers}catch{continue}if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0)continue;if(!at.has(r.day))at.set(r.day,new Map());at.get(r.day)!.set(r.id,v)}
@@ -116,7 +140,7 @@ export function audience(db:DatabaseSync,project:string,today:string){
 export function avatarUrl(db:DatabaseSync,project:string,index:number){const a=sources(db,project)[index];return a&&/^https?:\/\//i.test(a.picture||'')?a.picture:null}
 export function adminData(db:DatabaseSync,project:string){
  const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
- const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number}[];
+ const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled,g.user_id IS NOT NULL messages FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id LEFT JOIN assistant_message_access g ON g.user_id=m.user_id AND g.project_id=m.project_id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number;messages:number}[];
  const strip=(i:ItemInput):ItemInput=>({title:i.title,note:i.note,platforms:i.platforms,mode:i.mode,kind:i.kind,unit:i.unit,group:i.group,limit:i.limit});
  const previous=db.prepare('SELECT id,name FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC LIMIT 3').all(project) as {id:string;name:string}[];
  const templates=[{name:defaultTemplate.name+' · teklif',items:defaultTemplate.items.map(strip)},...previous.map(p=>({name:p.name+' · önceki dönem',items:periodItems(db,p.id).map(i=>strip({...i,kind:i.kind}))}))];
@@ -156,8 +180,8 @@ function readable(hex:string){let h=hex.slice(1);if(h.length<6)h=h.slice(0,3).sp
 /** Compact summary for the "Markalarım" cards: only measured values, missing ones stay null. */
 export function brandCard(db:DatabaseSync,brand:{id:string;name:string}){
  const kit=brandKit(db,brand.id),view=overview(db,brand.id,30),plan=view.plan;
- const measured=view.channels.filter(c=>c.stats);
- const views=measured.length&&measured.every(c=>c.stats?.views!=null)?measured.reduce((n,c)=>n+(c.stats?.views??0),0):null;
+ const measured=view.channels.filter(c=>c.stats?.views!=null);
+ const views=measured.length?measured.reduce((n,c)=>n+(c.stats?.views??0),0):null;
  const delivered=plan?plan.items.filter(i=>i.mode!=='target'&&i.mode!=='accounts').reduce((a,i)=>({used:a.used+Math.min(i.used??0,i.limit),limit:a.limit+i.limit}),{used:0,limit:0}):null;
  return {...brand,name:kit?.name||brand.name,logo:!!kit?.logo,industry:kit?.industry||'',color:kit?.colors.find(c=>readable(c.value))?.value||null,
   platforms:[...new Set(view.channels.map(c=>c.platform))],followers:view.audience.total,views,

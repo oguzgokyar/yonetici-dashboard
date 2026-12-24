@@ -35,6 +35,10 @@ export function migrateAssistantAccess(db: DatabaseSync) {
       PRIMARY KEY(user_id, project_id)
     );
     CREATE INDEX IF NOT EXISTS idx_assistant_memberships_project ON assistant_memberships(project_id);
+    CREATE TABLE IF NOT EXISTS assistant_message_access(
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, PRIMARY KEY(user_id,project_id),
+      FOREIGN KEY(user_id,project_id) REFERENCES assistant_memberships(user_id,project_id) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS assistant_brand_logins (
       project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),

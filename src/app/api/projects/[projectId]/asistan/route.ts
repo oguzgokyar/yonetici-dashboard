@@ -35,9 +35,16 @@ export async function POST(req:NextRequest,ctx:Context){
  db.prepare('INSERT INTO assistant_users(id,email) VALUES(?,?) ON CONFLICT(email) DO NOTHING').run(randomUUID(),email);
  db.prepare('INSERT INTO assistant_memberships(user_id,project_id) SELECT id,? FROM assistant_users WHERE email=? ON CONFLICT(user_id,project_id) DO UPDATE SET enabled=1').run(id,email);break;
  }
- case 'remove':case 'toggle':case 'link':{
+ case 'messageAccess':case 'remove':case 'toggle':case 'link':{
  const user=String(body.userId);const row=db.prepare('SELECT u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE u.id=? AND m.project_id=?').get(user,id);
  if(!row)throw Error('Üye bulunamadı.');
+ if(body.action==='messageAccess'){
+  if(!row.enabled||!row.activated||user.startsWith('brand:')||typeof body.enabled!=='boolean')throw Error('Etkin kişisel üyelik gerekli.');
+  if(body.enabled)db.prepare('INSERT OR IGNORE INTO assistant_message_access(user_id,project_id) VALUES(?,?)').run(user,id);
+  else db.prepare('DELETE FROM assistant_message_access WHERE user_id=? AND project_id=?').run(user,id);
+  break;
+ }
+ if(body.action!=='link')db.prepare('DELETE FROM assistant_message_access WHERE user_id=? AND project_id=?').run(user,id);
  if(body.action==='remove')db.prepare('DELETE FROM assistant_memberships WHERE user_id=? AND project_id=?').run(user,id);
  else if(body.action==='toggle')db.prepare('UPDATE assistant_memberships SET enabled=1-enabled WHERE user_id=? AND project_id=?').run(user,id);
  else {
@@ -57,7 +64,7 @@ export async function POST(req:NextRequest,ctx:Context){
  }
  case 'source':selectSource(db,id,String(body.platform),String(body.accountId));break;
  case 'refresh':{
- if(body.platform&&!['instagram','youtube'].includes(body.platform))throw Error('Geçersiz kanal.');
+ if(body.platform&&!['instagram','youtube','facebook'].includes(body.platform))throw Error('Geçersiz kanal.');
  const ok=await refreshAssistant(id,body.platform);message=ok?'OpenPost kontrol edildi. Kanal durumlarını inceleyin.':'Yayınlar alınamadı. Önceki kayıtlar korundu.';break;
  }
  case 'period':savePeriod(db,id,body.plan);break;
