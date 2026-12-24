@@ -23,12 +23,22 @@ function setup(response) {
   }[name] ?? {}), send);
   return { api:exports, calls, db, read: (id='ig', days=30) => exports.fetchProjectAnalytics('pilot', id, days) };
 }
-test('OpenPost previews filter workspace, account, hidden and mismatched comments',async t=>{
- const message={workspace_id:'ws',platform:'instagram',social_account_id:'ig',last_message_at:'2026-12-01',last_message_preview:'hello',id:'1'};
- const comment={id:'2',rendition_id:'rend',created_at:'2026-12-01',text:'nice'};
- const {api,db,calls}=setup({items:[message,{...message,social_account_id:'foreign'},{...message,workspace_id:'wrong'}],comments:[comment,{...comment,hidden:true},{...comment,rendition_id:'other'}]});
- t.after(()=>db.close());assert.equal((await api.readConversations('ig','instagram')).length,1);assert.equal((await api.readComments('rend')).length,1);
- assert.deepEqual(calls.map(c=>c[1]),['GET','GET']);
+test('OpenPost account interactions page through 30 days and drop foreign, hidden, own and old rows',async t=>{
+ const now=Date.now(),day=864e5,iso=d=>new Date(now-d*day).toISOString();
+ const c={id:'c1',kind:'comment',workspace_id:'ws',platform:'instagram',social_account_id:'ig',remote_created_at:iso(1),body:'nice',author_name:'Ayşe',publication_id:'p1',publication_title:'Başlık',provider_post_url:'https://instagram.com/p/x'};
+ const m={workspace_id:'ws',platform:'instagram',social_account_id:'ig',id:'m1',last_message_at:iso(2),last_message_preview:'merhaba',unread_count:2};
+ const {api,db,calls}=setup(url=>url.pathname.endsWith('/engagement')
+  ?(url.searchParams.has('cursor')?{items:[{...c,id:'c7',remote_created_at:iso(3)},{...c,id:'c9',remote_created_at:iso(40)}],next_cursor:'n2'}
+   :{items:[c,{...c,id:'c2',social_account_id:'other'},{...c,id:'c3',workspace_id:'x'},{...c,id:'c4',hidden:true},{...c,id:'c5',is_ours:true},{...c,id:'c6',deleted_at:iso(0)}],next_cursor:'n1'})
+  :{items:[m,{...m,id:'m2',social_account_id:'other'},{...m,id:'m3',last_message_at:iso(31)}]});
+ t.after(()=>db.close());
+ const comments=await api.readComments('ig','instagram',now-30*day);
+ assert.deepEqual(comments.items.map(i=>i.id),['c1','c7']);assert.equal(comments.complete,true);
+ assert.deepEqual([comments.items[0].publication,comments.items[0].title,comments.items[0].text],['p1','Başlık','nice']);
+ assert.equal(calls.length,2);assert.equal(calls[0][0].searchParams.get('kind'),'comment');assert.equal(calls[1][0].searchParams.get('cursor'),'n1');
+ const dms=await api.readConversations('ig','instagram',now-30*day);
+ assert.deepEqual(dms.items.map(i=>[i.id,i.unread,i.text]),[['m1',2,'merhaba']]);
+ assert.ok(calls.every(call=>call[1]==='GET'));
 });
 test('cursor repeats stop and duplicates count once',async t=>{
  const {db,calls,read}=setup(url=>({accounts:[account],content:url.searchParams.has('cursor')?[item,item]:[],content_next_cursor:'next'}));

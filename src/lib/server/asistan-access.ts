@@ -45,6 +45,8 @@ export function migrateAssistantAccess(db: DatabaseSync) {
       password_hash TEXT
     );
   `);
+  if (!db.prepare("PRAGMA table_info(assistant_settings)").all().some(col => (col as { name: string }).name === "messages"))
+    db.exec("ALTER TABLE assistant_settings ADD COLUMN messages INTEGER NOT NULL DEFAULT 0 CHECK(messages IN (0,1))");
 }
 
 // Brand login: username = the brand name as registered in the system; password defaults to this value

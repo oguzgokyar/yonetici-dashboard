@@ -30,21 +30,19 @@ export async function POST(req:NextRequest,ctx:Context){
  if(typeof body.enabled!=='boolean')throw Error('Erişim durumunu seçin.');
  db.prepare('INSERT INTO assistant_settings(project_id,enabled) VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET enabled=excluded.enabled').run(id,Number(body.enabled));break;
  }
+ case 'messages':{
+ if(typeof body.enabled!=='boolean')throw Error('Mesaj önizleme durumunu seçin.');
+ db.prepare('INSERT INTO assistant_settings(project_id,enabled,messages) VALUES(?,0,?) ON CONFLICT(project_id) DO UPDATE SET messages=excluded.messages').run(id,Number(body.enabled));break;
+ }
  case 'member':{
  const email=String(body.email).trim().toLowerCase();if(email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Geçerli e-posta girin.');
  db.prepare('INSERT INTO assistant_users(id,email) VALUES(?,?) ON CONFLICT(email) DO NOTHING').run(randomUUID(),email);
  db.prepare('INSERT INTO assistant_memberships(user_id,project_id) SELECT id,? FROM assistant_users WHERE email=? ON CONFLICT(user_id,project_id) DO UPDATE SET enabled=1').run(id,email);break;
  }
- case 'messageAccess':case 'remove':case 'toggle':case 'link':{
+ case 'remove':case 'toggle':case 'link':{
  const user=String(body.userId);const row=db.prepare('SELECT u.password_hash IS NOT NULL activated,m.enabled FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id WHERE u.id=? AND m.project_id=?').get(user,id);
  if(!row)throw Error('Üye bulunamadı.');
- if(body.action==='messageAccess'){
-  if(!row.enabled||!row.activated||user.startsWith('brand:')||typeof body.enabled!=='boolean')throw Error('Etkin kişisel üyelik gerekli.');
-  if(body.enabled)db.prepare('INSERT OR IGNORE INTO assistant_message_access(user_id,project_id) VALUES(?,?)').run(user,id);
-  else db.prepare('DELETE FROM assistant_message_access WHERE user_id=? AND project_id=?').run(user,id);
-  break;
- }
- if(body.action!=='link')db.prepare('DELETE FROM assistant_message_access WHERE user_id=? AND project_id=?').run(user,id);
+  if(body.action!=='link')db.prepare('DELETE FROM assistant_message_access WHERE user_id=? AND project_id=?').run(user,id);
  if(body.action==='remove')db.prepare('DELETE FROM assistant_memberships WHERE user_id=? AND project_id=?').run(user,id);
  else if(body.action==='toggle')db.prepare('UPDATE assistant_memberships SET enabled=1-enabled WHERE user_id=? AND project_id=?').run(user,id);
  else {

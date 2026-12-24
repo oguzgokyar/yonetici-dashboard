@@ -809,32 +809,46 @@ export async function writePublication(path: string, method: "POST" | "PUT", bod
   return await response.json() as { id?: string };
 }
 
-async function interactionList(path:string,key:string){
-  const res=await openPostRequest(path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!res.ok)throw Error([401,403].includes(res.status)?'permission_required':res.status===429?'rate_limited':'unavailable');
-  const rows=(await res.json())[key];
-  if(!Array.isArray(rows))throw Error('unavailable');
-  return rows as Record<string,unknown>[];
-}
 const previewText=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):'';
-export async function readComments(id:string){
-  if(!/^[a-zA-Z0-9_-]+$/.test(id)||!getOpenPostStoredConfig().enabled)throw Error('invalid');
-  const rows=await interactionList(`/renditions/${encodeURIComponent(id)}/comments`,'comments');
-  return rows.flatMap(r=>{
-    const text=previewText(r.text,1500),at=previewText(r.created_at,50);
-    return r.rendition_id===id&&!r.hidden&&text&&r.id&&Date.parse(at)>0?[{id:String(r.id),author:previewText(r.author_name,100),text,at,unread:0}]:[];
+type Preview={id:string;author:string;text:string;at:string;unread:number;title:string;url:string;publication:string};
+// Account-level inbox read: follows cursors until the oldest row predates `since`; at most 20 pages of 100.
+async function inboxSince(path:'engagement'|'messages',account:string,platform:string,since:number,map:(r:Record<string,unknown>)=>Preview|null){
+  const {enabled,defaultWorkspaceId:workspace}=getOpenPostStoredConfig();
+  if(!enabled||!workspace||!/^[\w-]+$/.test(account)||!['instagram','facebook','youtube'].includes(platform))throw Error('unavailable');
+  const items=new Map<string,Preview>();let cursor='',complete=false;const seen=new Set<string>();
+  for(let page=0;page<20;page++){
+    const query=new URLSearchParams({workspace_id:workspace,account_id:account,platform,limit:'100',archived:'false',...(path==='engagement'?{kind:'comment'}:{}),...(cursor?{cursor}:{})});
+    const res=await openPostRequest(`/${path}?${query}`,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!res.ok)throw Error([401,403].includes(res.status)?'permission_required':res.status===429?'rate_limited':'unavailable');
+    const body=await res.json() as {items?:unknown;next_cursor?:unknown};
+    if(!Array.isArray(body.items))throw Error('unavailable');
+    let older=false;
+    for(const r of body.items as Record<string,unknown>[]){
+      const at=Date.parse(previewText(path==='messages'?r.last_message_at:r.remote_created_at||r.created_at,50));
+      if(at<since){older=true;continue}
+      if(r.workspace_id!==workspace||r.social_account_id!==account||r.platform!==platform||r.archived_at||!r.id||!(at>0))continue;
+      const row=map(r);if(row)items.set(row.id,row);
+    }
+    const next=typeof body.next_cursor==='string'?body.next_cursor:'';
+    if(older||!next){complete=true;break}
+    if(seen.has(next))break;seen.add(next);cursor=next;
+  }
+  return {complete,items:[...items.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))};
+}
+/** Comments on any post of the account since `since`; own replies, hidden and deleted rows are dropped. */
+export function readComments(account:string,platform:string,since:number){
+  return inboxSince('engagement',account,platform,since,r=>{
+    const text=previewText(r.body,1500);
+    if(r.kind!=='comment'||r.hidden||r.deleted_at||r.is_ours||!text)return null;
+    return {id:String(r.id),author:previewText(r.author_name,100)||previewText(r.author_handle,100),text,at:previewText(r.remote_created_at||r.created_at,50),unread:0,
+      title:previewText(r.publication_title,200)||previewText(r.publication_excerpt,200),url:previewText(r.provider_post_url,500),publication:previewText(r.publication_id,200)};
   });
 }
-export async function readConversations(account:string,platform:string){
-  const {enabled,defaultWorkspaceId:workspace}=getOpenPostStoredConfig();
-  if(!enabled||!workspace||!['instagram','facebook'].includes(platform))throw Error('unavailable');
-  const query=new URLSearchParams({workspace_id:workspace,account_id:account,platform,limit:'20',archived:'false'});
-  const rows=await interactionList(`/messages?${query}`,'items');
-  return rows.flatMap(r=>{
-    const at=previewText(r.last_message_at,50);
-    if(r.workspace_id!==workspace||r.social_account_id!==account||r.platform!==platform||r.archived_at||!r.id||!(Date.parse(at)>0))return [];
-    return [{id:String(r.id),author:previewText(r.counterpart_name,100)||previewText(r.counterpart_handle,100),text:previewText(r.last_message_preview,160),at,unread:Number.isSafeInteger(r.unread_count)?Number(r.unread_count):0}];
-  });
+/** Conversations with activity since `since`. */
+export function readConversations(account:string,platform:string,since:number){
+  if(!['instagram','facebook'].includes(platform))throw Error('unavailable');
+  return inboxSince('messages',account,platform,since,r=>({id:String(r.id),author:previewText(r.counterpart_name,100)||previewText(r.counterpart_handle,100),text:previewText(r.last_message_preview,160),
+    at:previewText(r.last_message_at,50),unread:Number.isSafeInteger(r.unread_count)?Number(r.unread_count):0,title:'',url:'',publication:''}));
 }
 type AnalyticsRow = {
   rendition_id?: string;

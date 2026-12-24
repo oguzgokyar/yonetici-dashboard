@@ -81,7 +81,7 @@ test('Brand login uses the registered brand name and the default password, with 
   access.setBrandLoginEnabled(db,'a',true);
   assert.ok(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now));
   // Two brands normalising to the same name are ambiguous: nobody gets in.
-  db.exec(`UPDATE projects SET name='Atolye Hanem' WHERE id='c'; INSERT INTO assistant_settings VALUES ('c',1);`);
+  db.exec(`UPDATE projects SET name='Atolye Hanem' WHERE id='c'; INSERT INTO assistant_settings(project_id,enabled) VALUES ('c',1);`);
   assert.equal(await access.loginAssistant(db,'Atölye Hanem',DEFAULT,now),null);
 });
 

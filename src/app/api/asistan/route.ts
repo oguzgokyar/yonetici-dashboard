@@ -29,7 +29,7 @@ export async function GET(req:NextRequest){
   const kind=q.get('interactions');
   if((kind!=='comments'&&kind!=='messages')||q.size!==2)return reply({error:'Geçersiz istek.'},400);
   try{
-   const page=await interactions(db,id,uid,kind);
+   const page=await interactions(db,id,kind);
    if(!page||assistantSessionUser(db,req.cookies.get(cookie)?.value||'')!==uid)return forbidden();
    requireAssistantBrand(db,uid,id);
    return reply(page);

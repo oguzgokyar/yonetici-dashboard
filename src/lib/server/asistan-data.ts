@@ -139,7 +139,8 @@ export function audience(db:DatabaseSync,project:string,today:string){
 }
 export function avatarUrl(db:DatabaseSync,project:string,index:number){const a=sources(db,project)[index];return a&&/^https?:\/\//i.test(a.picture||'')?a.picture:null}
 export function adminData(db:DatabaseSync,project:string){
- const enabled=Boolean(db.prepare('SELECT enabled FROM assistant_settings WHERE project_id=?').get(project)?.enabled);
+ const settings=db.prepare('SELECT enabled,messages FROM assistant_settings WHERE project_id=?').get(project);
+ const enabled=Boolean(settings?.enabled),messages=Boolean(settings?.messages);
  const members=db.prepare(`SELECT u.id,u.email,u.password_hash IS NOT NULL activated,m.enabled,g.user_id IS NOT NULL messages FROM assistant_users u JOIN assistant_memberships m ON m.user_id=u.id LEFT JOIN assistant_message_access g ON g.user_id=m.user_id AND g.project_id=m.project_id WHERE m.project_id=? AND u.id NOT LIKE 'brand:%' ORDER BY u.email`).all(project) as {id:string;email:string;activated:number;enabled:number;messages:number}[];
  const strip=(i:ItemInput):ItemInput=>({title:i.title,note:i.note,platforms:i.platforms,mode:i.mode,kind:i.kind,unit:i.unit,group:i.group,limit:i.limit});
  const previous=db.prepare('SELECT id,name FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC LIMIT 3').all(project) as {id:string;name:string}[];
@@ -148,7 +149,7 @@ export function adminData(db:DatabaseSync,project:string){
  // Shown under the package: how many verified channel publications became how many counted contents.
  const counted=plan?{posts:Number(db.prepare(`SELECT count(*) n FROM assistant_publications WHERE project_id=? AND state='published' AND date(at,'+3 hours') BETWEEN ? AND ?`).get(project,plan.from,plan.to)?.n||0),contents:Number(db.prepare(`SELECT count(*) n FROM assistant_usage WHERE project_id=? AND period_id=? AND delivery_id IS NOT NULL AND item_id IS NOT NULL`).get(project,plan.id)?.n||0),checked:view.checked}:null;
  const periods=db.prepare(`SELECT name,period_start AS 'from',period_end AS 'to' FROM assistant_periods WHERE project_id=? ORDER BY period_start DESC`).all(project) as {name:string;from:string;to:string}[];
- return {enabled,login:brandLogin(db,project),members,accounts:sources(db,project),templates,counted,periods,view};
+ return {enabled,messages,login:brandLogin(db,project),members,accounts:sources(db,project),templates,counted,periods,view};
 }
 export type AdminData=ReturnType<typeof adminData>;
 

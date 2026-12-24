@@ -28,7 +28,7 @@ export function Interactions({project}:{project:string}){
  return <section className="ma-stack"><h2>Etkileşimler</h2>
  <div className="ma-line ma-wrap"><div className="ma-segments">{[false,true].map(m=>m&&!dm&&!data?.canReadMessages?null:<button key={String(m)} aria-pressed={dm===m} className={dm===m?'on':''} onClick={()=>{if(m!==dm){setData(undefined);select(m);setFilter('all')}}}>{m?'Mesajlar':'Yorumlar'}</button>)}</div>
  <select value={filter} aria-label="Platform" onChange={e=>setFilter(e.target.value)}>{Object.entries(labels).map(([k,v])=>dm&&k==='youtube'?null:<option key={k} value={k}>{v}</option>)}</select></div>
- <small>{dm?'Son konuşmalar · Yanıtlamak için gelen kutusunu açın.':'Hesap başına son 5 ölçülen yayın · Son 30 gün'}</small>
+ <small>{dm?'Son 30 günün konuşmaları · Yanıtlamak için gelen kutusunu açın.':'Son 30 günde tüm gönderilere gelen yorumlar · Yanıtlamak için gönderiyi açın.'}</small>
  {!data?<p role="status">Yükleniyor…</p>:notices[data.state]?<p role="status">{notices[data.state]}</p>:!rows.length?<p>Bu seçimde {dm?'mesaj':'yorum'} yok.</p>:null}
  {rows.map((r,i)=><article key={i} className="ma-card ma-stack" style={{overflowWrap:'anywhere'}}>
  <div className="ma-line ma-wrap"><b>{r.author||'Kullanıcı'}</b><small>{labels[r.platform]} · {new Date(r.at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'medium',timeStyle:'short'})}</small>{r.unread>0&&<b>{r.unread} okunmamış</b>}</div>
